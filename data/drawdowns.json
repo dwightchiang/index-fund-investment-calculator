@@ -1,8 +1,9 @@
 {
- "updated": "2026-11-30T22:09:39+08:00",
- "basis": "2026以来=当前/2026年内最高价-1；10年最大回撤=峰(high)到谷(low)最大跌幅，存正数",
+ "updated": "2026-12-01T07:33:47+08:00",
+ "basis": "24以来到当前=当前/2024-09-24后最高价-1；各最大回撤=峰(high)到谷(low)最大跌幅，存正数",
  "window10yFrom": "2016-11-27",
- "source": "雪球 kline / 中证官网 index-perf / 腾讯 usfqkline",
+ "start24": "2024-09-24",
+ "source": "中证官网 index-perf / 雪球 kline / 东方财富 kline / 腾讯 usfqkline",
  "items": {
   "NDX": {
    "hi24": 31361.37,
@@ -303,36 +304,36 @@
   },
   "980092": {
    "hi24": 6273.04,
-   "hi24Date": "2026-03-12",
+   "hi24Date": "2026-03-13",
    "hi2026": 6273.04,
-   "hi2026Date": "2026-03-12",
+   "hi2026Date": "2026-03-13",
    "hiAll": 6273.04,
-   "hiAllDate": "2026-03-12",
+   "hiAllDate": "2026-03-13",
    "partial": true,
-   "coveredFrom": "2024-12-22",
-   "first": "2024-12-22",
-   "last": "2026-11-29",
+   "coveredFrom": "2024-08-16",
+   "first": "2024-08-16",
+   "last": "2026-11-30",
    "lastClose": 4849.54,
-   "n": 469,
+   "n": 553,
    "dd24": 26.81,
    "dd24Peak": 6273.04,
-   "dd24PeakDate": "2026-03-12",
+   "dd24PeakDate": "2026-03-13",
    "dd24Trough": 4591.39,
-   "dd24TroughDate": "2026-06-28",
+   "dd24TroughDate": "2026-06-29",
    "dd24Days": 108,
    "dd10": 26.81,
    "dd10Peak": 6273.04,
-   "dd10PeakDate": "2026-03-12",
+   "dd10PeakDate": "2026-03-13",
    "dd10Trough": 4591.39,
-   "dd10TroughDate": "2026-06-28",
+   "dd10TroughDate": "2026-06-29",
    "dd10Days": 108,
    "ddAll": 26.81,
    "ddAllPeak": 6273.04,
-   "ddAllPeakDate": "2026-03-12",
+   "ddAllPeakDate": "2026-03-13",
    "ddAllTrough": 4591.39,
-   "ddAllTroughDate": "2026-06-28",
+   "ddAllTroughDate": "2026-06-29",
    "ddAllDays": 108,
-   "src": "雪球:SZ980092"
+   "src": "东财:980092"
   },
   "000919": {
    "hi24": 5495.06,
@@ -1326,7 +1327,5 @@
    "stale": true
   }
  },
- "missing": [
-  "980138"
- ]
+ "missing": []
 }
