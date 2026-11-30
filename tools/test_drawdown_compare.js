@@ -245,8 +245,17 @@ ok("★ 预置和现算都没有时 ddOf 返回 null（不报错）",
    m.ddOf("000985") === null);
 const lineMiss = m.ddLine(m.getState().list1[0]);
 ok("★ 没有回撤数据时显示可懂的原因，不是四个光秃秃的「—」",
-   lineMiss.includes("回撤数据不可用") && /腾讯|加载/.test(lineMiss),
+   lineMiss.includes("回撤数据不可用") && /准备|拉取|加载/.test(lineMiss),
    lineMiss.slice(0, 260));
+ok("★ 缺数据时给出「重试」入口", lineMiss.includes("data-ddretry"));
+// 明确不支持的代码要说明白（别让人反复点重试）
+m.setDDLive({ "930713": { _why:"no-symbol" } });
+const lineNoSym = m.ddLine({ id:"n2", code:"930713", name:"CS人工智能", min:"2" });
+ok("★ 代码不支持时说明「需先写进 data/drawdowns.json」",
+   lineNoSym.includes("暂不支持自动取历史"), lineNoSym.slice(0, 260));
+ok("★ 代码不支持时不给重试（点了也没用）",
+   !lineNoSym.includes("data-ddretry"), lineNoSym.slice(0, 260));
+m.setDDLive({});
 
 // (b) 现算缓存里有 → 立刻能显示，不需要等网络
 m.setDDLive({ "000985": {
@@ -303,6 +312,29 @@ ok("★ 93xxxx/98xxxx/Hxxxxx 明确不支持（腾讯无这些指数的日K）",
    m.txHistSymbols("930713").length===0
    && m.txHistSymbols("980138").length===0
    && m.txHistSymbols("H11136").length===0);
+
+// ============ 新增指数：自动补算 + 保留旧数据 ============
+// 用户报的 bug：新加的 H11059/930632/930598 一直是「首次加载中…」
+// 根因有两个：① render 后没有自动触发补算 ② 那些代码腾讯没有，得靠 Actions 写进 JSON
+
+ok("★ render() 后会自动补算缺数据的行（不用手点重试）",
+   /if\(ddOn\)\s*setTimeout\(\(\)=>\{\s*fillMissingDrawdowns/.test(html));
+ok("★ 补算时最多 2 个并发（不拖死手机）",
+   /await Promise\.all\(\[worker\(\)，?\s*worker\(\)\]\)/.test(html)
+   || html.includes("[worker(), worker()]"));
+ok("★ 失败的行会给「重试」，且重试先重读 JSON 再现算",
+   html.includes("data-ddretry") && html.includes("await loadDrawdowns(true)"));
+ok("★ 明确不支持的代码不给重试（点了也没用）",
+   html.includes('d._why!=="no-symbol"'));
+
+// 上次没取到 → 沿用旧数据，并在界面标注（不能因为一次限流就把数字全删了）
+ok("★ 本次没取到的代码会沿用上次数据（脚本里 stale=true）",
+   fs.readFileSync("tools/fetch_drawdowns.py","utf8").includes("stale=True"));
+ok("★ 沿用旧数据时界面标注「本次刷新没取到…沿用上次数据」",
+   html.includes("沿用上次数据"));
+ok("★ 脚本会读用户云端清单，自动把新加指数算进来",
+   fs.readFileSync("tools/fetch_drawdowns.py","utf8").includes("user-state.json")
+   && fs.readFileSync("tools/fetch_drawdowns.py","utf8").includes("collect_codes"));
 
 // ============ 3. 按钮与渲染接线 ============
 ok("★ 页面上有 📉 回撤对比 按钮", html.includes('id="fDD"') && html.includes("📉 回撤对比"));

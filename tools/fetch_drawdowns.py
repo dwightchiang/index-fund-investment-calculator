@@ -65,8 +65,10 @@ ALIAS = {
     "1B0690": "000690",   # 科创成长
 }
 
-# 定投板块（state.list1）里的全部指数。新增指数时这里也要加，
-# 否则网页上那一行的回撤会显示「—」。
+# 定投板块（state.list1）里「预置」的指数。
+# ★ 这不是唯一的清单：用户随时会自己加指数。所以脚本默认还会把
+#   data/user-state.json 里现有的所有代码一起算上（见 collect_codes），
+#   这样新加的指数不用改代码也能拿到回撤。
 DCA_CODES = [
     "NDX", "399997", "931139", "1B0932", "931068", "930641", "000922", "H11136",
     "399989", "980092", "000919", "930743", "931152", "950090", "399975", "000985",
@@ -74,6 +76,31 @@ DCA_CODES = [
     "930901", "000813", "931079", "399808", "931719", "931247", "980138", "1B0680",
     "1B0852", "930851", "932365", "399363", "930713",
 ]
+
+USER_STATE = ROOT / "data" / "user-state.json"
+
+
+def collect_codes(extra: str = "") -> list[str]:
+    """要算的代码 = 预置清单 ∪ 用户云端清单里现有的代码 ∪ --codes 里给的。
+
+    为什么要读 user-state.json：用户新加的指数只存在于他自己的清单里，
+    不读这份文件，新加的指数就永远没有回撤数据（用户报过这个 bug）。
+    读不到文件也不影响，退回预置清单。
+    """
+    codes = list(DCA_CODES)
+    try:
+        st = json.loads(USER_STATE.read_text(encoding="utf-8-sig"))
+        rows = ((st.get("rows") or {}).get("l1")) or []
+        for r in rows:
+            c = str((r or {}).get("code") or "").strip().upper()
+            if c and c not in codes:
+                codes.append(c)
+    except Exception:  # noqa: BLE001  文件不存在/格式变了都不该让脚本挂掉
+        pass
+    for c in [x.strip().upper() for x in extra.split(",") if x.strip()]:
+        if c not in codes:
+            codes.append(c)
+    return codes
 
 WINDOW_YEARS = 10
 # 「这一轮」的起点：2024-09-24（A 股 924 行情启动日）。
@@ -445,8 +472,11 @@ def main() -> int:
     ap.add_argument("--check", default="", help="参考 JSON（{code: 高点} 或本脚本同构），用来自查")
     ap.add_argument("--codes", default="", help="只跑这几个代码，逗号分隔")
     args = ap.parse_args()
+    out_path = pathlib.Path(args.out)          # 先定义：下面「沿用上次数据」要用
 
-    codes = [c.strip() for c in args.codes.split(",") if c.strip()] or DCA_CODES
+    # --codes 给了就只跑这几个（调试用）；否则 = 预置 ∪ 用户清单
+    codes = ([c.strip().upper() for c in args.codes.split(",") if c.strip()]
+             if args.codes else collect_codes())
     today = dt.date.today()
     xq = XQ()
     items: dict[str, dict] = {}
@@ -479,11 +509,31 @@ def main() -> int:
                   f"{st[pfx+'PeakDate']}({st[pfx+'Peak']}) → "
                   f"{st[pfx+'TroughDate']}({st[pfx+'Trough']})  历经 {st[pfx+'Days']} 天{flag}")
 
+    # ★ 本次没取到的代码，把上一次文件里的旧值**保留**下来。
+    #   为什么：东财对本机 IP 有临时限流（980138 只有东财有），
+    #   一次限流就把整份数据删掉，用户第二天打开就看到「—」，
+    #   比拿着昨天（甚至上周）的数字差得多。旧值虽然不新，但不会更差。
+    carried = []
+    if fails and out_path.exists():
+        try:
+            old = json.loads(out_path.read_text(encoding="utf-8-sig"))
+            old_items = old.get("items") or {}
+            for c in list(fails):
+                if c in old_items:
+                    items[c] = dict(old_items[c], stale=True)   # stale=true 供前端提示
+                    fails.remove(c)
+                    carried.append(c)
+        except Exception:  # noqa: BLE001
+            pass
+    if carried:
+        print(f"\n沿用上次数据（这次没取到）：{carried}")
+
     out = {
         "updated": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).isoformat(timespec="seconds"),
-        "basis": "2026以来=当前/2026年内最高价-1；10年最大回撤=峰(high)到谷(low)最大跌幅，存正数",
+        "basis": "24以来到当前=当前/2024-09-24后最高价-1；各最大回撤=峰(high)到谷(low)最大跌幅，存正数",
         "window10yFrom": (today - dt.timedelta(days=365 * WINDOW_YEARS + 5)).isoformat(),
-        "source": "雪球 kline / 中证官网 index-perf / 腾讯 usfqkline",
+        "start24": START_24,
+        "source": "中证官网 index-perf / 雪球 kline / 东方财富 kline / 腾讯 usfqkline",
         "items": items,
         "missing": fails,
     }
@@ -519,7 +569,6 @@ def main() -> int:
     if args.report:
         return 0 if items else 1
 
-    out_path = pathlib.Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"已写入 {out_path}")

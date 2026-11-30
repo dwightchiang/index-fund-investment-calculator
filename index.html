@@ -442,7 +442,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-11-30a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-11-30b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1399,11 +1399,15 @@ function ddLine(it){
 
   // 数据还没有 / 取不到 → 给一句能看懂的原因，而不是四个「—」让人干瞪眼
   if(!d || d._why){
-    const why = !d ? "首次加载中…"
-      : d._why==="no-symbol" ? "腾讯无该指数的历史行情（93xxxx/98xxxx/Hxxxxx 这类代码不支持）"
-      : d._why==="no-data"   ? "腾讯返回空数据（该指数可能太新或代码有误）"
-      : "取历史数据失败（网络或接口异常）";
-    const retry = d && d._why !== "no-symbol"
+    const busy = ddLiveBusy[String(it.code||"").trim().toUpperCase()];
+    const why = d && d._why
+      ? (d._why==="no-symbol" ? "该指数代码暂不支持自动取历史（93xxxx/98xxxx/Hxxxxx 这类需先写进 data/drawdowns.json）"
+       : d._why==="no-data"   ? "接口返回空数据（该指数可能太新或代码有误）"
+       : d._why==="error"     ? "取历史数据失败（网络或接口异常）"
+       : "取不到历史数据")
+      : (busy ? "正在拉取历史行情…" : "正在准备…（点重试立即拉取）");
+    // 只有「还没有」或「失败」才给重试；明确不支持的不给（点了也没用）
+    const retry = (!d || (d._why && d._why!=="no-symbol"))
       ? `<span class="ddr-retry" data-ddretry="${it.id}">重试</span>` : "";
     return `<div class="ddline"><div class="ddr-note" style="color:var(--dim)">`
          + `回撤数据不可用：${why} ${retry}</div></div>`;
@@ -1460,6 +1464,10 @@ function ddLine(it){
     html+=`<div class="ddr-note" style="color:var(--dim)">`
        + `本行由浏览器现算（腾讯日K，最早 ${d.first}）——`
        + `「历史」= 这段能拿到的最早数据起，不比「10年」更早</div>`;
+  }
+  if(d.stale && ddOn){
+    // 本次刷新没取到这个指数（数据源临时故障），沿用上一次的结果
+    html+=`<div class="ddr-note">本次刷新没取到（数据源临时故障），沿用上次数据 · 数据到 ${String(d.last||"").slice(0,10)}</div>`;
   }
   return `<div class="ddline">${html}</div>`;
 }
@@ -3031,6 +3039,9 @@ function render(){
       try{ n.setSelectionRange(fi.pos ?? n.value.length, fi.pos ?? n.value.length); }catch(e){}
     }
   }
+  // ★ 回撤对比打开着时，新出现的「没数据」行自动补算（不等用户点重试）。
+  //   用 setTimeout 避免在 render 里再同步触发 render（会递归）。
+  if(ddOn) setTimeout(()=>{ fillMissingDrawdowns().catch(()=>{}); }, 0);
 }
 function renderTotals(){
   let s1=0,s2=0,sn=0,sj=0,n1=0,n2=0,nj=0;
@@ -3085,7 +3096,9 @@ document.addEventListener("click", e=>{
   if(tb){ switchTab(tb.dataset.tab); return; }
   const dg=e.target.closest("[data-diag]");
   if(dg && !e.target.closest("input")){ showDiag(dg.dataset.diag); return; }
-  // 回撤块里的「重试」：清掉这一行的失败记录，重新拉历史现算
+  // 回撤块里的「重试」：
+  //   ① 先重读 data/drawdowns.json —— Actions 可能刚把这个代码算进去了
+  //   ② 还没有 → 清掉失败记录，用浏览器现算再试一次
   const dr=e.target.closest("[data-ddretry]");
   if(dr){
     const id=dr.dataset.ddretry;
@@ -3096,7 +3109,12 @@ document.addEventListener("click", e=>{
       ddLiveBusy[c]=false;
       try{ localStorage.setItem(DD_LIVE_CACHE, JSON.stringify(DDLive)); }catch(err){}
       dr.textContent="拉取中…";
-      ensureDd(it.code).then(ok=>{ if(ok) render(); else render(); });
+      (async()=>{
+        await loadDrawdowns(true);              // 重读那份预置 JSON
+        if(ddOf(it.code)){ render(); return; }  // 文件里已经有了 → 直接用
+        await ensureDd(it.code);                // 否则现算
+        render();
+      })();
     }
     return;
   }
@@ -4098,13 +4116,14 @@ $("#fDD").onclick=async ()=>{
 };
 /* 给「还没有回撤数据」的定投行补算（并发限 2，避免手机同时开十几个请求） */
 async function fillMissingDrawdowns(){
-  const need=state.list1
-    .filter(it=>!ddOf(it.code))
-    .map(it=>it.code);
-  if(!need.length) return;
+  if(!ddOn) return;
   loadDdLiveCache();                        // 先把上次算过的拿回来，可能已经够
-  const left=need.filter(c=>!ddOf(c));
-  if(!left.length){ render(); return; }
+  // 需要补的 = 定投清单里「还没有任何回撤数据」的行（不含明确不支持的）
+  const need=state.list1
+    .map(it=>String(it.code||"").trim().toUpperCase())
+    .filter(c=>c && !ddOf(c) && !(DDLive[c] && DDLive[c]._why==="no-symbol"));
+  const left=[...new Set(need)];
+  if(!left.length) return;
   const queue=left.slice();
   let changed=false;
   const worker=async()=>{
@@ -4114,8 +4133,21 @@ async function fillMissingDrawdowns(){
       if(ok) changed=true;
     }
   };
+  // 先给个「正在拉取」的提示，别让用户盯着「首次加载中…」干等
+  updateDdBusyUI(left);
   await Promise.all([worker(), worker()]);  // 最多 2 个并发
-  if(changed) render();
+  if(changed) render(); else render();
+}
+/* 把「正在拉取」的行标出来（只改文字，不整页重绘，避免打断用户输入） */
+function updateDdBusyUI(codes){
+  const set=new Set((codes||[]).map(c=>String(c).trim().toUpperCase()));
+  state.list1.forEach(it=>{
+    const c=String(it.code||"").trim().toUpperCase();
+    if(!set.has(c)) return;
+    const row=document.querySelector(`.row[data-id="${it.id}"]`);
+    const note=row && row.querySelector(".ddr-note");
+    if(note) note.textContent=`回撤数据不可用：正在拉取历史行情…`;
+  });
 }
 /* 「盘后加减」总开关：
    打开 → 所有 jc 行（纳指100）的 ahPick 设为 auto（自动选可用的源）
