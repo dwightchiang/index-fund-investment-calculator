@@ -88,6 +88,8 @@
   .ddr-date{font-variant-numeric:tabular-nums;opacity:.72}
   .ddr-days{font-variant-numeric:tabular-nums;opacity:.72}
   .ddr-note{font-size:10px;color:var(--amber);opacity:.9}
+  .ddr-retry{color:var(--blue,#60a5fa);cursor:pointer;text-decoration:underline;
+             text-underline-offset:2px;margin-left:4px}
   .ops{display:flex;gap:0}
   .ico{background:transparent;border:none;color:var(--gray);font-size:14px;padding:3px 5px;line-height:1}
   .ico.del{font-size:17px}
@@ -440,7 +442,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-11-28c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-11-30a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1153,15 +1155,21 @@ async function diagnose(code){
 }
 
 /* ---------- 回撤对比（📉 按钮）----------
-   data/drawdowns.json 由 tools/fetch_drawdowns.py 预先算好（雪球/中证/腾讯日线），
-   这里只做两件事：
-     1. 读那份 JSON（含 2026 年内最高价、近10年最大回撤）
-     2. 用实时行情价算「当前距 2026 年内最高点的跌幅」
-   这样手机上打开是秒出的，不怕接口挂掉，也不受 CORS 限制。 */
+   两层数据来源：
+     ① data/drawdowns.json —— 由 tools/fetch_drawdowns.py 预先算好（37 个预置指数，
+        数据最深，中证官网/雪球/东财全用上）。
+     ② 浏览器现算 —— 用户**新加**的指数不在那份预置清单里，
+        这时用腾讯日K（ACAO:*，不受跨域限制）现场拉历史、现场算回撤。
+        覆盖 A 股主流指数（sh000xxx / sz399xxx / sh000688 & 部分中证），
+        拿不到的（如 93xxxx、98xxxx、Hxxxx）显示「未收录」并说明原因。
+   这样新加指数不再是一片「—」，也不用等 Actions 重跑。 */
 const DD_CACHE = "dca-dd-cache";
 const DD_VER_KEY = "dca-dd-ver";
+const DD_LIVE_CACHE = "dca-dd-live";       // 浏览器现算的结果（按代码+日期缓存）
 let DD = { items:{}, updated:"", loaded:false };
 let ddOn = false;                    // 「📉 回撤对比」是否展开（只影响显示，不参与计算）
+let DDLive = {};                     // code -> 现算结果（同 DD.items 的结构）
+let ddLiveBusy = {};                 // code -> true（正在拉，避免重复请求）
 async function loadDrawdowns(force){
   // 版本变了就丢掉旧缓存（避免改了统计口径还看着老数字）
   try{
@@ -1193,10 +1201,146 @@ async function loadDrawdowns(force){
   DD.loaded=true;                    // 读不到也要标记，界面上显示「—」而不是一直转圈
   return false;
 }
-/* 某个代码的回撤数据（取不到返回 null） */
+/* ---------- 浏览器现算回撤（给「新加的指数」用）----------
+   为什么需要：data/drawdowns.json 只覆盖预置的 37 个指数。用户新加的
+   代码不在里面，ddOf() 返回 null，整个回撤块就是一片「—」。
+   这里现场拉腾讯日K（ACAO:*，无跨域问题）算同样的四个数。
+
+   腾讯 kline/kline 接口的两个坑（都踩过）：
+     ① 按「条数」取（param=code,day,,,3000）经常返回空 day；
+        必须按「日期区间」取（param=code,day,2015-01-01,2026-12-31,900）
+     ② 单次最多约 900 条（约 3.6 年），所以按 3 年一段切开多次拉
+   覆盖不到的类型：93xxxx（中证系列）、98xxxx（国证）、Hxxxxx（华证），
+   腾讯没这些指数的日K —— 这时如实显示「腾讯无该指数历史行情」。 */
+const TX_MAX_ROWS = 900;
+function txHistSymbols(code){
+  const c=String(code||"").trim();
+  if(/^(sh|sz)\d{6}$/i.test(c)) return [c.toLowerCase()];
+  const u=c.toUpperCase();
+  if(/^\d{6}$/.test(u)){
+    // 6 位纯数字：按 A 股指数惯例猜市场（0/5→沪，3→深）
+    const pre = (u[0]==="0"||u[0]==="5") ? "sh" : (u[0]==="3" ? "sz" : "");
+    return pre ? [pre+u] : [];
+  }
+  return [];                     // 93xxxx / 98xxxx / Hxxxxx 等腾讯没有
+}
+/* 拉一段区间（升序 [(YYYY-MM-DD, high, low, close), ...]） */
+async function txKlineRange(sym, beg, end){
+  const u="https://web.ifzq.gtimg.cn/appstock/app/kline/kline"
+        + "?param="+sym+",day,"+beg+","+end+","+TX_MAX_ROWS+"&_="+Date.now();
+  const r=await fetchWithTimeout(u, 12000);
+  if(!r.ok) throw new Error("tx-"+r.status);
+  const txt=await r.text();
+  const i=txt.indexOf("{");
+  if(i<0) throw new Error("tx-parse");
+  const j=JSON.parse(txt.slice(i));
+  const node=(((j.data||{})[sym])||{}).day;
+  if(!Array.isArray(node)) return [];
+  // 每行：[日期, 开, 收, 高, 低, 量]
+  return node.map(a=>[String(a[0]), +a[3], +a[4], +a[2]])
+             .filter(a=>isFinite(a[1])&&isFinite(a[2]));
+}
+/* 拉全部历史：按 3 年一段切开，直到拿到数据为止 */
+async function txKlineAll(code){
+  const syms=txHistSymbols(code);
+  if(!syms.length) return { rows:null, why:"no-symbol" };
+  const sym=syms[0];
+  const nowY=new Date().getFullYear();
+  const segs=[];
+  for(let y=nowY; y>=2005; y-=3) segs.push([`${y-2}-01-01`, `${y}-12-31`]);
+  const got={};
+  for(const [b,e] of segs){
+    try{
+      const rows=await txKlineRange(sym, b, e);
+      for(const r of rows) got[r[0]]=r;
+      if(Object.keys(got).length && e < "2010-12-31") break;   // 已经够久，不用再往前
+    }catch(err){ /* 这段失败就跳过，继续下一段 */ }
+  }
+  const rows=Object.keys(got).sort().map(k=>got[k]);
+  return rows.length ? { rows, why:"" } : { rows:null, why:"no-data" };
+}
+/* 从日线算四个数（与 tools/fetch_drawdowns.py 完全同一套口径） */
+function ddStatsFromRows(rows){
+  if(!rows || !rows.length) return null;
+  const START_24="2024-09-24";
+  const d=new Date(); d.setFullYear(d.getFullYear()-10);
+  const winStart=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const maxDD=(arr)=>{
+    let peak=null, peakDay=null, best=null;
+    for(const [day,hi,lo] of arr){
+      if(peak===null || hi>peak){ peak=hi; peakDay=day; }
+      if(!(peak>0)) continue;
+      const dd=(1-lo/peak)*100;
+      if(best===null || dd>best.pct){
+        const days=Math.round((Date.parse(day)-Date.parse(peakDay))/86400000);
+        best={ pct:dd, peak, peakDate:peakDay, trough:lo, troughDate:day, days };
+      }
+    }
+    return best;
+  };
+  const pack=(x,pfx)=>{
+    if(!x) return { [pfx]:null };
+    return { [pfx]:Math.round(x.pct*100)/100, [pfx+"Peak"]:Math.round(x.peak*10000)/10000,
+             [pfx+"PeakDate"]:x.peakDate, [pfx+"Trough"]:Math.round(x.trough*10000)/10000,
+             [pfx+"TroughDate"]:x.troughDate, [pfx+"Days"]:x.days };
+  };
+  const rows24=rows.filter(r=>r[0]>=START_24);
+  const winRows=rows.filter(r=>r[0]>=winStart);
+  let hi24=null, hi24Day=null;
+  for(const [day,hi] of rows24){ if(hi24===null||hi>hi24){ hi24=hi; hi24Day=day; } }
+  if(hi24===null){ const b=rows.reduce((a,r)=>r[1]>a[1]?r:a, rows[0]); hi24=b[1]; hi24Day=b[0]; }
+  const hiAll=rows.reduce((a,r)=>r[1]>a[1]?r:a, rows[0]);
+  const out={
+    hi24:Math.round(hi24*10000)/10000, hi24Date:hi24Day,
+    hiAll:Math.round(hiAll[1]*10000)/10000, hiAllDate:hiAll[0],
+    partial: !(winRows.length && winRows[0][0] <= winStart),
+    coveredFrom: winRows.length ? winRows[0][0] : rows[0][0],
+    first:rows[0][0], last:rows[rows.length-1][0],
+    lastClose:Math.round(rows[rows.length-1][3]*10000)/10000,
+    n:rows.length, live:true,
+  };
+  Object.assign(out, pack(maxDD(rows24), "dd24"));
+  Object.assign(out, pack(winRows.length?maxDD(winRows):null, "dd10"));
+  Object.assign(out, pack(maxDD(rows), "ddAll"));
+  return out;
+}
+/* 取某个代码的回撤数据：先用预置文件，没有就现算（带缓存 + 防重复） */
 function ddOf(code){
   const c=String(code||"").trim().toUpperCase();
-  return (DD.items||{})[c] || (DD.items||{})[String(code||"").trim()] || null;
+  const k1=String(code||"").trim();
+  const pre=(DD.items||{})[c] || (DD.items||{})[k1];
+  if(pre) return pre;
+  if(DDLive[c]) return DDLive[c];
+  return null;
+}
+/* 确保这个代码的回撤数据存在（异步补算）。返回 true 表示这次新拉到了数据 */
+async function ensureDd(code){
+  const c=String(code||"").trim().toUpperCase();
+  if((DD.items||{})[c] || DDLive[c] || ddLiveBusy[c]) return false;
+  ddLiveBusy[c]=true;
+  try{
+    const {rows, why}=await txKlineAll(code);
+    if(!rows){
+      DDLive[c]={ _why: why };        // 记住「确实取不到」，避免每次重试
+      return false;
+    }
+    const st=ddStatsFromRows(rows);
+    if(!st) return false;
+    DDLive[c]=st;
+    try{ localStorage.setItem(DD_LIVE_CACHE, JSON.stringify(DDLive)); }catch(e){}
+    return true;
+  }catch(e){
+    DDLive[c]={ _why:"error" };
+    return false;
+  }finally{
+    ddLiveBusy[c]=false;
+  }
+}
+function loadDdLiveCache(){
+  try{
+    const o=JSON.parse(localStorage.getItem(DD_LIVE_CACHE)||"{}");
+    if(o && typeof o==="object") DDLive=o;
+  }catch(e){}
 }
 /* 当前点位距「2024-09-24 以来最高价」的跌幅（正数=跌了）。
    ★ 起点用 2024-09-24（924 行情启动日），不是 2026-01-01：
@@ -1253,8 +1397,20 @@ function ddLine(it){
   const a=ddSince24Of(it);
   let html="";
 
+  // 数据还没有 / 取不到 → 给一句能看懂的原因，而不是四个「—」让人干瞪眼
+  if(!d || d._why){
+    const why = !d ? "首次加载中…"
+      : d._why==="no-symbol" ? "腾讯无该指数的历史行情（93xxxx/98xxxx/Hxxxxx 这类代码不支持）"
+      : d._why==="no-data"   ? "腾讯返回空数据（该指数可能太新或代码有误）"
+      : "取历史数据失败（网络或接口异常）";
+    const retry = d && d._why !== "no-symbol"
+      ? `<span class="ddr-retry" data-ddretry="${it.id}">重试</span>` : "";
+    return `<div class="ddline"><div class="ddr-note" style="color:var(--dim)">`
+         + `回撤数据不可用：${why} ${retry}</div></div>`;
+  }
+
   // ① 2024-09-24 以来的**峰谷最大回撤**（区间内最惨那一段）
-  if(d && d.dd24!==null && d.dd24!==undefined){
+  if(d.dd24!==null && d.dd24!==undefined){
     const from=String(d.dd24PeakDate||"").slice(0,10);
     const to  =String(d.dd24TroughDate||"").slice(0,10);
     const days=d.dd24Days;
@@ -1264,7 +1420,7 @@ function ddLine(it){
       + ` → 谷底 ${d.dd24Trough}（${to}）` + (days!=null ? `　历经 ${days} 天` : ""));
   }else{
     html+=ddRow("24以来最大回撤", "—", "", "", "", null,
-      d ? "该指数暂无 2024-09-24 以来的行情数据" : "该指数没有历史数据（数据源未收录）");
+      "该指数暂无 2024-09-24 以来的行情数据");
   }
 
   // ② 2024-09-24 以来的**最高点 → 当前点位**（实时价，盘中会变）
@@ -1274,16 +1430,15 @@ function ddLine(it){
       `2024-09-24 以来最高 ${a.hi}（${a.hiDate}）→ 当前 ${a.price}，回撤 ${a.pct.toFixed(2)}%`);
   }else{
     html+=ddRow("24以来到当前", "—", "", "", "", null,
-      d ? "该指数暂无 2024-09-24 以来的行情数据" : "该指数没有历史数据（数据源未收录）");
+      "该指数暂无 2024-09-24 以来的行情数据");
   }
 
   // ③ 10年 / ④ 历史：峰谷最大回撤，带点位、起止日与持续天数
   const parts=[["10年","dd10"],["历史","ddAll"]];
   for(const [label,pfx] of parts){
-    const pct = d ? d[pfx] : null;
+    const pct = d[pfx];
     if(pct===null || pct===undefined){
-      html+=ddRow(label, "—", "", "", "", null,
-        d ? "该指数历史数据不足" : "该指数没有历史数据（数据源未收录）");
+      html+=ddRow(label, "—", "", "", "", null, "该指数历史数据不足");
       continue;
     }
     const from=String(d[pfx+"PeakDate"]||"").slice(0,10);
@@ -1297,8 +1452,14 @@ function ddLine(it){
               + (d.partial && pfx==="dd10" ? `　⚠该指数数据只到 ${d.coveredFrom}，非完整10年` : "");
     html+=ddRow(label, `−${Number(pct).toFixed(2)}%`, pk, from, to, days, tip);
   }
-  if(d && d.partial && ddOn){
+  if(d.partial && ddOn){
     html+=`<div class="ddr-note">数据起于 ${d.coveredFrom}，不足 10 年</div>`;
+  }
+  if(d.live && ddOn){
+    // 浏览器现算（腾讯日K）只有约 10 年深度，「历史」实际等于能拿到的最早一段
+    html+=`<div class="ddr-note" style="color:var(--dim)">`
+       + `本行由浏览器现算（腾讯日K，最早 ${d.first}）——`
+       + `「历史」= 这段能拿到的最早数据起，不比「10年」更早</div>`;
   }
   return `<div class="ddline">${html}</div>`;
 }
@@ -2924,6 +3085,21 @@ document.addEventListener("click", e=>{
   if(tb){ switchTab(tb.dataset.tab); return; }
   const dg=e.target.closest("[data-diag]");
   if(dg && !e.target.closest("input")){ showDiag(dg.dataset.diag); return; }
+  // 回撤块里的「重试」：清掉这一行的失败记录，重新拉历史现算
+  const dr=e.target.closest("[data-ddretry]");
+  if(dr){
+    const id=dr.dataset.ddretry;
+    const it=state.list1.find(x=>x.id===id);
+    if(it){
+      const c=String(it.code||"").trim().toUpperCase();
+      delete DDLive[c];
+      ddLiveBusy[c]=false;
+      try{ localStorage.setItem(DD_LIVE_CACHE, JSON.stringify(DDLive)); }catch(err){}
+      dr.textContent="拉取中…";
+      ensureDd(it.code).then(ok=>{ if(ok) render(); else render(); });
+    }
+    return;
+  }
   const mf=e.target.closest("[data-mf]");
   if(mf){
     monFilter=mf.dataset.mf;
@@ -3911,13 +4087,36 @@ $("#fYW").onclick=()=>{
 };
 /* 「📉 回撤对比」：点一下显示、再点隐藏。
    ★ 只改显示，绝不动金额、不改回撤板块的「最高点」。
-   每次打开时重算实时价（盘中跌幅会变），所以打开就要重绘。 */
+   每次打开时重算实时价（盘中跌幅会变），所以打开就要重绘。
+   打开后还要「补齐」：预置清单里没有的指数（用户新加的）现场拉历史算回撤。 */
 $("#fDD").onclick=async ()=>{
   ddOn = !ddOn;
   updateDdBtn();
   if(ddOn && !DD.loaded) await loadDrawdowns();
   render();
+  if(ddOn) fillMissingDrawdowns();
 };
+/* 给「还没有回撤数据」的定投行补算（并发限 2，避免手机同时开十几个请求） */
+async function fillMissingDrawdowns(){
+  const need=state.list1
+    .filter(it=>!ddOf(it.code))
+    .map(it=>it.code);
+  if(!need.length) return;
+  loadDdLiveCache();                        // 先把上次算过的拿回来，可能已经够
+  const left=need.filter(c=>!ddOf(c));
+  if(!left.length){ render(); return; }
+  const queue=left.slice();
+  let changed=false;
+  const worker=async()=>{
+    while(queue.length){
+      const code=queue.shift();
+      const ok=await ensureDd(code);
+      if(ok) changed=true;
+    }
+  };
+  await Promise.all([worker(), worker()]);  // 最多 2 个并发
+  if(changed) render();
+}
 /* 「盘后加减」总开关：
    打开 → 所有 jc 行（纳指100）的 ahPick 设为 auto（自动选可用的源）
    关闭 → 所有 jc 行的 ahPick 设为 off
@@ -4674,7 +4873,8 @@ Promise.all([loadPercentiles(), loadJiucai()]).then(()=>{
   render();
 });
 // 回撤数据（2026 年内最高价 / 近10年最大回撤）：只在按钮打开时才需要
-loadDrawdowns().then(()=>{ if(ddOn) render(); });
+loadDrawdowns().then(()=>{ if(ddOn){ render(); fillMissingDrawdowns(); } });
+loadDdLiveCache();                            // 上次浏览器现算的结果（新加指数用）
 // 盘后涨跌（QIV 纯盘后 / 期货）：只对纳指100 有用，但开关打开或默认都拉一次
 loadAfterHours().then(ok=>{ if(ok) render(); });
 checkHashSync();

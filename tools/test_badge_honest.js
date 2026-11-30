@@ -80,10 +80,14 @@ setTimeout(() => {
     (function(){
       // ★ 日期不能写死：以前写 "2026-11-24"，当时是「当天」所以 ✓；
       //   过了那天就变成「过期数据」→ !，测试自己变成时间炸弹。
-      //   这里取「最近交易日」，跟 pctBadge 的判据同源。
-      const d = new Date(); d.setDate(d.getDate()-1);
-      while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
-      const ymd = ""+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+      //   ★ 而且不能只「退一天再跳周末」：pctBadge 的新鲜度判据是
+      //   latestTradingDay()，它在 15:00 前还会再往前退一个交易日
+      //   （今天还没收盘，最近一个「已收盘交易日」是昨天）。
+      //   所以这里直接调用被测试的同一个函数，避免两边口径漂移。
+      const l = latestTradingDay();
+      const ymd = l || (function(){ const d=new Date(); d.setDate(d.getDate()-1);
+        while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()-1);
+        return ""+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0"); })();
       AUTO = { items: { "399997": { pe_pct: 3.2, date: ymd.slice(0,4)+"-"+ymd.slice(4,6)+"-"+ymd.slice(6,8) } } };
       return pctBadge({ id:"t3", code:"399997", min:"", unit:10, pe:"", pb:"" });
     })()

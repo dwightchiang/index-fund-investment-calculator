@@ -33,11 +33,15 @@ ${slice("function afterHoursOptions", "function coefOf")}
 ${slice("function ensureOrder", "function orderMove")}
 // ---- 回撤对比部分（不依赖 DOM 的那几个纯函数）
 const DD = { items:{}, updated:"", loaded:true };
+let DDLive = {}, ddLiveBusy = {};
+const DD_LIVE_CACHE = "x", TX_MAX_ROWS = 900;
 let ddOn = false;
+${slice("function txHistSymbols", "/* 当前点位距")}
 ${slice("function ddOf(", "/* 顶部按钮的状态")}
 module.exports = {
   viewOrder, applySort, rowPctOf, calcRow,
-  ddOf, ddSince24Of, ddLine, fmtPx,
+  ddOf, ddSince24Of, ddLine, fmtPx, ensureDd, ddStatsFromRows, txHistSymbols,
+  setDDLive: o => { DDLive = o; }, getDDLive: () => DDLive,
   getDD: () => DD, setDD: d => Object.assign(DD, d),
   isDdOn: () => ddOn, setDdOn: v => { ddOn = v; },
   setQuotes: q => { quotes = q||{}; },
@@ -229,12 +233,76 @@ ok("★ 回撤块在 grid 那一行之后（独占整行）",
    /<\/div>\s*\$\{ddLine\(it\)\}/.test(html) || /\$\{ddLine\(it\)\}<\/div>/.test(html) || html.includes("${ddLine(it)}"),
    "没找到 ddLine 的位置");
 
-// 取不到历史数据的那一行要显示「—」，不能编数字
-m.getState().list1.push({ id:"9", code:"980138", name:"存储芯片", min:"2" });
-const line2 = m.ddLine(m.getState().list1[1]);
-ok("数据源没收录的指数显示「—」而不是假数字",
-   line2.includes("—") && !/−\d/.test(line2.replace(/−50\.00%|−58\.53%/g, "")),
-   line2.slice(0, 200));
+// ============ 新增指数（不在预置 JSON 里）必须能拿到回撤 ============
+// 这是用户报的 bug：新加的指数看不到回撤。
+// 现在的做法是浏览器现算（腾讯日K），ddOf() 要先查预置、再查现算缓存。
+
+// (a) 预置里没有、现算也没有 → ddOf 返回 null，ddLine 给出可懂的原因
+m.setDD({ items:{ "399006": m.getDD().items["399006"] } });   // 只留创业板指
+m.setDDLive({});
+m.getState().list1 = [{ id:"n1", code:"000985", name:"中证全指", min:"2" }];
+ok("★ 预置和现算都没有时 ddOf 返回 null（不报错）",
+   m.ddOf("000985") === null);
+const lineMiss = m.ddLine(m.getState().list1[0]);
+ok("★ 没有回撤数据时显示可懂的原因，不是四个光秃秃的「—」",
+   lineMiss.includes("回撤数据不可用") && /腾讯|加载/.test(lineMiss),
+   lineMiss.slice(0, 260));
+
+// (b) 现算缓存里有 → 立刻能显示，不需要等网络
+m.setDDLive({ "000985": {
+  hi24: 6720.94, hi24Date:"2026-05-14",
+  dd24: 31.11, dd24Peak:6720.94, dd24PeakDate:"2026-05-14",
+  dd24Trough:4629.9, dd24TroughDate:"2026-11-26", dd24Days:196,
+  dd10: 41.29, dd10Peak:6073.88, dd10PeakDate:"2021-12-13",
+  dd10Trough:3565.87, dd10TroughDate:"2024-02-05", dd10Days:784,
+  ddAll: 41.29, ddAllPeak:6073.88, ddAllPeakDate:"2021-12-13",
+  ddAllTrough:3565.87, ddAllTroughDate:"2024-02-05", ddAllDays:784,
+  partial:false, coveredFrom:"2016-01-04", first:"2016-01-04",
+  last:"2026-11-30", lastClose:4951.92, n:2459, live:true } });
+ok("★ 现算结果能被 ddOf 读到（新加指数有数据了）",
+   m.ddOf("000985") !== null);
+const lineLive = m.ddLine(m.getState().list1[0]);
+ok("★ 新加指数的回撤块正常渲染出四个数",
+   lineLive.includes("24以来最大回撤") && lineLive.includes("−31.11%")
+   && lineLive.includes("24以来到当前") && lineLive.includes("−41.29%"),
+   lineLive.slice(0, 500));
+ok("★ 现算的行走标注「浏览器现算」，不冒充完整历史",
+   lineLive.includes("浏览器现算"), lineLive.slice(0, 600));
+
+// (c) ddStatsFromRows：同一套口径，指标准确
+const rows=[];
+for(let i=0;i<400;i++){
+  const d=new Date(2023,0,1); d.setDate(d.getDate()+i*3);
+  const ymd=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const px=100+i;                       // 一路上涨，无回撤
+  rows.push([ymd, px, px-1, px]);
+}
+const stUp=m.ddStatsFromRows(rows);
+ok("单调上涨时最大回撤接近 0（不为负、不为 NaN）",
+   stUp.ddAll!==null && stUp.ddAll>=0 && stUp.ddAll<2, JSON.stringify(stUp).slice(0,200));
+
+// 构造一个「涨到 200（盘中high）再跌到 149（盘中low）」的序列
+// → 回撤 = 1 − 149/200 = 25.5%（口径是盘中最高价→盘中最低价，不是收盘价）
+const rows2=[["2024-01-02",100,99,100],["2024-06-03",200,199,200],
+             ["2024-12-02",150,149,150],["2025-06-02",160,159,160]];
+const st2=m.ddStatsFromRows(rows2);
+ok("★ 峰谷回撤算对（高200→低149 = 25.5%）",
+   Math.abs(st2.ddAll-25.5)<0.01, "得到 "+st2.ddAll);
+ok("★ 起止日是峰值日→谷底日",
+   st2.ddAllPeakDate==="2024-06-03" && st2.ddAllTroughDate==="2024-12-02",
+   `${st2.ddAllPeakDate}→${st2.ddAllTroughDate}`);
+ok("★ 持续天数是两个日期的自然日差",
+   st2.ddAllDays===182, "得到 "+st2.ddAllDays);
+
+// (d) 代码映射：哪些能现算、哪些明确不支持
+ok("★ sh/sz 前缀与 6 位纯数字都能映射",
+   JSON.stringify(m.txHistSymbols("sh000985"))==='["sh000985"]'
+   && JSON.stringify(m.txHistSymbols("000985"))==='["sh000985"]'
+   && JSON.stringify(m.txHistSymbols("399006"))==='["sz399006"]');
+ok("★ 93xxxx/98xxxx/Hxxxxx 明确不支持（腾讯无这些指数的日K）",
+   m.txHistSymbols("930713").length===0
+   && m.txHistSymbols("980138").length===0
+   && m.txHistSymbols("H11136").length===0);
 
 // ============ 3. 按钮与渲染接线 ============
 ok("★ 页面上有 📉 回撤对比 按钮", html.includes('id="fDD"') && html.includes("📉 回撤对比"));
@@ -246,8 +314,13 @@ ok("★ 回撤块紧跟 grid 之后、在展开面板之前（独占指数的第
    "位置不对：应在 grid 收尾 </div> 之后、expand 之前");
 ok("★ 启动时加载 data/drawdowns.json", html.includes("data/drawdowns.json") && html.includes("loadDrawdowns"));
 ok("★ 回撤数据版本变了会丢缓存", html.includes("DD_VER_KEY") && html.includes("!==VER"));
-ok("回撤数据不从网络实时抓（离线可用）",
-   !/fetchDrawdownsFromAPI|csindex\.com\.cn|stock\.xueqiu/.test(html));
+// 预置数据仍然只读本地 JSON（不走网络）；只有「新加指数」才现算
+ok("★ 预置 37 个指数仍读本地 data/drawdowns.json（不依赖接口）",
+   html.includes('"data/drawdowns.json"'));
+ok("★ 现算只用腾讯（ACAO:*），不碰 csindex/雪球（浏览器会跨域失败）",
+   !/csindex\.com\.cn|stock\.xueqiu/.test(html));
+ok("★ 现算结果落本地缓存，下次打开立刻有",
+   html.includes("DD_LIVE_CACHE") && html.includes("loadDdLiveCache"));
 ok("回撤小字不参与 calcRow（calcRow 里没有 ddOn/DD）",
    !/function calcRow\(it\)\{[\s\S]{0,400}(ddOn|DD\.)/.test(html));
 
