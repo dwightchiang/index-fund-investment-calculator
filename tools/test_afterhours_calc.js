@@ -54,7 +54,9 @@ vm.runInContext(code, sandbox, { filename: "inline" });
 setTimeout(() => {
   // 用真实的 current JIUCAI peek 分位（16.16 → 系数 5）
   vm.runInContext(`
-    state.ahOn = false;
+    /* ★ 本测试测的是「分位档位」旧算法；纳指100 现在默认 PE 阶梯，故显式切回 */
+state.jcAlgo = "pct";
+state.ahOn = false;
     JIUCAI = { items: { "NDX.GI": { name:"纳斯达克100", pe_pct:16.16, date:"2026-11-19" } } };
     AH = { qivPost: 1.34, qiv: -4.27, fut: -5.03, at: Date.now(), src:"QIV" };
     const nd = state.list1.find(x=>x.code==="NDX");

@@ -420,6 +420,15 @@
   </div>
 </dialog>
 
+<dialog id="dlgRec">
+  <h3 style="margin:0 0 8px;font-size:15px" id="recTitle">定投记录</h3>
+  <p class="note" style="margin:0 0 8px" id="recSummary"></p>
+  <div id="recList" style="max-height:55vh;overflow:auto"></div>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button class="mini" id="recClose" style="margin-left:auto">关闭</button>
+  </div>
+</dialog>
+
 <dialog id="dlgTrash">
   <h3 style="margin:0 0 8px;font-size:15px">回收站</h3>
   <p class="note" style="margin:0 0 8px">删除的指数会留在这里，随时可以恢复。最多保留 100 条。</p>
@@ -442,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-11-30b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-03a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -534,6 +543,60 @@ function load(){
   const l1 = jcL1.concat(mk(SEED1,"a"));
   return { seedVer:SEED_VER, list1:l1, list3:mk(SEED3,"c"),
            list2:mk(SEED2,"b",(a)=>({high:a[2],unit:a[3],manual:""})), last:{}, src:{} };
+}
+/* 定投记录（「记为已投」存下来的那些）。
+   每条：{ at, ymd, code, name, algo, pe, tier, coef, calc, real, note, at14 }
+     at     记下的时间戳
+     ymd    定投日期（默认今天，可改）
+     algo   "pe" | "pct"（记的是哪套算法算出来的）
+     pe     当时用的 PE（PE 算法才有）
+     tier   档位（如 "24-25"），pe 算法的分组依据
+     coef   当时的系数（×50 / ×75 / …）
+     calc   算出来的金额（应投）
+     real   实际投入（默认 = calc，限购时手改成真实值）
+     note   备注 */
+function ddRecEnsure(){
+  if(!Array.isArray(state.recs)) state.recs = [];
+  return state.recs;
+}
+/* 记一条。返回新记录 */
+function recAdd(it, r){
+  const recs = ddRecEnsure();
+  const now = new Date();
+  const ymd = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+  const calc = Math.round((r.amount||0)*100)/100;
+  const rec = {
+    id:"r-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),
+    at:Date.now(), ymd,
+    code:String(it.code||""), name:String(it.name||""),
+    algo:r.algo||jcAlgoOf(it),
+    pe: (r.pe!==null&&r.pe!==undefined)?r.pe:null,
+    tier: r.tierLabel || (r.min!==null&&r.min!==undefined ? `分位${r.min}` : ""),
+    coef: r.coef||0,
+    calc, real:calc, note:"",
+  };
+  recs.push(rec);
+  save();
+  return rec;
+}
+/* 按档位汇总：{ tierLabel: {n, calcSum, realSum, rows:[...]} } */
+function recGroupByTier(code){
+  const out = {};
+  ddRecEnsure().forEach(r=>{
+    if(code && r.code!==code) return;
+    const k = r.tier || "—";
+    if(!out[k]) out[k] = { tier:k, n:0, calcSum:0, realSum:0, rows:[] };
+    out[k].n++;
+    out[k].calcSum += Number(r.calc)||0;
+    out[k].realSum += Number(r.real)||0;
+    out[k].rows.push(r);
+  });
+  Object.values(out).forEach(g=>{
+    g.calcSum = Math.round(g.calcSum*100)/100;
+    g.realSum = Math.round(g.realSum*100)/100;
+    g.rows.sort((a,b)=>(a.ymd||"").localeCompare(b.ymd||"") || (a.at||0)-(b.at||0));
+  });
+  return out;
 }
 function migrate(s){
   s.seedVer = s.seedVer || 0;
@@ -2115,7 +2178,96 @@ function afterHoursSrc(it){
   if(AH.fut!==null && AH.fut!==undefined) return "期货15:00";
   return "";
 }
+/* ---------- 纳指100 的 PE 阶梯算法（新，默认）----------
+   与旧的「(20−分位)×系数」并存，由 state.jcAlgo 切换：
+     state.jcAlgo = "pe"    → PE 阶梯（默认）
+     state.jcAlgo = "pct"   → 旧的分位档位公式（完全保留，随时切回）
+
+   公式（用户口径）：
+     修正PE = 韭圈儿 PE × (1 + 期货涨跌%)
+       —— PE 取韭圈儿（前一交易日，逻辑不变），期货涨跌实时修正
+     分档（整数 PE 归上一级，即 24.0 算 24–25 段）：
+       PE > 25        → 不投，¥0
+       24 ≤ PE ≤ 25   → (25 − PE) × 50
+       23 ≤ PE < 24   → (25 − PE) × 50 × 1.5
+       22 ≤ PE < 23   → (25 − PE) × 50 × 1.5²
+       ……每降 1 点再乘 1.5，不封顶
+     结果直接是元，不再乘「单位」倍数。 */
+const PE_TOP = 25;        // 阶梯顶端：PE ≥ 25 不投
+const PE_BASE = 50;       // 24–25 段的基数
+const PE_STEP = 1.5;      // 每降 1 点再乘这个
+/* 把 PE 换算成「档位序号」：24–25 → 0，23–24 → 1，22–23 → 2……
+   ★ 整数归上一级 —— 24.0 要落在 24–25 段（序号 0），
+     所以用 ceil(25 − PE) 而不是 floor。 */
+function peTierOf(pe){
+  if(!(pe>0)) return null;
+  if(pe>=PE_TOP) return -1;              // ≥25 不投
+  const tier = Math.ceil(PE_TOP - pe) - 1;   // 24.0→0, 23.9→1, 23.0→1, 22.9→2
+  return Math.max(0, tier);
+}
+/* 档位序号 → 区间文字，如 0 → "24-25" */
+function peTierLabel(tier){
+  const hi = PE_TOP - tier, lo = hi - 1;
+  return `${lo}-${hi}`;
+}
+function peCoefOf(pe){
+  const t = peTierOf(pe);
+  if(t===null || t<0) return 0;
+  return PE_BASE * Math.pow(PE_STEP, t);
+}
+/* 韭圈儿的原始 PE（不做期货修正） */
+function jcPeRaw(it){
+  const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
+  const v=j.pe;
+  return (typeof v==="number" && isFinite(v) && v>0) ? v : null;
+}
+/* 期货涨跌用哪个口径：用户可以在行内 ⚙ 里选
+     "fut15" → 15:00 基准到现在（AH.fut）
+     "fut"   → 相对昨日结算（AH.futPost）
+   默认 fut15（15:00 前买入按当日净值，这个口径最贴合） */
+function peFutPctOf(it){
+  const pick = it.peFutPick || "fut15";
+  if(pick==="off") return null;
+  if(pick==="fut") return (AH.futPost ?? null);
+  return (AH.fut ?? null);
+}
+/* PE 阶梯计算本体。返回 { peRaw, futPct, pe, tier, tierLabel, coef, amount, ... } */
+function calcPE(it){
+  const peRaw = jcPeRaw(it);
+  // 手填 PE 优先（行内 ⚙ 里 peManual），方便你按自己的数试
+  const manualPe = num(it.peManual);
+  const basepe = manualPe !== null && manualPe>0 ? manualPe : peRaw;
+  const o = {
+    algo:"pe", peRaw:basepe, peManual:(manualPe!==null&&manualPe>0),
+    futPct:null, pe:null, tier:null, tierLabel:"", coef:0,
+    amount:0, tag:"off", text:"", ah:null, ahAdj:0,
+  };
+  if(basepe===null) { o.text = "PE 暂无数据"; return o; }
+
+  const fut = peFutPctOf(it);
+  o.futPct = fut;
+  // 修正 PE = PE × (1 + 期货涨跌%)
+  const pe = (fut===null) ? basepe : basepe*(1+fut/100);
+  o.pe = Math.round(pe*100)/100;
+
+  if(pe>=PE_TOP){ o.text = `PE ${o.pe} ≥ ${PE_TOP}，不投`; return o; }
+  if(!(pe>0)){ o.text = "PE 异常"; return o; }
+
+  o.tier = peTierOf(pe);
+  o.tierLabel = peTierLabel(o.tier);
+  o.coef = peCoefOf(pe);
+  o.base = Math.round((PE_TOP-pe)*100)/100;
+  o.amount = Math.round((PE_TOP-pe)*o.coef*100)/100;   // 直接是元，不乘单位
+  o.tag = o.amount>0 ? "hit" : "off";
+  o.text = `${o.tierLabel}档 ×${o.coef}` + (fut!==null ? ` · 期货${fut>=0?"+":""}${fut.toFixed(2)}%` : "");
+  return o;
+}
+/* 当前行该用哪套算法 */
+function jcAlgoOf(it){
+  return (state.jcAlgo==="pct") ? "pct" : "pe";
+}
 function calcJC(it){
+  if(jcAlgoOf(it)==="pe") return calcPE(it);
   const pct=minPctOf(it);
   const o={pct, coef:0, amount:0, tag:"off", text:"", ah:null, ahAdj:0};
   if(pct===null){ o.text="未填分位"; return o; }
@@ -2273,7 +2425,15 @@ function calc2(it){
 function chipClass(v){ return v===null?"empty":v<TRIGGER?"hit":v<NEAR?"near":"off"; }
 /* 金额显示：负数原样显示，未填分位/无行情显示 — */
 function amtView(r){
-  if(r.isJC){                    // 韭圈儿公式：(20−分位)×系数 [− 盘后涨跌%×10]
+  if(r.isJC){
+    if(r.algo==="pe"){
+      // PE 阶梯：PE ≥ 25 不投 / 没 PE 数据 / 正常
+      if(r.peRaw===null || r.peRaw===undefined) return { txt:"待PE", cls:"zero" };
+      if(!r.coef) return { txt:"PE≥25 不投", cls:"zero" };
+      if(r.amount===0) return { txt:"¥0", cls:"zero" };
+      return { txt:"¥"+r.amount, cls:"" };
+    }
+    // 旧的（20−分位）×系数 [− 盘后涨跌%×10]
     if(r.pct===null) return { txt:"待填分位", cls:"zero" };
     if(!r.coef)      return { txt:"分位≥20 不投", cls:"zero" };
     if(r.amount===0) return { txt:"¥0", cls:"zero" };
@@ -2904,11 +3064,48 @@ function renderSec1(){
             : "";
           return `<div><label>盘后涨跌（选一个）</label>
             <select data-k="ahPick" data-id="${it.id}" style="margin-top:2px">${optH}</select>
-            ${manual}</div>`;
+            ${manual}</div>
+          <div><label>算法</label>
+            <select data-k="jcAlgoRow" data-id="${it.id}" style="margin-top:2px">
+              <option value="pe"${jcAlgoOf(it)==="pe"?" selected":""}>PE 阶梯（新·默认）</option>
+              <option value="pct"${jcAlgoOf(it)==="pct"?" selected":""}>分位档位（旧）</option>
+            </select></div>
+          <div><label>PE 修正用的期货涨跌</label>
+            <select data-k="peFutPick" data-id="${it.id}" style="margin-top:2px">
+              <option value="fut15"${(it.peFutPick||"fut15")==="fut15"?" selected":""}>15:00 基准→现在${AH.fut!==null&&AH.fut!==undefined?`（${AH.fut>=0?"+":""}${AH.fut.toFixed(2)}%）`:""}</option>
+              <option value="fut"${it.peFutPick==="fut"?" selected":""}>相对昨日结算${AH.futPost!==null&&AH.futPost!==undefined?`（${AH.futPost>=0?"+":""}${AH.futPost.toFixed(2)}%）`:""}</option>
+              <option value="off"${it.peFutPick==="off"?" selected":""}>不修正（直接用 PE）</option>
+            </select></div>
+          <div><label>手填 PE（试算用，留空=用韭圈儿）</label>
+            <input inputmode="decimal" data-k="peManual" data-id="${it.id}" value="${it.peManual??""}" placeholder="${jcPeRaw(it)??"自动"}"></div>
+          <div style="grid-column:1/-1">
+            <button class="mini" data-recadd="${it.id}" style="margin-top:2px">✓ 记为已投</button>
+            <button class="mini" data-reclist="${it.id}" style="margin-top:2px">定投记录</button>
+          </div>`;
         })():""}
         <div style="grid-column:1/-1"><label>状态</label><div style="font-size:12px;color:var(--dim);padding-top:4px;line-height:1.7">${
           jc ? (()=>{
             const lines=[];
+            if(r.algo==="pe"){
+              // PE 阶梯算式，一行一行写清楚
+              const peS = (r.peRaw!==null&&r.peRaw!==undefined) ? r.peRaw : "—";
+              const futS = (r.futPct===null||r.futPct===undefined)
+                ? "不修正" : `期货 ${r.futPct>=0?"+":""}${r.futPct.toFixed(2)}%`;
+              lines.push(`原始 PE：${peS}${r.peManual?"（手填）":"（韭圈儿）"}　${futS}`);
+              if(r.pe!==null) lines.push(`修正 PE：${peS} × (1 ${r.futPct>=0?"+":"−"} ${Math.abs(r.futPct||0).toFixed(2)}%) = <b style="color:var(--fg)">${r.pe}</b>`);
+              if(!r.coef){
+                lines.push(`PE ≥ ${PE_TOP} → <b style="color:var(--fg)">不投</b>`);
+              }else{
+                lines.push(`档位：<b>${r.tierLabel}</b>　系数 ×${r.coef}（= ${PE_BASE} × ${PE_STEP}^${r.tier}）`,
+                           `算式：(${PE_TOP} − ${r.pe}) × ${r.coef} = <b style="color:var(--fg)">¥${r.amount}</b>`);
+              }
+              const ref=[];
+              if(AH.fut!=null) ref.push(`期货15:00至今 ${AH.fut>=0?"+":""}${AH.fut}%`);
+              if(AH.futPost!=null) ref.push(`期货vs昨结 ${AH.futPost>=0?"+":""}${AH.futPost}%`);
+              if(ref.length) lines.push(`期货参考：${ref.join("；")}`);
+              if(jcD) lines.push(`韭圈儿 PE 日期：${jcD}`);
+              return lines.join("<br>");
+            }
             if(r.ah!==null){
               lines.push(`算式：(20−${r.pct}) × ${r.coef} = 基础 ¥${r.base}`,
                          `盘后：${afterHoursSrc(it)} ${r.ah>=0?"+":""}${r.ah.toFixed(2)}% × ${AH_K} = ${r.ahAdj>0?"+":""}${r.ahAdj}`,
@@ -3116,6 +3313,65 @@ document.addEventListener("click", e=>{
         render();
       })();
     }
+    return;
+  }
+  // ===== 定投记录 =====
+  // 「✓ 记为已投」：把这一行当前的金额存成一条记录
+  const ra=e.target.closest("[data-recadd]");
+  if(ra){
+    const it=state.list1.find(x=>x.id===ra.dataset.recadd);
+    if(it){
+      const r=calcRow(it);
+      if(!r || !(r.amount>0)){
+        alert("这一行现在没有可投金额，先确认 PE / 期货数据是否正常。");
+        return;
+      }
+      const rec=recAdd(it, r);
+      sortRecs(); save(); scheduleCloudPush();
+      // 记完直接把面板打开，方便立刻改「实际投入」（限购时用）
+      openRecDlg(it.code, it.name);
+      renderRec(it.code, it.name);
+      const row=document.querySelector(`[data-recedit="${rec.id}"]`);
+      if(row) setTimeout(()=>{ try{ row.click(); }catch(err){} }, 30);
+    }
+    return;
+  }
+  // 「定投记录」：只看不改
+  const rl=e.target.closest("[data-reclist]");
+  if(rl){
+    const it=state.list1.find(x=>x.id===rl.dataset.reclist);
+    openRecDlg(it?it.code:"", it?it.name:"");
+    return;
+  }
+  // 改一条记录（实际投入 / 日期 / 备注）
+  const re=e.target.closest("[data-recedit]");
+  if(re){
+    const rec=ddRecEnsure().find(x=>x.id===re.dataset.recedit);
+    if(!rec) return;
+    const real=prompt(`实际投入多少元？（限购时改这里）\n应投 ¥${rec.calc}`, String(rec.real??rec.calc??""));
+    if(real===null) return;
+    const rv=num(real);
+    if(rv===null || rv<0){ alert("请输入一个非负数字"); return; }
+    rec.real=Math.round(rv*100)/100;
+    const d=prompt("定投日期（YYYY-MM-DD，留空不改）", rec.ymd||"");
+    if(d && /^\d{4}-\d{2}-\d{2}$/.test(d.trim())) rec.ymd=d.trim();
+    const note=prompt("备注（留空则清空）", rec.note||"");
+    if(note!==null) rec.note=note.trim();
+    save(); scheduleCloudPush();
+    renderRec(rec.code, rec.name);
+    return;
+  }
+  // 删一条记录
+  const rd=e.target.closest("[data-recdel]");
+  if(rd){
+    const recs=ddRecEnsure();
+    const i=recs.findIndex(x=>x.id===rd.dataset.recdel);
+    if(i<0) return;
+    const rec=recs[i];
+    if(!confirm(`删除这条记录？\n${rec.ymd} · PE ${rec.pe??"—"} · 应 ¥${rec.calc} · 实 ¥${rec.real}`)) return;
+    recs.splice(i,1);
+    save(); scheduleCloudPush();
+    renderRec(rec.code, rec.name);
     return;
   }
   const mf=e.target.closest("[data-mf]");
@@ -4046,6 +4302,65 @@ function applySync(text){
 
 /* ---------- 回收站 ---------- */
 const dlgTrash=$("#dlgTrash");
+/* ---------- 定投记录面板 ---------- */
+const dlgRec=$("#dlgRec");
+function fmtMoney(v){
+  const n=Number(v)||0;
+  return (Math.round(n*100)/100).toLocaleString("zh-CN",{maximumFractionDigits:2});
+}
+/* 打开某个指数的定投记录：按档位分组，每组显示次数/每次金额/日期/实际投入 */
+function renderRec(code, name){
+  const el=$("#recList"); if(!el) return;
+  const groups=recGroupByTier(code);
+  const keys=Object.keys(groups);
+  if($("#recTitle")) $("#recTitle").textContent = `定投记录 · ${name||code||"全部"}`;
+
+  if(!keys.length){
+    if($("#recSummary")) $("#recSummary").textContent="还没有记录。在纳指100 那行点「✓ 记为已投」就会存一条。";
+    el.innerHTML=`<p class="note" style="margin:0">暂无记录</p>`;
+    return;
+  }
+  // 档位从高到低排（24-25 在前，越低越靠后）
+  keys.sort((a,b)=>{
+    const ta=parseFloat(String(a).split("-")[1]), tb=parseFloat(String(b).split("-")[1]);
+    if(isFinite(ta)&&isFinite(tb)) return tb-ta;
+    return String(a).localeCompare(String(b));
+  });
+  const totalCalc=keys.reduce((s,k)=>s+groups[k].calcSum,0);
+  const totalReal=keys.reduce((s,k)=>s+groups[k].realSum,0);
+  const totalN=keys.reduce((s,k)=>s+groups[k].n,0);
+  if($("#recSummary")) $("#recSummary").textContent =
+    `共 ${totalN} 次　应投合计 ¥${fmtMoney(totalCalc)}　实际投入 ¥${fmtMoney(totalReal)}`
+    + (Math.abs(totalReal-totalCalc)>0.005 ? `（差 ¥${fmtMoney(totalCalc-totalReal)}）` : "");
+
+  el.innerHTML=keys.map(k=>{
+    const g=groups[k];
+    const rows=g.rows.map(r=>{
+      const diff=Math.abs((Number(r.real)||0)-(Number(r.calc)||0))>0.005;
+      return `<div style="display:flex;gap:8px;align-items:baseline;padding:3px 0 3px 10px;font-size:12px">
+        <span style="color:var(--dim);font-variant-numeric:tabular-nums">${r.ymd||"—"}</span>
+        <span style="color:var(--dim)">PE ${r.pe??"—"}</span>
+        <span style="font-variant-numeric:tabular-nums">应 ¥${fmtMoney(r.calc)}</span>
+        <span style="font-variant-numeric:tabular-nums;${diff?"color:var(--amber)":""}">实 ¥${fmtMoney(r.real)}</span>
+        ${r.note?`<span style="color:var(--dim)">${r.note}</span>`:""}
+        <span style="margin-left:auto;display:flex;gap:4px">
+          <button class="mini" data-recedit="${r.id}">改</button>
+          <button class="mini" data-recdel="${r.id}" style="color:#f87171">删</button>
+        </span>
+      </div>`;
+    }).join("");
+    return `<div style="border-bottom:1px solid #26334a;padding:6px 0">
+      <div style="display:flex;gap:8px;align-items:baseline;font-size:12.5px">
+        <b style="min-width:64px">${k} 档</b>
+        <span style="color:var(--dim)">${g.n} 次</span>
+        <span style="margin-left:auto">应 ¥${fmtMoney(g.calcSum)} · 实 ¥${fmtMoney(g.realSum)}</span>
+      </div>
+      ${rows}
+    </div>`;
+  }).join("");
+}
+function openRecDlg(code, name){ renderRec(code, name); try{ dlgRec.showModal(); }catch(e){} }
+if($("#recClose")) $("#recClose").onclick=()=>{ try{ dlgRec.close(); }catch(e){} };
 function renderTrash(){
   const el=$("#trashList"); if(!el) return;
   const t=state.trash||[];
@@ -4255,7 +4570,7 @@ async function cloudRead(){
     throw e;
   }
 }
-const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt"],
+const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peFutPick","peManual"],
                        l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };
 function cloudPack(){
   const items={ l1:{}, l2:{}, l3:{} };
@@ -4303,7 +4618,10 @@ function cloudPack(){
   return { v:2, updatedAt: Date.now(), device: deviceName(), items, rows,
            order: Array.isArray(state.order)? state.order : [],
            orderAt: state.orderAt||0,
-           orderSnaps: state.orderSnaps||[] };
+           orderSnaps: state.orderSnaps||[],
+           // 定投记录（「记为已投」存的）：按 id 去重合并，不会被别的设备覆盖掉
+           recs: (state.recs||[]).slice(-800),
+           jcAlgo: state.jcAlgo||"pe" };
 }
 function mergeSnaps(a, b){
   const map=new Map();
@@ -4403,8 +4721,23 @@ function cloudMerge(remote){
       it.rev = r.rev||0; applied++;
     });
   });
+  // 定投记录：按 id 并集合并（谁也不会覆盖谁；同一条以本地的为准）
+  if(Array.isArray(remote.recs) && remote.recs.length){
+    const recs = ddRecEnsure();
+    const have = new Set(recs.map(r=>r.id));
+    let added = 0;
+    remote.recs.forEach(r=>{
+      if(r && r.id && !have.has(r.id)){ recs.push(r); have.add(r.id); added++; }
+    });
+    if(added){ applied += added; sortRecs(); }
+  }
+  if(remote.jcAlgo && !state.jcAlgo){ state.jcAlgo = remote.jcAlgo; }
   if(applied) save();
   return applied;
+}
+/* 记录按时间倒序（新的在前）—— 展示用，存储顺序无所谓 */
+function sortRecs(){
+  ddRecEnsure().sort((a,b)=>(b.ymd||"").localeCompare(a.ymd||"") || (b.at||0)-(a.at||0));
 }
 function cloudSetStatus(msg){
   const el=$("#cloudStatus"); if(!el) return;
@@ -4585,6 +4918,22 @@ document.addEventListener("change", e=>{
         if(inp){ inp.focus(); try{ inp.select(); }catch(err){} }
       }, 60);
     }
+    return;
+  }
+  // 算法切换（PE 阶梯 ↔ 分位档位）：切换后立刻重算
+  if(t.dataset && t.dataset.k==="jcAlgoRow"){
+    state.jcAlgo = (t.value==="pct") ? "pct" : "pe";
+    save(); render(); renderTotals(); scheduleCloudPush();
+    return;
+  }
+  // PE 修正用哪个期货口径
+  if(t.dataset && t.dataset.k==="peFutPick"){
+    const it=[...state.list1].find(x=>x.id===t.dataset.id);
+    if(!it) return;
+    it.peFutPick = t.value;
+    it.rev = Date.now();
+    save(); render(); renderTotals(); scheduleCloudPush();
+    return;
   }
 });
 $("#fTodo").onclick=()=>{

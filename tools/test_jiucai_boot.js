@@ -84,6 +84,8 @@ setTimeout(() => {
     console.log(`✅ 清单里有：${ndx.name}  code=${ndx.code} jc=${ndx.jc} formula=${ndx.formula}`);
 
     vm.runInContext("JIUCAI = " + JSON.stringify(jiucai), sandbox);
+// ★ 本测试测旧算法（分位档位）；纳指100 现在默认 PE 阶梯
+vm.runInContext("state.jcAlgo=\"pct\"", sandbox);
     const r = vm.runInContext("calcRow(state.list1.find(x=>x.code==='NDX'))", sandbox);
     const wantPct = jiucai.items["NDX.GI"].pe_pct;
     // 期望金额按公式现算：(20-分位)×系数

@@ -143,6 +143,7 @@ setTimeout(() => {
       (function(){
         state.yw = true;
         JIUCAI = { items: { "NDX.GI": { pe_pct:15.45, date:"2026-11-20" } } };
+        state.jcAlgo="pct";   // 本测试测旧算法（分位档位系数）
         AH.qivPost = null; AH.qqqPost = null; AH.futPost = null;
         const nd = state.list1.find(x=>x.code==="NDX");
         nd.min = "";

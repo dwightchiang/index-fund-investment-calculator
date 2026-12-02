@@ -72,7 +72,8 @@ setTimeout(() => {
   const res = vm.runInContext(`
     (function(){
       AUTO={items:{}};
-      JIUCAI={items:{"NDX.GI":{name:"纳斯达克100",pe_pct:5.15,date:"2026-11-23"}}};
+      JIUCAI={items:{"NDX.GI":{name:"纳斯达克100",pe:24.71,pe_pct:5.15,date:"2026-11-23"}}};
+    // ★ 纳指100 默认 PE 阶梯：必须有 pe 字段，否则金额为 0 会被复制逻辑跳过
       AH={qivPost:null,qqqPost:null,futPost:null,at:Date.now(),src:""};
       state.ahOn=false; state.yw=false;
 

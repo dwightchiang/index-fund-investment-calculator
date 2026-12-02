@@ -64,6 +64,10 @@ setTimeout(() => {
         ndxDate:"2026-11-24", ndxClose:26214.17, ndxPct:-1.99,
         at:Date.now(), src:""};
     state.ahOn=true; state.yw=false;
+    // ★ 这个测试测的是**旧算法**（(20−分位)×系数 − 盘后涨跌%×10）。
+    //   现在纳指100 默认走 PE 阶梯，所以这里必须显式切到旧算法，
+    //   否则金额全是 0（PE 阶梯的输入是 PE，不是分位）。
+    state.jcAlgo="pct";
     const nd=state.list1.find(x=>x.code==="NDX");
     if(nd){ nd.min=""; nd.mpct3=""; nd.ahPick="auto"; }
   `, sandbox);

@@ -12,7 +12,7 @@ const harness = `
 let JIUCAI = { items: {} };
 let AH = { qivPost: null, qiv: null, fut: null, at: 0, src: "" };
 let AUTO = { items: {} };
-let state = { last: {} };
+let state = { last: {}, jcAlgo: "pct" };   // 本测试测旧算法（分位档位）
 function num(v){ if(v===null||v===undefined||v==="") return null; const n=+v; return Number.isFinite(n)?n:null; }
 function txCode(c){ return c; }
 ${slice("function jcCoef", "function calc1")}

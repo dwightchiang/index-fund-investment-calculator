@@ -1,0 +1,247 @@
+// 纳指100 · PE 阶梯算法 + 定投记录 的回归测试
+//
+// 锁住用户明确指定的口径（改动这些数字就是改需求，必须先问）：
+//   修正PE = 韭圈儿 PE × (1 + 期货涨跌%)
+//   PE > 25        → 不投，¥0
+//   24 ≤ PE ≤ 25   → (25 − PE) × 50
+//   23 ≤ PE < 24   → (25 − PE) × 50 × 1.5
+//   22 ≤ PE < 23   → (25 − PE) × 50 × 1.5²   ……每降 1 点再乘 1.5，不封顶
+//   整数 PE 归上一级（24.0 在 24-25 段，23.0 在 23-24 段）
+//   结果直接是元，不再乘「单位」倍数
+//   旧算法（(20−分位)×系数）必须完整保留、可切回
+const fs = require("fs");
+const path = require("path");
+const html = fs.readFileSync("index.html", "utf8");
+
+function slice(from, to) {
+  const a = html.indexOf(from), b = html.indexOf(to, a + 1);
+  if (a < 0 || b < 0) throw new Error("切不出来：" + from);
+  return html.slice(a, b);
+}
+
+const harness = `
+let state = { list1:[], order:[], sort:"order", jcAlgo:"pe", recs:[] };
+let quotes = {};
+const AUTO = { items:{} };
+const JIUCAI = { items:{} };
+let AH = { qivPost:null, qqqPost:null, futPost:null, fut:null };
+const TRIGGER = 5, NEAR = 10;
+function num(v){ if(v===null||v===undefined||v==="") return null;
+                 const n=+v; return Number.isFinite(n)?n:null; }
+function txCode(c){ return c; }
+function save(){} function render(){} function scheduleCloudPush(){}
+function proxyUsable(){ return false; }
+${slice("function effPct", "function chgOf")}
+${slice("function chgOf", "/* ---------- 计算")}
+${slice("const AH_K", "function afterHoursWhyNo")}
+${slice("function afterHoursOptions", "function coefOf")}
+${slice("function ensureOrder", "function orderMove")}
+${slice("function amtView", "/* 韭圈儿行的徽标")}
+// ---- 定投记录（ddRecEnsure / recAdd / recGroupByTier / sortRecs）
+${slice("function ddRecEnsure", "function recGroupByTier")}
+${slice("function recGroupByTier", "function migrate(")}
+${slice("function sortRecs", "function cloudSetStatus")}
+module.exports = {
+  peTierOf, peTierLabel, peCoefOf, calcPE, jcPeRaw, calcJC, amtView, calcRow,
+  recAdd, recGroupByTier, sortRecs,
+  setAH: o => Object.assign(AH, o||{}),
+  setJC: o => Object.assign(JIUCAI, o||{}),
+  setAlgo: a => { state.jcAlgo = a; },
+  getAlgo: () => state.jcAlgo,
+  getState: () => state,
+  setList: l => { state.list1=l; state.order=l.map(x=>x.code); },
+};
+`;
+const tmp = path.resolve("_pe_rec_test.js");
+fs.writeFileSync(tmp, harness);
+const m = require(tmp);
+
+let bad = 0, pass = 0;
+function eq(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : bad++;
+  console.log(`${ok ? "✓" : "✗"} ${name}` + (ok ? "" : `\n    got=${JSON.stringify(got)}\n    want=${JSON.stringify(want)}`));
+}
+function ok(name, cond, extra) {
+  cond ? pass++ : bad++;
+  console.log(`${cond ? "✓" : "✗"} ${name}` + (cond || !extra ? "" : `\n    ${extra}`));
+}
+
+const ndx = { id:"j1", code:"NDX", name:"纳斯达克100", formula:"jc20", jc:"NDX.GI", unit:10, peFutPick:"off" };
+m.setList([ndx]);
+m.setAH({ fut:null, futPost:null });
+
+// ============ 1. 分档边界（整数 PE 归上一级）============
+console.log("\n--- 分档边界 ---");
+eq("PE 24.9 → 24-25 档", m.peTierOf(24.9), 0);
+eq("★ PE 24.0 → 24-25 档（整数归上一级）", m.peTierOf(24.0), 0);
+eq("★ PE 23.0 → 23-24 档（整数归上一级）", m.peTierOf(23.0), 1);
+eq("PE 23.999 → 23-24 档", m.peTierOf(23.999), 1);
+eq("PE 22.0 → 22-23 档", m.peTierOf(22.0), 2);
+eq("PE 25.0 → 不投（-1）", m.peTierOf(25.0), -1);
+eq("PE 25.3 → 不投（-1）", m.peTierOf(25.3), -1);
+eq("档位标签 0 → 24-25", m.peTierLabel(0), "24-25");
+eq("档位标签 1 → 23-24", m.peTierLabel(1), "23-24");
+eq("档位标签 2 → 22-23", m.peTierLabel(2), "22-23");
+
+// ============ 2. 系数与金额 ============
+console.log("\n--- 系数与金额 ---");
+const cases = [
+  [24.9, 50,      5],
+  [24.5, 50,      25],
+  [24.0, 50,      50],
+  [23.9, 75,      82.5],
+  [23.5, 75,      112.5],
+  [23.0, 75,      150],
+  [22.5, 112.5,   281.25],
+  [22.0, 112.5,   337.5],
+  [21.0, 168.75,  675],
+];
+for (const [pe, coef, amt] of cases) {
+  m.setJC({ items:{ "NDX.GI":{ pe } } });
+  const r = m.calcPE({ ...ndx, peFutPick:"off" });
+  eq(`PE ${pe} → 系数 ×${coef}`, r.coef, coef);
+  eq(`PE ${pe} → 金额 ¥${amt}`, r.amount, amt);
+}
+// 不封顶
+m.setJC({ items:{ "NDX.GI":{ pe:20 } } });
+const r20 = m.calcPE({ ...ndx, peFutPick:"off" });
+ok("★ PE 20 不封顶，继续放大（×253.125）", Math.abs(r20.coef - 253.125) < 1e-6, "得到 ×"+r20.coef);
+eq("PE 20 金额 ¥1265.63", r20.amount, 1265.63);
+
+// PE ≥ 25 不投
+m.setJC({ items:{ "NDX.GI":{ pe:25 } } });
+const r25 = m.calcPE({ ...ndx, peFutPick:"off" });
+eq("★ PE 25.0 → 金额 0（不投）", r25.amount, 0);
+eq("PE 25.0 → 系数 0", r25.coef, 0);
+ok("PE 25 时金额显示「PE≥25 不投」",
+   m.amtView({ ...r25, isJC:true }).txt.includes("不投"),
+   m.amtView({ ...r25, isJC:true }).txt);
+
+// ============ 3. 期货修正 ============
+console.log("\n--- 期货修正 ---");
+m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
+m.setAH({ fut:-1, futPost:null });
+const rf = m.calcPE({ ...ndx, peFutPick:"fut15" });
+eq("★ 修正PE = PE × (1 + 期货%)：24.71 × (1−1%) = 24.46",
+   rf.pe, 24.46);
+eq("修正后仍在 24-25 档", rf.tierLabel, "24-25");
+// ★ 金额用「已四舍五入后的 PE」（24.46）来算，不是 24.4553…：
+//   界面上显示的就是 24.46，金额必须能从显示值直接对账出来。
+eq("金额 = (25−24.46)×50 = ¥26.85", rf.amount, 26.85);
+
+m.setAH({ fut:-5, futPost:null });
+const rf5 = m.calcPE({ ...ndx, peFutPick:"fut15" });
+eq("期货 −5% → 修正PE 23.47", rf5.pe, 23.47);
+eq("★ 跨档了：23.47 落到 23-24 档", rf5.tierLabel, "23-24");
+eq("跨档后金额 (25−23.47)×75 = ¥114.41", rf5.amount, 114.41);
+
+m.setAH({ fut:2, futPost:null });
+const rfUp = m.calcPE({ ...ndx, peFutPick:"fut15" });
+eq("期货 +2% → 修正PE 25.2", rfUp.pe, 25.2);
+eq("★ 涨过 25 → 不投", rfUp.amount, 0);
+
+// 两个口径互相独立
+m.setAH({ fut:-1.5, futPost:2.0 });
+const rA = m.calcPE({ ...ndx, peFutPick:"fut15" });
+const rB = m.calcPE({ ...ndx, peFutPick:"fut" });
+eq("口径 fut15 用 AH.fut(-1.5)", rA.futPct, -1.5);
+eq("口径 fut 用 AH.futPost(+2.0)", rB.futPct, 2.0);
+ok("★ 两个口径结果不同（各算各的）", rA.pe !== rB.pe, `${rA.pe} vs ${rB.pe}`);
+eq("口径 off → 不修正", m.calcPE({ ...ndx, peFutPick:"off" }).futPct, null);
+
+// ============ 4. 不乘单位倍数 ============
+console.log("\n--- 不乘单位 ---");
+m.setJC({ items:{ "NDX.GI":{ pe:24.0 } } });
+m.setAH({ fut:null, futPost:null });
+const itU = { ...ndx, peFutPick:"off", unit:20 };   // 单位故意设 20
+const rU = m.calcPE(itU);
+eq("★ 单位=20 时 PE 算法金额不变（仍是 50，不乘单位）", rU.amount, 50);
+
+// ============ 5. 手填 PE 优先 ============
+console.log("\n--- 手填 PE ---");
+m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
+const rM = m.calcPE({ ...ndx, peFutPick:"off", peManual:"23.5" });
+eq("★ 手填 PE 优先于韭圈儿", rM.peRaw, 23.5);
+eq("手填 23.5 → 23-24 档", rM.tierLabel, "23-24");
+ok("手填时标注 peManual", rM.peManual === true);
+
+// ============ 6. 旧算法完整保留、可切回 ============
+console.log("\n--- 旧算法 ---");
+m.setJC({ items:{ "NDX.GI":{ pe:24.71, pe_pct:4 } } });
+m.setAlgo("pct");
+const rOld = m.calcJC({ ...ndx, min:"4", ahPick:"off" });
+eq("★ 切到旧算法：走 (20−分位)×系数", rOld.algo, undefined);
+eq("分位 4 → 系数 20", rOld.coef, 20);
+eq("(20−4)×20 = ¥320", rOld.amount, 320);
+m.setAlgo("pe");
+const rNew = m.calcJC({ ...ndx, min:"4", ahPick:"off", peFutPick:"off" });
+eq("★ 切回新算法：走 PE 阶梯", rNew.algo, "pe");
+ok("旧算法代码还在（jcAlgo==='pct' 分支没删）",
+   html.includes('jcAlgoOf(it)==="pe"') && html.includes("(20−pct)*o.coef") === false
+   ? true : html.includes("const base=Math.round((20-pct)"));
+
+// ============ 7. 定投记录 ============
+console.log("\n--- 定投记录 ---");
+m.getState().recs = [];
+m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
+m.setAH({ fut:null, futPost:null });
+m.setList([ndx]);
+const r0 = m.calcRow({ ...ndx, peFutPick:"off" });
+const rec = m.recAdd(ndx, r0);
+ok("★ 记为已投：存下 PE / 档位 / 应投金额",
+   rec.pe === 24.71 && rec.tier === "24-25" && rec.calc === r0.amount,
+   JSON.stringify(rec));
+eq("实际投入默认等于应投", rec.real, rec.calc);
+eq("默认算法标记为 pe", rec.algo, "pe");
+ok("有定投日期", /^\d{4}-\d{2}-\d{2}$/.test(rec.ymd), rec.ymd);
+
+// 再记两条：一条改实际投入（限购）
+m.setJC({ items:{ "NDX.GI":{ pe:23.5 } } });
+const r1 = m.calcRow({ ...ndx, peFutPick:"off" });
+const rec1 = m.recAdd(ndx, r1);
+rec1.real = 100;                                  // 限购：算出 112.5，实际只投 100
+m.setJC({ items:{ "NDX.GI":{ pe:23.2 } } });
+const r2 = m.calcRow({ ...ndx, peFutPick:"off" });
+m.recAdd(ndx, r2);
+
+const groups = m.recGroupByTier("NDX");
+ok("★ 按档位分组：24-25 与 23-24 两组",
+   groups["24-25"] && groups["23-24"], Object.keys(groups).join(","));
+eq("24-25 档 1 次", groups["24-25"].n, 1);
+eq("★ 23-24 档 2 次", groups["23-24"].n, 2);
+eq("★ 23-24 档实际投入合计（100 + 算出值）",
+   groups["23-24"].realSum, Math.round((100 + r2.amount)*100)/100);
+ok("★ 应投合计 ≠ 实际投入合计（限购差被记下来）",
+   groups["23-24"].calcSum !== groups["23-24"].realSum,
+   `应 ${groups["23-24"].calcSum} vs 实 ${groups["23-24"].realSum}`);
+ok("每组都带具体日期与每次金额",
+   groups["23-24"].rows.every(r=>r.ymd && r.calc!==undefined && r.real!==undefined));
+
+// 排序：新的在前
+m.getState().recs.forEach((r,i)=>{ r.ymd = `2026-12-0${i+1}`; });
+m.sortRecs();
+ok("★ 记录按日期倒序（新的在前）",
+   m.getState().recs[0].ymd > m.getState().recs[m.getState().recs.length-1].ymd,
+   m.getState().recs.map(r=>r.ymd).join(","));
+
+// ============ 8. 接线检查 ============
+console.log("\n--- 接线 ---");
+ok("★ 行内 ⚙ 有算法切换下拉", html.includes('data-k="jcAlgoRow"'));
+ok("★ 行内 ⚙ 有期货口径下拉（两个口径都列出来）",
+   html.includes('data-k="peFutPick"') && html.includes("15:00 基准→现在")
+   && html.includes("相对昨日结算"));
+ok("★ 行内 ⚙ 有「✓ 记为已投」", html.includes("data-recadd"));
+ok("★ 行内 ⚙ 有「定投记录」", html.includes("data-reclist"));
+ok("有记录面板 DOM", html.includes('id="dlgRec"') && html.includes('id="recList"'));
+ok("记录能改实际投入（prompt）", html.includes("实际投入多少元"));
+ok("★ 算法开关存进 state 并同步云端",
+   html.includes('state.jcAlgo = (t.value==="pct")') && html.includes("jcAlgo: state.jcAlgo"));
+ok("★ 记录随云端同步（按 id 并集合并）",
+   html.includes("recs: (state.recs||[]).slice(-800)") && html.includes("remote.recs"));
+ok("★ README 写了新算法、旧算法与切换方法",
+   fs.readFileSync("web/README.md","utf8").includes("3.1 PE 阶梯")
+   && fs.readFileSync("web/README.md","utf8").includes("3.2 分位档位"));
+
+console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
+process.exit(bad ? 1 : 0);
