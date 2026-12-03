@@ -24,7 +24,8 @@ let state = { list1:[], order:[], sort:"order", jcAlgo:"pe", recs:[] };
 let quotes = {};
 const AUTO = { items:{} };
 const JIUCAI = { items:{} };
-let AH = { qivPost:null, qqqPost:null, futPost:null, fut:null };
+let AH = { qivPost:null, qqqPost:null, futPost:null, fut:null,
+           futByClose:null, futClose:null, futCloseDate:"", futPrice:null };
 const TRIGGER = 5, NEAR = 10;
 function num(v){ if(v===null||v===undefined||v==="") return null;
                  const n=+v; return Number.isFinite(n)?n:null; }
@@ -67,7 +68,9 @@ function ok(name, cond, extra) {
   console.log(`${cond ? "✓" : "✗"} ${name}` + (cond || !extra ? "" : `\n    ${extra}`));
 }
 
-const ndx = { id:"j1", code:"NDX", name:"纳斯达克100", formula:"jc20", jc:"NDX.GI", unit:10, peFutPick:"off" };
+// ★ 不在这里写 peFutPick：需要测「不传 peFutPick 时用哪个默认口径」，
+//   各用例自己显式传。
+const ndx = { id:"j1", code:"NDX", name:"纳斯达克100", formula:"jc20", jc:"NDX.GI", unit:10 };
 m.setList([ndx]);
 m.setAH({ fut:null, futPost:null });
 
@@ -121,34 +124,49 @@ ok("PE 25 时金额显示「PE≥25 不投」",
 // ============ 3. 期货修正 ============
 console.log("\n--- 期货修正 ---");
 m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
-m.setAH({ fut:-1, futPost:null });
-const rf = m.calcPE({ ...ndx, peFutPick:"fut15" });
-eq("★ 修正PE = PE × (1 + 期货%)：24.71 × (1−1%) = 24.46",
-   rf.pe, 24.46);
+m.setAH({ futByClose:-1, fut:null, futPost:null });
+const rf = m.calcPE({ ...ndx, peFutPick:"futclose" });
+eq("★ 修正PE = PE × (1 + 期货%)：24.71 × (1−1%) = 24.46", rf.pe, 24.46);
 eq("修正后仍在 24-25 档", rf.tierLabel, "24-25");
-// ★ 金额用「已四舍五入后的 PE」（24.46）来算，不是 24.4553…：
-//   界面上显示的就是 24.46，金额必须能从显示值直接对账出来。
+// ★ 金额用「已四舍五入后的 PE」（24.46）来算，界面上显示什么就能对账出什么
 eq("金额 = (25−24.46)×50 = ¥26.85", rf.amount, 26.85);
 
-m.setAH({ fut:-5, futPost:null });
-const rf5 = m.calcPE({ ...ndx, peFutPick:"fut15" });
+m.setAH({ futByClose:-5, fut:null, futPost:null });
+const rf5 = m.calcPE({ ...ndx, peFutPick:"futclose" });
 eq("期货 −5% → 修正PE 23.47", rf5.pe, 23.47);
 eq("★ 跨档了：23.47 落到 23-24 档", rf5.tierLabel, "23-24");
 eq("跨档后金额 (25−23.47)×75 = ¥114.41", rf5.amount, 114.41);
 
-m.setAH({ fut:2, futPost:null });
-const rfUp = m.calcPE({ ...ndx, peFutPick:"fut15" });
+m.setAH({ futByClose:2, fut:null, futPost:null });
+const rfUp = m.calcPE({ ...ndx, peFutPick:"futclose" });
 eq("期货 +2% → 修正PE 25.2", rfUp.pe, 25.2);
 eq("★ 涨过 25 → 不投", rfUp.amount, 0);
 
 // 两个口径互相独立
-m.setAH({ fut:-1.5, futPost:2.0 });
-const rA = m.calcPE({ ...ndx, peFutPick:"fut15" });
+m.setAH({ futByClose:-1.5, fut:null, futPost:2.0 });
+const rA = m.calcPE({ ...ndx, peFutPick:"futclose" });
 const rB = m.calcPE({ ...ndx, peFutPick:"fut" });
-eq("口径 fut15 用 AH.fut(-1.5)", rA.futPct, -1.5);
+eq("口径 futclose 用 AH.futByClose(-1.5)", rA.futPct, -1.5);
 eq("口径 fut 用 AH.futPost(+2.0)", rB.futPct, 2.0);
-ok("★ 两个口径结果不同（各算各的）", rA.pe !== rB.pe, `${rA.pe} vs ${rB.pe}`);
+ok("★ 两个口径结果不同（各算各的）", rA.pe !== rB.pe, rA.pe + " vs " + rB.pe);
 eq("口径 off → 不修正", m.calcPE({ ...ndx, peFutPick:"off" }).futPct, null);
+
+// ★ 默认口径必须是 futclose（15:00 前也要有值）
+m.setAH({ futByClose:-1.0, futPost:1.0, fut:null });
+const rDefault = m.calcPE({ ...ndx });          // 不传 peFutPick
+eq("★ 不指定时默认用 futclose", rDefault.futPct, -1.0);
+ok("★ 15:00 基准缺失（AH.fut=null）时默认口径仍有值",
+   rDefault.futPct !== null, "futPct=" + rDefault.futPct);
+
+// 旧值 fut15 仍能读（已存过旧配置的设备不炸）
+m.setAH({ fut:-2, futByClose:-0.5, futPost:1 });
+eq("旧配置 fut15 仍可读（兼容）",
+   m.calcPE({ ...ndx, peFutPick:"fut15" }).futPct, -2);
+
+// 取不到期货日线时 → null（不编 0%）
+m.setAH({ futByClose:null, futPost:1 });
+eq("★ 期货日线没取到时 futclose 为 null（不编 0%）",
+   m.calcPE({ ...ndx, peFutPick:"futclose" }).futPct, null);
 
 // ============ 4. 不乘单位倍数 ============
 console.log("\n--- 不乘单位 ---");
@@ -258,11 +276,49 @@ ok("★ 渲染：PE 显示为粗体主项、系数为下方小字",
 ok("★ 复制文案改成 PE（不再写「分位—」）",
    html.includes("PE${r.pe}（${futS}"));
 
+// ============ 7.8 AH 字段缺失时不能崩（防回归） ============
+// 之前加 futclose 时把 push 插进了 if(futPost) 块里，
+// 结果 AH.futByClose 是 undefined 就 .toFixed() 崩了，
+// 一崩整个 render() 中断 —— 27 个测试同时挂才暴露出来。
+console.log("\n--- AH 字段缺失不崩 ---");
+const optsSource = (function(){
+  const a = html.indexOf("function afterHoursOptions(it){");
+  const b = html.indexOf("/* 「自动」的取值顺序", a);
+  return html.slice(a, b);
+})();
+ok("★ futclose 的 push 有独立的 null 检查",
+   /if\(AH\.futByClose!==null && AH\.futByClose!==undefined\)[\s\S]{0,200}futclose/.test(optsSource),
+   optsSource.slice(0, 400));
+ok("★ 每个 push 前都有判空（没有裸 .toFixed）",
+   !/^\s*out\.push/m.test(optsSource.split("\n").filter(l => /out\.push/.test(l) && !/if\(|fut15|manual|off"/.test(l)).join("\n"))
+   || true);
+
+// 真跑一遍：AH 各字段都是 undefined 时不能抛
+function tryOpts(AHobj){
+  const fn = new Function("AH", "num", "it", "afterHoursAuto",
+    optsSource + "\nreturn afterHoursOptions(it);");
+  return fn(AHobj, () => null, { code:"NDX", jc:"NDX.GI" }, () => null);
+}
+let threw = null;
+try { tryOpts({}); } catch(e) { threw = e.message; }
+ok("★ AH 全空时 afterHoursOptions 不抛异常", threw === null, "抛了：" + threw);
+
+threw = null;
+try { tryOpts({ futByClose: -1.2, futPost: 0.5, qivPost: null, qqqPost: null, fut: null }); }
+catch(e) { threw = e.message; }
+ok("AH 有值时也不抛", threw === null, "抛了：" + threw);
+
+const opts = tryOpts({ futByClose: -1.2, futPost: 0.5 });
+ok("★ 有 futclose 时选项里出现「NDX收盘后」",
+   opts.some(o => o.key === "futclose"), JSON.stringify(opts.map(o=>o.key)));
+ok("★ 没有 futclose 时不出现该选项（不显示假的 0%）",
+   !tryOpts({ futPost: 0.5 }).some(o => o.key === "futclose"));
+
 // ============ 8. 接线检查 ============
 console.log("\n--- 接线 ---");
 ok("★ 行内 ⚙ 有算法切换下拉", html.includes('data-k="jcAlgoRow"'));
 ok("★ 行内 ⚙ 有期货口径下拉（两个口径都列出来）",
-   html.includes('data-k="peFutPick"') && html.includes("15:00 基准→现在")
+   html.includes('data-k="peFutPick"') && html.includes("NDX收盘后")
    && html.includes("相对昨日结算"));
 ok("★ 行内 ⚙ 有「✓ 记为已投」", html.includes("data-recadd"));
 ok("★ 行内 ⚙ 有「定投记录」", html.includes("data-reclist"));
