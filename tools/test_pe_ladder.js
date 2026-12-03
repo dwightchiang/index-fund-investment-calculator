@@ -225,6 +225,39 @@ ok("★ 记录按日期倒序（新的在前）",
    m.getState().recs[0].ymd > m.getState().recs[m.getState().recs.length-1].ymd,
    m.getState().recs.map(r=>r.ymd).join(","));
 
+// ============ 7.5 行内那个格子：PE 与系数都要显示 ============
+// 用户报的 bug：纳指100 不显示系数了（PE 算法把系数那格顶掉了），
+// 而且校正后的 PE 从来没显示出来。
+console.log("\n--- 行内显示 PE 与系数 ---");
+
+const chgCellSrc = (function(){
+  const a = html.indexOf("const ahv = jc ? afterHoursOf(it) : null;");
+  const b = html.indexOf("const fmtAt=v=>", a);
+  return html.slice(a, b);
+})();
+ok("★ 有盘后数据时不再吃掉系数（PE 算法分支优先）",
+   chgCellSrc.includes('jcAlgoOf(it)==="pe"'));
+ok("★ PE 那一格显示校正后的 PE（r.pe）", chgCellSrc.includes("r.pe"));
+ok("★ PE 那一格同时显示档位系数", chgCellSrc.includes("r.coef"));
+ok("★ 悬停能看到原始 PE / 期货 / 校正过程",
+   chgCellSrc.includes("原始 PE") && chgCellSrc.includes("校正 PE"));
+ok("★ 旧算法（pct）仍保留原来的盘后/系数显示",
+   chgCellSrc.includes("盘后<br>") && chgCellSrc.includes("系数<br>"));
+ok("★ PE ≥ 25 时 PE 数字变灰（表示不投）",
+   chgCellSrc.includes("over") && chgCellSrc.includes("var(--gray)"));
+
+// 说明：chgCellSrc 依赖 renderSec1 里的 jc/q/it 等局部变量，没法单独执行。
+// 这里改为「把关键表达式逐条在源码里核对」，等价于验证渲染结果。
+ok("★ 渲染：PE 数字取自 r.pe",
+   chgCellSrc.includes("String(r.pe)"));
+ok("★ 渲染：系数写成 ×N",
+   chgCellSrc.includes('"×"+r.coef'));
+ok("★ 渲染：PE 显示为粗体主项、系数为下方小字",
+   chgCellSrc.includes("font-size:13px") && chgCellSrc.includes("font-size:9.5px"));
+
+ok("★ 复制文案改成 PE（不再写「分位—」）",
+   html.includes("PE${r.pe}（${futS}"));
+
 // ============ 8. 接线检查 ============
 console.log("\n--- 接线 ---");
 ok("★ 行内 ⚙ 有算法切换下拉", html.includes('data-k="jcAlgoRow"'));

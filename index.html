@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-03a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-03b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3011,12 +3011,30 @@ function renderSec1(){
     const lagTxt = (qAge!==null && qAge > 120)
       ? `<span style="font-size:10px;color:var(--amber)"> ·${qAge<3600?Math.round(qAge/60)+"分":Math.round(qAge/3600)+"时"}前</span>`
       : "";
-    // 韭圈儿行：涨跌那格显示「盘后涨跌」（跌绿涨红，和主列表同色系），没有则显示系数
+    // 韭圈儿行（纳指100）那一格：
+    //   · PE 阶梯算法 → 主显「校正后的 PE」，下面小字带上档位系数（×50 / ×75 …）
+    //     为什么两样都要：只看 PE 不知道落哪档，只看系数又不知道 PE 走到哪了。
+    //   · 分位档位算法（旧）→ 有盘后数据就显盘后%，没有就显分位档位系数。
     const ahv = jc ? afterHoursOf(it) : null;
     const chgCell = jc
-      ? (ahv!==null
+      ? (jcAlgoOf(it)==="pe" ? (()=>{
+          const peS = (r.pe===null||r.pe===undefined) ? "—" : String(r.pe);
+          const over = (r.pe!==null && r.pe!==undefined && r.pe>=PE_TOP);
+          const coefS = r.coef ? "×"+r.coef : "×0";
+          const tip = (r.peRaw!==null&&r.peRaw!==undefined)
+            ? `原始 PE ${r.peRaw}${r.peManual?"（手填）":"（韭圈儿）"}`
+              + (r.futPct===null||r.futPct===undefined ? "　不做期货修正"
+                 : `　期货 ${r.futPct>=0?"+":""}${r.futPct.toFixed(2)}%`)
+              + `　→ 校正 PE ${peS}` + (over?`　（≥${PE_TOP}，不投）`:`　档位 ${r.tierLabel||"—"}，系数 ${coefS}`)
+            : "PE 暂无数据";
+          return `<div class="cell" style="text-align:center;font-size:11px;color:var(--dim);line-height:1.25" title="${tip}">`
+               + `PE<br><b style="font-size:13px;color:${over?'var(--gray)':'var(--fg)'}">${peS}</b>`
+               + `<span style="display:block;font-size:9.5px;opacity:.8;color:${r.coef?'var(--dim)':'var(--gray)'}">${coefS}</span>`
+               + `</div>`;
+        })()
+        : (ahv!==null
           ? `<div class="cell" style="text-align:center;font-size:12px;color:var(--dim)">盘后<br><b style="color:${ahv>0?'var(--red)':ahv<0?'var(--green)':'var(--gray)'}">${ahv>=0?"+":""}${ahv.toFixed(2)}%</b></div>`
-          : `<div class="cell" style="text-align:center;font-size:12px;color:var(--dim)">系数<br><b style="color:${r.coef?"var(--fg)":"var(--gray)"}">${r.coef||"0"}</b></div>`)
+          : `<div class="cell" style="text-align:center;font-size:12px;color:var(--dim)">系数<br><b style="color:${r.coef?"var(--fg)":"var(--gray)"}">${r.coef||"0"}</b></div>`))
       : (q ? `<div class="chg ${cls}">${pctTxt}${lagTxt}</div>`
            : `<input inputmode="decimal" data-k="mpct" data-id="${it.id}" value="${it.mpct??""}" placeholder="涨跌%">`);
     const fmtAt=v=>{ if(!v) return ""; const d=new Date(typeof v==="number"?v:String(v).slice(0,10)+"T12:00:00"); return `${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
@@ -5105,6 +5123,14 @@ $("#btnCopy").onclick=async ()=>{
     try{
       const r=calcRow(it);
       if(r.tag==="na" || r.amount===0 || r.amount===undefined) return;
+      const amtTxt = `${r.amount<0?"-¥":"¥"}${Math.abs(r.amount)}`;
+      // 纳指100 走 PE 阶梯时，复制出去的文字也应该是 PE，不是分位
+      if(r.isJC && r.algo==="pe"){
+        const futS = (r.futPct===null||r.futPct===undefined) ? "不修正"
+                   : `期货${r.futPct>=0?"+":""}${r.futPct.toFixed(2)}%`;
+        L.push(`【纳指】${it.name} PE${r.pe}（${futS}，${r.tierLabel||"—"}档 ×${r.coef}） → ${amtTxt}`);
+        return;
+      }
       // 分位：普通行用 r.min，jc20 行（纳指100）用 r.pct
       const pctVal = (r.min!==null && r.min!==undefined) ? r.min
                    : (r.pct!==null && r.pct!==undefined) ? r.pct : null;
@@ -5112,7 +5138,7 @@ $("#btnCopy").onclick=async ()=>{
       const chgPct = (r.chg && r.chg.pct!==null && r.chg.pct!==undefined)
         ? fmt(r.chg.pct) : "—";
       const label = r.isJC ? "纳指" : (r.tag==="near" ? "临近" : "估值");
-      L.push(`【${label}】${it.name} 分位${fmt(pctVal)} 涨跌${chgPct}% → ${r.amount<0?"-¥":"¥"}${Math.abs(r.amount)}`);
+      L.push(`【${label}】${it.name} 分位${fmt(pctVal)} 涨跌${chgPct}% → ${amtTxt}`);
     }catch(e){
       console.warn("[copy] 跳过一行：", it && it.name, e);
     }
