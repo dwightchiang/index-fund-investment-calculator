@@ -1,6 +1,6 @@
 {
  "v": 2,
- "updatedAt": 1796269509822,
+ "updatedAt": 1796282234176,
  "device": "电脑",
  "items": {
   "l1": {
@@ -293,12 +293,12 @@
     "peManual": ""
    },
    "980092": {
-    "rev": 1796229220598,
-    "min": "0",
+    "rev": 1796280865678,
+    "min": "1.26",
     "pe": "",
     "pb": "",
     "mpct": "",
-    "minAt": 1796229220598,
+    "minAt": 1796280865678,
     "mpctAt": "",
     "ahPick": "",
     "peFutPick": "",
@@ -317,14 +317,14 @@
     "peManual": ""
    },
    "NDX": {
-    "rev": 1796269488766,
+    "rev": 1796282212113,
     "min": "",
     "pe": "",
     "pb": "",
     "mpct": "",
     "minAt": "",
     "mpctAt": "",
-    "ahPick": "off",
+    "ahPick": "fut15",
     "peFutPick": "fut15",
     "peManual": ""
    },
