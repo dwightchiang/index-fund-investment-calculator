@@ -1,6 +1,6 @@
 {
  "v": 2,
- "updatedAt": 1796229609039,
+ "updatedAt": 1796258465741,
  "device": "电脑",
  "items": {
   "l1": {
@@ -11,7 +11,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229572465,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399295": {
     "rev": 1796229143210,
@@ -20,7 +23,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229143210,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399296": {
     "rev": 1796229553566,
@@ -29,7 +35,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229553566,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399673": {
     "rev": 1796229162508,
@@ -38,7 +47,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229162508,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399808": {
     "rev": 1796229011921,
@@ -47,7 +59,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229011921,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399975": {
     "rev": 1796229382819,
@@ -56,7 +71,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229382819,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399976": {
     "rev": 1796229096159,
@@ -65,7 +83,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229096159,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399989": {
     "rev": 1796229411608,
@@ -74,7 +95,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229411608,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "399997": {
     "rev": 1796229484975,
@@ -83,7 +107,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229484975,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "930598": {
     "rev": 1796228700130,
@@ -92,7 +119,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228700130,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "930632": {
     "rev": 1796228683276,
@@ -101,7 +131,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228683276,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "930641": {
     "rev": 1796229528954,
@@ -110,7 +143,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229528954,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "930743": {
     "rev": 1796229440889,
@@ -119,7 +155,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229440889,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "930851": {
     "rev": 1796228737851,
@@ -128,7 +167,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228737851,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "930901": {
     "rev": 1796228918166,
@@ -137,7 +179,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228918166,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931068": {
     "rev": 1796229310123,
@@ -146,7 +191,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229310123,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931071": {
     "rev": 1796229121609,
@@ -155,7 +203,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229121609,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931079": {
     "rev": 1796229078967,
@@ -164,7 +215,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229078967,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931139": {
     "rev": 1796229386899,
@@ -173,7 +227,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229386899,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931152": {
     "rev": 1796228885377,
@@ -182,7 +239,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228885377,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931247": {
     "rev": 1796229051142,
@@ -191,7 +251,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229051142,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "931719": {
     "rev": 1796229032265,
@@ -200,7 +263,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229032265,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "932365": {
     "rev": 1796228713689,
@@ -209,7 +275,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228713689,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "950090": {
     "rev": 1795222786666,
@@ -218,7 +287,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1795222786666,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "980092": {
     "rev": 1796229220598,
@@ -227,7 +299,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229220598,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "980138": {
     "rev": 1796228995727,
@@ -236,16 +311,22 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228995727,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "NDX": {
-    "rev": 1796194526346,
+    "rev": 1796258444763,
     "min": "",
     "pe": "",
     "pb": "",
     "mpct": "",
     "minAt": "",
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "off",
+    "peFutPick": "fut",
+    "peManual": ""
    },
    "1B0932": {
     "rev": 1796229466947,
@@ -254,7 +335,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229466947,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "000922": {
     "rev": 1795539345463,
@@ -263,7 +347,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1795539345463,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "H11136": {
     "rev": 1796229378249,
@@ -272,7 +359,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229378249,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "000919": {
     "rev": 1795271640813,
@@ -281,7 +371,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1795271640813,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "000985": {
     "rev": 1796229587985,
@@ -290,7 +383,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229587985,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "1B0905": {
     "rev": 1796006588560,
@@ -299,7 +395,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796006588560,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "1B0690": {
     "rev": 1796229201867,
@@ -308,7 +407,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796229201867,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "000813": {
     "rev": 1796228974040,
@@ -317,7 +419,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228974040,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "1B0680": {
     "rev": 1796228870976,
@@ -326,7 +431,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228870976,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "1B0852": {
     "rev": 1796228856656,
@@ -335,7 +443,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228856656,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    },
    "H11059": {
     "rev": 1796228662960,
@@ -344,7 +455,10 @@
     "pb": "",
     "mpct": "",
     "minAt": 1796228662960,
-    "mpctAt": ""
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
    }
   },
   "l2": {
@@ -1468,5 +1582,7 @@
    ],
    "at": 1794708564824
   }
- ]
+ ],
+ "recs": [],
+ "jcAlgo": "pe"
 }
