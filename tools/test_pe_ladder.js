@@ -151,11 +151,11 @@ eq("口径 fut 用 AH.futPost(+2.0)", rB.futPct, 2.0);
 ok("★ 两个口径结果不同（各算各的）", rA.pe !== rB.pe, rA.pe + " vs " + rB.pe);
 eq("口径 off → 不修正", m.calcPE({ ...ndx, peFutPick:"off" }).futPct, null);
 
-// ★ 默认口径必须是 futclose（15:00 前也要有值）
+// ★ 默认口径 = 相对昨日结算（CME 昨结就是美东 16:00，天然对齐 NDX 收盘）
 m.setAH({ futByClose:-1.0, futPost:1.0, fut:null });
 const rDefault = m.calcPE({ ...ndx });          // 不传 peFutPick
-eq("★ 不指定时默认用 futclose", rDefault.futPct, -1.0);
-ok("★ 15:00 基准缺失（AH.fut=null）时默认口径仍有值",
+eq("★ 不指定时默认用「相对昨日结算」", rDefault.futPct, 1.0);
+ok("★ 默认口径在 15:00 基准缺失（AH.fut=null）时仍有值",
    rDefault.futPct !== null, "futPct=" + rDefault.futPct);
 
 // 旧值 fut15 仍能读（已存过旧配置的设备不炸）
@@ -356,16 +356,16 @@ ok("★ 实际投入合计 = 算出值 + 100",
 // 用户截图：「修正 PE：25.93 × (1 + 0.00%)」——期货完全没算进去。
 // 原因：他的配置里存的是旧值 fut15，而 AH.fut（15:00 基准）已废弃为 null，
 // 旧的兼容分支直接 return AH.fut ?? null → 永远 null。
-// 正确做法：fut15 在 AH.fut 没有值时**自动改用 futclose**。
+// 正确做法：fut15 在 AH.fut 没有值时**迁移到新的默认口径**（相对昨日结算）。
 console.log("\n--- 旧配置 fut15 迁移 ---");
 
-// 复现用户场景：AH.fut=null、futByClose=-0.17、PE=25.93
+// 复现用户场景：AH.fut=null、futPost=-2.19、PE=25.93
 m.setJC({ items:{ 'NDX.GI':{ pe:25.93 } } });
 m.setAH({ futByClose:-0.17, futClose:27097.25, futCloseDate:'2026-12-04',
           futPost:-2.19, fut:null, futPrice:27050.73 });
 const rMig = m.calcPE({ ...ndx, peFutPick:'fut15' });
-eq("★ 旧配置 fut15 自动迁移到 futclose（不再返回 null）", rMig.futPct, -0.17);
-eq("★ 校正 PE = 25.93 × (1−0.17%) = 25.89", rMig.pe, 25.89);
+eq("★ 旧配置 fut15 自动迁移（不再返回 null）", rMig.futPct, -2.19);
+eq("★ 校正 PE = 25.93 × (1−2.19%) = 25.36", rMig.pe, 25.36);
 ok("★ 不再出现「× (1 + 0.00%)」这种假修正", rMig.futPct !== null);
 
 // 如果 15:00 基准还活着（老设备），fut15 仍优先用它
@@ -384,6 +384,54 @@ eq("此时校正 PE 退回原始 PE",
 ok("★ 状态区区分「口径选了不修正」与「期货没取到」",
    html.includes("不修正（口径选了「不修正」）") &&
    html.includes("期货数据没取到，本次未修正"));
+
+// ============ 7.97 基准日必须跟着 PE 日期走（真 bug） ============
+// 用户截图：NDX收盘后 +0.03%，但相对昨日结算 −1.79% —— 两个方向不一致。
+// 根因：期货 23 小时交易，「今天」那根日线还没收盘就已经存在了。
+// 拿它当基准，会把「PE 日 → 今天」这段涨跌漏掉，方向可能反。
+// 实测：PE 12-03、最后一根 12-04 → 漏掉 −1.32%，从 −1.6% 变成 +0.04%。
+console.log("\n--- 基准日跟 PE 日期 ---");
+
+// futCloseOnOrBefore：按日期查「不晚于该日的最近一根」
+ok("★ 有 futCloseOnOrBefore 函数",
+   html.includes("function futCloseOnOrBefore"));
+ok("★ 缓存整张日线表（map + dates），不是只存最后一根",
+   /map\[d\] = c/.test(html) && /dates\.sort\(\)/.test(html));
+ok("★ 基准按 PE 日期取（不是取最后一根）",
+   html.includes("futCloseOnOrBefore(peDay)"));
+// ★ 但 loadAfterHours 里没有 it，不能写 jiucaiDate(it) ——
+//   那会抛 ReferenceError 被外层 catch 吞掉，导致 futRaw/futPost 全是 null。
+//   这个坑真踩过：界面显示「相对昨日结算」缺失，排查很久。
+ok("★ loadAfterHours 里没有裸的 jiucaiDate(it)",
+   !/const peDay = jiucaiDate\(it\)/.test(html));
+ok("★ PE 日期从 JC_ROWS 取（带 try/catch 兜底）",
+   /const jcRow = \(JC_ROWS/.test(html) && /jiucaiDate\(jcRow\)/.test(html));
+
+// 默认口径改成「相对昨日结算」
+m.setAH({ futPost:-1.64, futByClose:-1.64, fut:null });
+const rDefault2 = m.calcPE({ ...ndx });     // 不传 peFutPick
+eq("★ 默认口径 = 相对昨日结算", rDefault2.futPct, -1.64);
+ok("★ 下拉里「相对昨日结算」排在第一位并标推荐",
+   html.indexOf('value="fut"') < html.indexOf('value="futclose"') &&
+   html.includes("推荐"));
+
+// 旧配置 fut15 现在迁到「相对昨日结算」（不再是 futclose）
+m.setAH({ fut:null, futPost:-1.64, futByClose:-9.99 });
+eq("★ 旧配置 fut15 现在迁移到相对昨日结算",
+   m.calcPE({ ...ndx, peFutPick:"fut15" }).futPct, -1.64);
+
+// 两个口径在数据一致时应当给出相同结果
+m.setAH({ futPost:-1.64, futByClose:-1.64 });
+const rS = m.calcPE({ ...ndx, peFutPick:"fut" });
+const rC = m.calcPE({ ...ndx, peFutPick:"futclose" });
+eq("★ 两口径同源时应给出相同修正 PE", rS.pe, rC.pe);
+
+// PE 25.93 + 期货 −1.64% → 25.50（实测值）
+m.setJC({ items:{ 'NDX.GI':{ pe:25.93 } } });
+m.setAH({ futPost:-1.64, futByClose:-1.64 });
+const r253 = m.calcPE({ ...ndx });
+eq("★ PE 25.93 × (1−1.64%) = 25.50", r253.pe, 25.50);
+ok("25.50 仍 ≥25 → 不投", r253.amount === 0);
 
 // ============ 8. 接线检查 ============
 console.log("\n--- 接线 ---");

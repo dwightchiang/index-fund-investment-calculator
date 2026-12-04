@@ -22,6 +22,12 @@ class El {
 // 真实数据（今天 2026-11-23 23:15 抓到的）
 const QQQ_BODY = "200~纳指100ETF-Invesco~QQQ.OQ~651.53~608.45~655.98~22403341~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~~2026-11-23 10:15:19";
 const NQ_BODY = "26906.375,,26879.750,26880.750,27137.000,25426.750,23:15:38,25126.500,25561.500,0,1,1,2026-11-23,纳斯达克指数期货,0";
+// 期货日线（新口径「PE日收盘后」要用）。loadScriptText 现在直接返回**数组**。
+const FUT_DAILY_BODY = [
+  { date: "2026-11-19", close: "26000.000" },
+  { date: "2026-11-20", close: "25028.980" },   // ← 与 fetchNdxDailyPct mock 的 NDX 收盘同日
+  { date: "2026-11-23", close: "26700.000" },
+];
 
 let bad = 0;
 function check(name, got, want) {
@@ -39,14 +45,23 @@ const sandbox = {
     createElement(t) { return new El(t.toUpperCase()); },
     addEventListener() {}, get activeElement() { return null; }, visibilityState: "visible",
     // ★ 关键：appendChild 时模拟脚本执行 —— 给 window 挂变量后再触发 onload
+    //   用 queueMicrotask 而不是 setTimeout：
+    //   loadScriptText 里 await 的是一条 Promise 链，同步调用 onload 更贴合
+    //   浏览器「脚本已就绪」的语义，也不会因为 vm 里的 timer 和 Node 事件循环
+    //   交互不良而挂住。
     head: {
       appendChild(script) {
         const src = String(script.src || "");
-        setTimeout(() => {
-          if (src.includes("usQQQ")) sandbox.window["v_usQQQ"] = QQQ_BODY;
-          if (src.includes("hf_NQ")) sandbox.window["hq_str_hf_NQ"] = NQ_BODY;
+        queueMicrotask(() => {
+          if (src.includes("GlobalFuturesDailyKLine")) {
+            sandbox.window["__futDaily"] = FUT_DAILY_BODY;
+          } else if (src.includes("hf_NQ")) {
+            sandbox.window["hq_str_hf_NQ"] = NQ_BODY;
+          } else if (src.includes("usQQQ")) {
+            sandbox.window["v_usQQQ"] = QQQ_BODY;
+          }
           if (typeof script.onload === "function") script.onload();
-        }, 5);
+        });
       }
     },
     body: new El("BODY"),
@@ -57,7 +72,7 @@ const sandbox = {
   localStorage: { getItem: k => store.has(k) ? store.get(k) : null,
                   setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
   fetch: () => Promise.reject(new Error("offline")),
-  setTimeout, clearTimeout, setInterval, clearInterval,
+  setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
   alert: () => {}, confirm: () => true, prompt: () => null,
   Request, Response, Headers, URL, TextEncoder, TextDecoder, AbortController,
   btoa: s => Buffer.from(s, "binary").toString("base64"),

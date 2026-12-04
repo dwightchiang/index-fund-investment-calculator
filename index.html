@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-04d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-05a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1805,23 +1805,30 @@ async function fetchNdxDailyPct(){
     pct: Math.round((lastClose-prevClose)/prevClose*10000)/100,
   };
 }
-/* 取「纳指期货在 NDX 收盘那一刻」的价格。
+/* 取纳指期货日线（用于「NDX收盘后」口径）。
    数据源：新浪期货日线（JSONP）
      https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var __futDaily=/
      GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=NQ
    返回 var __futDaily=([{date,open,high,low,close,...},...]);
-   日线的 close 就是美东 16:00（NDX 收盘那刻）的价，实测与 NDX 收盘基差 ±0.1% 内。
+   每根日线的 close = 美东 16:00（NDX 收盘那刻）的价。
 
    ★ 为什么用 loadScriptText 而不是 fetch：
      这个接口没有 Access-Control-Allow-Origin，fetch 会被浏览器拦；
      但它返回的是合法的 JS 赋值语句，用 <script> 加载就能读，绕开跨域。
-   ★ 日线有 2200+ 根（2018-04 至今），一次几百 KB，所以结果缓存 30 分钟。 */
+   ★ 日线有 2200+ 根（2018-04 至今），一次几百 KB，所以结果缓存 30 分钟。
+
+   ★★ 关键：必须按「韭圈儿 PE 那天」取 close，不能取「最后一根」！
+     期货 23 小时交易，所以「今天」那根日线还没收盘就已经存在了。
+     拿它当基准，等于把「PE 日 → 今天」这段涨跌漏掉，
+     算出来的方向可能是反的。（实测：PE 是 12-03，最后一根是 12-04，
+     漏掉了 12-03→12-04 的 −1.32%，结果从 −1.5% 变成 +0.19%。）
+   所以这里缓存**整张日线表**，由调用方按日期去查。 */
 const FUT_DAILY_CACHE = "dca-fut-daily";
-let FUT_DAILY = null;                   // { date, close, at }
+let FUT_DAILY = null;                   // { at, n, map:{date:close}, dates:[...] }
 function futDailyFromLS(){
   try{
     const o = JSON.parse(localStorage.getItem(FUT_DAILY_CACHE) || "null");
-    if(o && o.close>0 && o.at && Date.now()-o.at < 30*60*1000) return o;
+    if(o && o.map && o.at && Date.now()-o.at < 30*60*1000) return o;
   }catch(e){}
   return null;
 }
@@ -1843,15 +1850,40 @@ async function fetchFutDailyClose(){
       arr = JSON.parse(ret.slice(i, j+1));
     }
     if(!Array.isArray(arr) || !arr.length) return null;
-    const last = arr[arr.length-1];
-    const close = parseFloat(last.close);
-    if(!isFinite(close) || close<=0) return null;
-    FUT_DAILY = { date: String(last.date||""), close, at: Date.now(), n: arr.length };
+    // 缓存整张表（date → close），后面按 PE 日期查
+    const map = {}, dates = [];
+    for(const r of arr){
+      const d = String(r.date||"").slice(0,10);
+      const c = parseFloat(r.close);
+      if(!d || !isFinite(c) || c<=0) continue;
+      map[d] = c; dates.push(d);
+    }
+    dates.sort();
+    if(!dates.length) return null;
+    FUT_DAILY = { at: Date.now(), n: arr.length, map, dates,
+                  date: dates[dates.length-1], close: map[dates[dates.length-1]] };
     try{ localStorage.setItem(FUT_DAILY_CACHE, JSON.stringify(FUT_DAILY)); }catch(e){}
     return FUT_DAILY;
   }catch(e){
     return null;
   }
+}
+/* 在已缓存的日线里，找「不晚于 wantYmd 的最近一根」的 close。
+   为什么是「不晚于」而不是「等于」：
+     PE 是前一交易日的数据，期货日线的日期可能正好缺那天（假期/数据延迟），
+     这时用最近的一根比直接返回 null 有用得多。
+   返回 { date, close } 或 null。 */
+function futCloseOnOrBefore(wantYmd){
+  const tab = FUT_DAILY || futDailyFromLS();
+  if(!tab || !tab.dates || !tab.dates.length) return null;
+  const want = String(wantYmd||"").slice(0,10);
+  if(!want) return null;
+  let hit = null;
+  for(const d of tab.dates){
+    if(d <= want) hit = d; else break;      // dates 已升序
+  }
+  if(!hit) return null;
+  return { date: hit, close: tab.map[hit] };
 }
 /* 缓存多久算新鲜：
    盘后/期货是分钟级变化的，缓存 10 分钟太久 → 缩短到 2 分钟。
@@ -1994,25 +2026,49 @@ async function loadAfterHours(force){
         AH.futVia = via;
         AH.futName = futName;
         AH.futPrice = last;
+        AH.futPrevSettle = prev;      // 昨结：显示「相对昨日结算」的来源用
         AH.futTime = futTime;
 
-        // ---------- 基准改成「纳指100 收盘那一刻的期货价」----------
-        // 为什么删掉「15:00 基准」：
-        //   用户 15:00 **前**定投，那时 15:00 还没到，基准根本记不下来 →
-        //   这一项永远是空的，对决策没有任何帮助。
-        // 换成「NDX 收盘基准」后，基准是**昨天凌晨**就定好的，15:00 前一定有值。
-        // 口径：涨跌 = 期货最新 / 期货「NDX 收盘那根日线」的 close − 1
-        //   新浪期货日线的 close 就是美东 16:00（= NDX 收盘那刻）的价。
-        //   实测基差只有 ±0.1% 以内，两者同点采集。
+        // ---------- 基准 = 「韭圈儿 PE 那天」的期货收盘价 ----------
+        // ★ 不能取「最后一根日线」：
+        //   期货 23 小时交易，「今天」那根日线还没收盘就已经存在了。
+        //   而韭圈儿 PE 是**前一交易日**的。拿今天那根当基准，
+        //   等于把「PE 日 → 今天」这段涨跌漏掉 —— 方向可能是反的。
+        //   实测：PE 12-03、最后一根 12-04，
+        //        漏掉 12-03→12-04 的 −1.32%，结果从 −1.5% 变成 +0.19%。
+        //   所以基准日必须跟着 PE 日期走。
         const daily = await fetchFutDailyClose();
-        if(daily && daily.close>0){
-          AH.futClose = daily.close;        // 期货「NDX 收盘那一刻」的价
-          AH.futCloseDate = daily.date;     // 那根日线的日期
-          AH.futByClose = Math.round((last - daily.close)/daily.close*10000)/100;
-          AH.futByCloseStale = !!(AH.ndxDate && daily.date && daily.date < AH.ndxDate);
+        // ★ 这里没有 it（loadAfterHours 是全局刷新，不针对某一行），
+        //   所以不能调 jiucaiDate(it) —— 直接读 JC_ROWS 里那个韭圈儿行的日期。
+        //   （曾经写成 jiucaiDate(it) 导致 ReferenceError，
+        //     被外层 catch 吞掉 → futRaw 永远 null，排查了很久）
+        let peDay = "";
+        try{
+          const jcRow = (JC_ROWS&&JC_ROWS[0]) || { code:"NDX", jc:"NDX.GI" };
+          peDay = jiucaiDate(jcRow) || AH.ndxDate || "";
+        }catch(e){
+          peDay = AH.ndxDate || "";
+        }
+        // 用哪个「当前项」来算：优先 PE 日期那根
+        let baseRow = null, baseWhy = "";
+        if(daily){
+          baseRow = peDay ? futCloseOnOrBefore(peDay) : null;
+          if(!baseRow){
+            // PE 日期查不到（日线缺那天）→ 退回最后一根，但要如实标注
+            baseRow = { date: daily.date, close: daily.close };
+            baseWhy = peDay ? `PE日(${peDay})无该日线，退回最近一根` : "无 PE 日期，用最近一根";
+          }
+        }
+        if(baseRow && baseRow.close>0){
+          AH.futClose = baseRow.close;        // 基准价（PE 那天的期货收盘）
+          AH.futCloseDate = baseRow.date;     // 基准日期
+          AH.futClosePeDay = peDay;           // 当时的 PE 日期，便于核对
+          AH.futCloseWhy = baseWhy;
+          AH.futByClose = Math.round((last - baseRow.close)/baseRow.close*10000)/100;
+          AH.futByCloseStale = !!(peDay && baseRow.date < peDay);
         }else{
           AH.futClose = null; AH.futCloseDate = ""; AH.futByClose = null;
-          AH.futByCloseStale = false;
+          AH.futClosePeDay = ""; AH.futCloseWhy = ""; AH.futByCloseStale = false;
         }
 
         // 「对昨结」涨跌：期货昨结就是上一交易日收盘时的价，
@@ -2279,29 +2335,38 @@ function jcPeRaw(it){
   return (typeof v==="number" && isFinite(v) && v>0) ? v : null;
 }
 /* 期货涨跌用哪个口径：用户可以在行内 ⚙ 里选
-     "futclose" → NDX 收盘那一刻的期货价 → 现在（AH.futByClose）★默认
-     "fut"      → 相对昨日结算（AH.futPost）
+     "fut"      → 相对昨日结算（AH.futPost）★默认
+     "futclose" → PE 那天的期货收盘 → 现在（AH.futByClose）
      "off"      → 不修正
-   为什么默认换成 futclose：
-     用户 15:00 **前**就要定投，而旧口径「15:00 基准」那时还没到点、
-     基准永远是空的 —— 等于没有数据。futclose 的基准是昨天凌晨
-     （美东 16:00）就定好的，15:00 前一定有值；
-     而且它衡量的正是「美股收盘后到现在又走了多少」= 今晚开盘前还差多少，
-     这才是 15:00 前定投唯一还没被定价的变量。
 
-   ★ 旧值 fut15 必须**迁移**到 futclose，不能返回 null：
-     老设备/老配置里存的是 "fut15"，而 AH.fut（15:00 基准）已经不再计算，
+   为什么默认是「相对昨日结算」：
+     CME 的「昨结」就是美东 16:00 的官方结算价 —— 正是纳指100 收盘那一刻。
+     所以「最新 / 昨结 − 1」天然就等于「NDX 收盘后到现在」的涨跌，
+     而且只依赖一个行情接口，最可靠。
+     实测交叉验证（2026-12-04 22:33）：
+       NDX 12-03 收 27610.99 → 12-04 收 27245.80，真实涨跌 −1.32%
+       相对昨日结算           −1.51%   ✓ 接近
+       futclose（旧实现取最后一根日线）+0.19%  ✗ 方向反了
+
+   futclose 现在的基准也修正为「PE 那天的期货日线 close」，
+   不再取「最后一根」——期货 23 小时交易，"今天"那根还没收盘就存在了，
+   拿它当基准会漏掉「PE 日 → 今天」这一整段跌涨。
+
+   ★ 旧值 fut15 必须**迁移**，不能返回 null：
+     老配置里存的是 "fut15"，而 AH.fut（15:00 基准）已经不再计算，
      直接 `return AH.fut ?? null` 会永久返回 null ——
-     用户看到的就是「修正 PE：25.93 × (1 + 0.00%)」，期货完全没算进去。 */
+     用户看到的就是「修正 PE：25.93 × (1 + 0.00%)」，期货完全没算进去。
+     现在迁移到新的默认口径（相对昨日结算）。 */
 function peFutPctOf(it){
-  let pick = it.peFutPick || "futclose";
+  let pick = it.peFutPick || "fut";
   if(pick==="off") return null;
   if(pick==="fut") return (AH.futPost ?? null);
   if(pick==="fut15"){
-    // 旧口径已废弃：15:00 基准还活着就用它，否则自动改用 futclose
+    // 旧口径已废弃：15:00 基准还活着就用它，否则迁到新的默认口径
     if(AH.fut!==null && AH.fut!==undefined) return AH.fut;
-    pick = "futclose";
+    pick = "fut";
   }
+  if(pick==="fut") return (AH.futPost ?? null);
   return (AH.futByClose ?? null);
 }
 /* PE 阶梯计算本体。返回 { peRaw, futPct, pe, tier, tierLabel, coef, amount, ... } */
@@ -3163,8 +3228,8 @@ function renderSec1(){
             </select></div>
           <div><label>PE 修正用的期货涨跌</label>
             <select data-k="peFutPick" data-id="${it.id}" style="margin-top:2px">
-              <option value="futclose"${(it.peFutPick||"futclose")==="futclose"?" selected":""}>NDX收盘后→现在${AH.futByClose!==null&&AH.futByClose!==undefined?`（${AH.futByClose>=0?"+":""}${AH.futByClose.toFixed(2)}%）`:""}</option>
-              <option value="fut"${it.peFutPick==="fut"?" selected":""}>相对昨日结算${AH.futPost!==null&&AH.futPost!==undefined?`（${AH.futPost>=0?"+":""}${AH.futPost.toFixed(2)}%）`:""}</option>
+              <option value="fut"${(it.peFutPick||"fut")==="fut"?" selected":""}>相对昨日结算${AH.futPost!==null&&AH.futPost!==undefined?`（${AH.futPost>=0?"+":""}${AH.futPost.toFixed(2)}%）`:""} 推荐</option>
+              <option value="futclose"${it.peFutPick==="futclose"?" selected":""}>PE日收盘后→现在${AH.futByClose!==null&&AH.futByClose!==undefined?`（${AH.futByClose>=0?"+":""}${AH.futByClose.toFixed(2)}%）`:""}</option>
               <option value="off"${it.peFutPick==="off"?" selected":""}>不修正（直接用 PE）</option>
             </select></div>
           <div><label>手填 PE（试算用，留空=用韭圈儿）</label>
@@ -3212,18 +3277,22 @@ function renderSec1(){
                            `算式：(${PE_TOP} − ${r.pe}) × ${r.coef} = <b style="color:var(--fg)">¥${r.amount}</b>`);
               }
               const ref=[];
+              // 两个口径的来源写清楚，方便自己对账
+              if(AH.futPost!=null)
+                ref.push(`相对昨日结算 ${AH.futPost>=0?"+":""}${AH.futPost}%`
+                  +`（期货 ${AH.futPrice} / 昨结 ${AH.futPrevSettle??"—"}）`);
               if(AH.futByClose!=null)
-                ref.push(`NDX收盘后${AH.futByClose>=0?"+":""}${AH.futByClose}%`
-                  +`（期货 ${AH.futPrice} / 收盘那一刻 ${AH.futClose}`
-                  +(AH.futCloseDate?`，${AH.futCloseDate}`:"")+`）`);
-              if(AH.futPost!=null) ref.push(`期货vs昨结 ${AH.futPost>=0?"+":""}${AH.futPost}%`);
+                ref.push(`PE日收盘后 ${AH.futByClose>=0?"+":""}${AH.futByClose}%`
+                  +`（期货 ${AH.futPrice} / ${AH.futCloseDate||"?"} 日线 close ${AH.futClose}）`);
               if(AH.fut!=null) ref.push(`15:00至今 ${AH.fut>=0?"+":""}${AH.fut}%`);
               if(ref.length) lines.push(`期货参考：${ref.join("；")}`);
+              if(AH.futCloseWhy)
+                lines.push(`<span style="color:var(--amber)">⚠ ${AH.futCloseWhy}</span>`);
               if(AH.futByCloseStale)
-                lines.push(`<span style="color:var(--amber)">⚠ 期货日线停在 ${AH.futCloseDate}，比 NDX（${AH.ndxDate}）旧，基准可能滞后</span>`);
+                lines.push(`<span style="color:var(--amber)">⚠ 期货日线只到 ${AH.futCloseDate}，比 PE 日（${AH.futClosePeDay||AH.ndxDate}）旧</span>`);
               if(AH.futClose==null)
-                lines.push(`<span style="color:var(--amber)">⚠ 期货日线没取到，暂时算不出「NDX收盘后」口径</span>`);
-              if(jcD) lines.push(`韭圈儿 PE 日期：${jcD}`);
+                lines.push(`<span style="color:var(--amber)">⚠ 期货日线没取到，暂时算不出「PE日收盘后」口径</span>`);
+              if(jcD) lines.push(`韭圈儿 PE 日期：${jcD}　　（基准日应与之相同）`);
               return lines.join("<br>");
             }
             if(r.ah!==null){

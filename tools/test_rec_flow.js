@@ -94,7 +94,8 @@ console.log("场景：PE 25.93（≥25 不投），旧配置 fut15\n");
 const r0 = vm.runInContext('calcRow(state.list1.find(x=>x.code==="NDX"))', sandbox);
 console.log(`  calcRow → pe=${r0.pe} amount=¥${r0.amount} coef=${r0.coef}`);
 check("PE 25.89 ≥ 25 → 金额 0", r0.amount === 0);
-check("★ 期货已计入（−0.17%），不再是 0.00%", r0.futPct === -0.17, "futPct=" + r0.futPct);
+check("★ 期货已计入（−2.19%，fut15 迁移到「相对昨日结算」）",
+      r0.futPct === -2.19, "futPct=" + r0.futPct);
 
 // —— 场景 1：不填金额直接点 → 提示并拒绝，不产生记录
 alerts.length = 0;
@@ -161,7 +162,8 @@ if (recs.length === 1) {
   console.log(`  记录：PE=${rec.pe} 档位「${rec.tier}」 算 ¥${rec.calc} 实 ¥${rec.real}`);
   check("★ 实际投入 = 算出金额", Math.abs(rec.real - rec.calc) < 0.005,
         `real=${rec.real} calc=${rec.calc}`);
-  check("★ 档位是 24-25", rec.tier === "24-25", rec.tier);
+  // PE 24.5 经期货 −2.19% 修正 → 23.96，落在 23-24 档（不是 24-25）
+  check("★ 档位是 23-24（24.5 经 −2.19% 修正后 23.96）", rec.tier === "23-24", rec.tier);
   check("金额 > 0", rec.calc > 0);
 }
 
