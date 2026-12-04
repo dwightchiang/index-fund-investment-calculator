@@ -314,6 +314,44 @@ ok("★ 有 futclose 时选项里出现「NDX收盘后」",
 ok("★ 没有 futclose 时不出现该选项（不显示假的 0%）",
    !tryOpts({ futPost: 0.5 }).some(o => o.key === "futclose"));
 
+// ============ 7.9 「记为已投」要能填实际投入 ============
+// 用户要求：标记已投时给一个输入框填已投金额；不填就按当日计算值记。
+console.log("\n--- 记为已投 · 实际投入 ---");
+ok("★ 行内 ⚙ 有「本次实际投入」输入框",
+   html.includes('data-k="recReal"'), '没找到 recReal 输入框');
+ok("★ 输入框提示「留空按计算值」",
+   html.includes("留空按计算值") || html.includes("留空 = 按算出的"));
+ok("★ recReal 在 NUM_KEYS 里（点击全选 / 全角数字自动转换）",
+   /const NUM_KEYS = \[[^\]]*"recReal"/s.test(html));
+ok("★ recReal 输入时不触发重绘（否则会清掉正在打的字）",
+   /if\(inp\.dataset\.k==="recReal"\)\{[\s\S]{0,200}return;/.test(html));
+ok("★ 记为已投会读这个输入框",
+   html.includes('input[data-k="recReal"][data-id="') ||
+   /recReal"\]\[data-id=/.test(html));
+
+// 逻辑层面：recAdd 默认 real = calc，手填后 real 变成填的数
+m.getState().recs = [];
+m.setJC({ items:{ "NDX.GI":{ pe:23.5 } } });
+m.setAH({ futByClose:null, futPost:null, fut:null });
+m.setList([ndx]);
+const rBase = m.calcRow({ ...ndx, peFutPick:"off" });
+const recA = m.recAdd(ndx, rBase);
+eq("不填时 real = calc（按当日计算值记）", recA.real, recA.calc);
+
+const recB = m.recAdd(ndx, rBase);
+recB.real = 100;                       // 模拟用户填了 100
+ok("★ 填了之后 real 用填的数", recB.real === 100, "real=" + recB.real);
+ok("★ 应投金额仍保留原值（能看出限购差）", recB.calc === rBase.amount,
+   recB.calc + " vs " + rBase.amount);
+ok("★ 两者不同 → 汇总里能体现差额", recB.real !== recB.calc);
+
+const g = m.recGroupByTier("NDX");
+const gg = g["23-24"];
+ok("★ 分组里 2 次都在 23-24 档", gg && gg.n === 2, JSON.stringify(gg && gg.n));
+ok("★ 实际投入合计 = 算出值 + 100",
+   Math.abs(gg.realSum - (rBase.amount + 100)) < 0.01,
+   gg.realSum + " vs " + (rBase.amount + 100));
+
 // ============ 8. 接线检查 ============
 console.log("\n--- 接线 ---");
 ok("★ 行内 ⚙ 有算法切换下拉", html.includes('data-k="jcAlgoRow"'));

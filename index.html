@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-04a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-04b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -702,9 +702,12 @@ function loadScriptText(url, ms, charset, varName){
         // 明确指定变量名：直接读它，读完删掉
         if(varName){
           const v = window[varName];
-          if(typeof v !== "string"){ reject(new Error("没有变量 "+varName)); return; }
+          // ★ 不要限定成字符串：新浪期货日线返回的是**数组**
+          //   （var __futDaily=([{...},...])），
+          //   以前这里 typeof v!=="string" 就 reject，导致日线永远取不到。
+          if(v===undefined || v===null){ reject(new Error("没有变量 "+varName)); return; }
           try{ delete window[varName]; }catch(e){ window[varName]=undefined; }
-          resolve(varName+'="'+v+'"');
+          resolve(typeof v === "string" ? (varName+'="'+v+'"') : v);
           return;
         }
         // 没指定：按 URL 猜（qt.gtimg → v_<code>；hq.sinajs → hq_str_<code>）
@@ -1823,11 +1826,15 @@ async function fetchFutDailyClose(){
     const u = "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20"
             + cb + "=/" + "GlobalFuturesService.getGlobalFuturesDailyKLine"
             + "?symbol=NQ&_=" + Date.now();
-    const txt = await loadScriptText(u, 12000, "utf-8", cb);
-    // 返回形如：var __futDaily=([{...},...]);
-    const i = txt.indexOf("["), j = txt.lastIndexOf("]");
-    if(i < 0 || j < i) return null;
-    const arr = JSON.parse(txt.slice(i, j+1));
+    // 返回 var __futDaily=([{...},...]); → loadScriptText 直接给数组
+    const ret = await loadScriptText(u, 12000, "utf-8", cb);
+    let arr = ret;
+    if(typeof ret === "string"){
+      // 兼容：万一拿到的是文本，自己抠数组
+      const i = ret.indexOf("["), j = ret.lastIndexOf("]");
+      if(i < 0 || j < i) return null;
+      arr = JSON.parse(ret.slice(i, j+1));
+    }
     if(!Array.isArray(arr) || !arr.length) return null;
     const last = arr[arr.length-1];
     const close = parseFloat(last.close);
@@ -3146,6 +3153,8 @@ function renderSec1(){
             </select></div>
           <div><label>手填 PE（试算用，留空=用韭圈儿）</label>
             <input inputmode="decimal" data-k="peManual" data-id="${it.id}" value="${it.peManual??""}" placeholder="${jcPeRaw(it)??"自动"}"></div>
+          <div><label>本次实际投入（留空 = 按算出的 ¥${amtView(r).txt.replace(/^[¥-]/,"")} 记）</label>
+            <input inputmode="decimal" data-k="recReal" data-id="${it.id}" value="${it.recReal??""}" placeholder="留空按计算值"></div>
           <div style="grid-column:1/-1">
             <button class="mini" data-recadd="${it.id}" style="margin-top:2px">✓ 记为已投</button>
             <button class="mini" data-reclist="${it.id}" style="margin-top:2px">定投记录</button>
@@ -3393,6 +3402,9 @@ document.addEventListener("click", e=>{
   }
   // ===== 定投记录 =====
   // 「✓ 记为已投」：把这一行当前的金额存成一条记录
+  //   行内 ⚙ 里有个「本次实际投入」输入框：
+  //     · 填了 → real 用填的数（限购时填真实投入）
+  //     · 留空 → real = 按当日算出的金额
   const ra=e.target.closest("[data-recadd]");
   if(ra){
     const it=state.list1.find(x=>x.id===ra.dataset.recadd);
@@ -3403,12 +3415,20 @@ document.addEventListener("click", e=>{
         return;
       }
       const rec=recAdd(it, r);
+      // 读「本次实际投入」输入框（留空就保持 = 算出金额）
+      const inp=document.querySelector(`input[data-k="recReal"][data-id="${it.id}"]`);
+      if(inp){
+        const v=num(inp.value);
+        if(v!==null && v>=0 && Math.abs(v-rec.calc)>0.005){
+          rec.real=Math.round(v*100)/100;
+          rec.note = `限购/手动：算 ¥${rec.calc}，实投 ¥${rec.real}`;
+        }
+        inp.value="";                    // 记完清空，下次默认按计算值
+        it.recReal="";
+      }
       sortRecs(); save(); scheduleCloudPush();
-      // 记完直接把面板打开，方便立刻改「实际投入」（限购时用）
       openRecDlg(it.code, it.name);
       renderRec(it.code, it.name);
-      const row=document.querySelector(`[data-recedit="${rec.id}"]`);
-      if(row) setTimeout(()=>{ try{ row.click(); }catch(err){} }, 30);
     }
     return;
   }
@@ -3707,7 +3727,8 @@ document.addEventListener("touchend", ()=>{
      · Tab / 回车进入 → 全选
    实现：focusin 时全选；mousedown 时如果这个框**已经聚焦**，就放行浏览器默认行为
         （取消选区、按点击位置放光标）。 */
-const NUM_KEYS = ["min","pe","pb","unit","mpct","mpct2","mpct3","high","manual","startDate"];
+const NUM_KEYS = ["min","pe","pb","unit","mpct","mpct2","mpct3","high","manual","startDate",
+                  "recReal"];   // recReal = 行内「本次实际投入」输入框（只用于记一条记录）
 
 /* ① 第一次点输入框 → 全选
    ★ 不用 preventDefault（某些浏览器里它会连 focus 一起挡掉，导致全选不生效）。
@@ -3851,10 +3872,17 @@ document.addEventListener("input", e=>{
   const inp=e.target;
   if(!inp.dataset || !inp.dataset.k) return;
   // 数字类字段：把中文标点换成半角（这样「3，05」也能算）
-  const NUMK=["min","pe","pb","unit","mpct","mpct2","mpct3","high","manual"];
+  const NUMK=["min","pe","pb","unit","mpct","mpct2","mpct3","high","manual","recReal"];
   if(NUMK.includes(inp.dataset.k)){
     const nv=normNum(inp.value);
     if(nv!==inp.value) inp.value=nv;
+  }
+  // ★「本次实际投入」只是记一条记录时的临时输入：
+  //   存进 it.recReal 但不触发重绘（重绘会把正在打的字清掉）。
+  if(inp.dataset.k==="recReal"){
+    const it0=[...state.list1].find(x=>x.id===inp.dataset.id);
+    if(it0){ it0.recReal = inp.value; }
+    return;
   }
   const it=[...state.list1,...state.list2,...state.list3].find(x=>x.id===inp.dataset.id);
   if(!it) return;
@@ -4647,8 +4675,7 @@ async function cloudRead(){
   }
 }
 const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peFutPick","peManual"],
-                       l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };
-function cloudPack(){
+                       l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };function cloudPack(){
   const items={ l1:{}, l2:{}, l3:{} };
   [["l1",state.list1],["l2",state.list2],["l3",state.list3]].forEach(([sec,arr])=>{
     arr.forEach(it=>{
