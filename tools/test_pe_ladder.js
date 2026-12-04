@@ -352,6 +352,39 @@ ok("★ 实际投入合计 = 算出值 + 100",
    Math.abs(gg.realSum - (rBase.amount + 100)) < 0.01,
    gg.realSum + " vs " + (rBase.amount + 100));
 
+// ============ 7.95 旧口径 fut15 必须迁移（用户踩过的坑） ============
+// 用户截图：「修正 PE：25.93 × (1 + 0.00%)」——期货完全没算进去。
+// 原因：他的配置里存的是旧值 fut15，而 AH.fut（15:00 基准）已废弃为 null，
+// 旧的兼容分支直接 return AH.fut ?? null → 永远 null。
+// 正确做法：fut15 在 AH.fut 没有值时**自动改用 futclose**。
+console.log("\n--- 旧配置 fut15 迁移 ---");
+
+// 复现用户场景：AH.fut=null、futByClose=-0.17、PE=25.93
+m.setJC({ items:{ 'NDX.GI':{ pe:25.93 } } });
+m.setAH({ futByClose:-0.17, futClose:27097.25, futCloseDate:'2026-12-04',
+          futPost:-2.19, fut:null, futPrice:27050.73 });
+const rMig = m.calcPE({ ...ndx, peFutPick:'fut15' });
+eq("★ 旧配置 fut15 自动迁移到 futclose（不再返回 null）", rMig.futPct, -0.17);
+eq("★ 校正 PE = 25.93 × (1−0.17%) = 25.89", rMig.pe, 25.89);
+ok("★ 不再出现「× (1 + 0.00%)」这种假修正", rMig.futPct !== null);
+
+// 如果 15:00 基准还活着（老设备），fut15 仍优先用它
+m.setAH({ fut:-3.0, futByClose:-0.17, futPost:-2.19 });
+eq("fut15 在 AH.fut 有值时仍用 AH.fut（兼容老设备）",
+   m.calcPE({ ...ndx, peFutPick:"fut15" }).futPct, -3.0);
+
+// 期货真的取不到 → null（不能编 0%）
+m.setAH({ futByClose:null, futClose:null, futPost:null, fut:null });
+eq("★ 期货真没取到时为 null（不编 0%）",
+   m.calcPE({ ...ndx, peFutPick:"futclose" }).futPct, null);
+eq("此时校正 PE 退回原始 PE",
+   m.calcPE({ ...ndx, peFutPick:"futclose" }).pe, 25.93);
+
+// 状态区要能区分「选了不修正」和「选了但没数据」
+ok("★ 状态区区分「口径选了不修正」与「期货没取到」",
+   html.includes("不修正（口径选了「不修正」）") &&
+   html.includes("期货数据没取到，本次未修正"));
+
 // ============ 8. 接线检查 ============
 console.log("\n--- 接线 ---");
 ok("★ 行内 ⚙ 有算法切换下拉", html.includes('data-k="jcAlgoRow"'));
