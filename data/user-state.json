@@ -1,6 +1,6 @@
 {
  "v": 2,
- "updatedAt": 1796317565938,
+ "updatedAt": 1796367494554,
  "device": "电脑",
  "items": {
   "l1": {
@@ -317,7 +317,7 @@
     "peManual": ""
    },
    "NDX": {
-    "rev": 1796282212113,
+    "rev": 1796367473956,
     "min": "",
     "pe": "",
     "pb": "",
@@ -325,7 +325,7 @@
     "minAt": "",
     "mpctAt": "",
     "ahPick": "fut15",
-    "peFutPick": "fut15",
+    "peFutPick": "fut",
     "peManual": ""
    },
    "1B0932": {
