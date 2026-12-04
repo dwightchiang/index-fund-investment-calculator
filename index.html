@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-04c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-04d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -565,13 +565,20 @@ function recAdd(it, r){
   const now = new Date();
   const ymd = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   const calc = Math.round((r.amount||0)*100)/100;
+  // 档位：PE 算法下如果 PE ≥ 25（算出 0），tierLabel 是空的 ——
+  // 给它一个明确的名字，别让记录掉进「—」档看不出原因。
+  let tier = r.tierLabel || "";
+  if(!tier && r.algo==="pe" && r.pe!==null && r.pe!==undefined && r.pe>=PE_TOP)
+    tier = `PE≥${PE_TOP}（不投）`;
+  if(!tier && r.min!==null && r.min!==undefined) tier = `分位${r.min}`;
+  if(!tier) tier = "—";
   const rec = {
     id:"r-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),
     at:Date.now(), ymd,
     code:String(it.code||""), name:String(it.name||""),
     algo:r.algo||jcAlgoOf(it),
     pe: (r.pe!==null&&r.pe!==undefined)?r.pe:null,
-    tier: r.tierLabel || (r.min!==null&&r.min!==undefined ? `分位${r.min}` : ""),
+    tier,
     coef: r.coef||0,
     calc, real:calc, note:"",
   };
@@ -3438,18 +3445,27 @@ document.addEventListener("click", e=>{
     const it=state.list1.find(x=>x.id===ra.dataset.recadd);
     if(it){
       const r=calcRow(it);
-      if(!r || !(r.amount>0)){
-        alert("这一行现在没有可投金额，先确认 PE / 期货数据是否正常。");
+      // 先读「本次实际投入」输入框 —— 它可能让一条「算出 0 元」的记录也变得有意义
+      //   （PE ≥ 25 不投，但你确实手动投了钱；或限购只能投一部分）
+      const inp=document.querySelector(`input[data-k="recReal"][data-id="${it.id}"]`);
+      const typed = inp ? num(inp.value) : null;
+      const calcAmt = (r && typeof r.amount==="number" && isFinite(r.amount)) ? r.amount : 0;
+      // 算出金额 ≤0 且用户也没填实际投入 → 没有可记的东西
+      if(!(calcAmt>0) && !(typed!==null && typed>0)){
+        const why = (r && r.algo==="pe" && r.pe!==null && r.pe>=PE_TOP)
+          ? `当前 PE ${r.pe} ≥ ${PE_TOP}，按规则不投。\n\n如果你实际投了钱，先在 ⚙ 里「本次实际投入」填上金额，再点「记为已投」。`
+          : "这一行现在没有可投金额，先确认 PE / 期货数据是否正常。\n\n如果实际投了钱，先在 ⚙ 里「本次实际投入」填上金额。";
+        alert(why);
         return;
       }
-      const rec=recAdd(it, r);
-      // 读「本次实际投入」输入框（留空就保持 = 算出金额）
-      const inp=document.querySelector(`input[data-k="recReal"][data-id="${it.id}"]`);
+      const rec=recAdd(it, r || { amount:0, algo:jcAlgoOf(it) });
       if(inp){
-        const v=num(inp.value);
-        if(v!==null && v>=0 && Math.abs(v-rec.calc)>0.005){
-          rec.real=Math.round(v*100)/100;
+        if(typed!==null && typed>=0 && Math.abs(typed-rec.calc)>0.005){
+          rec.real=Math.round(typed*100)/100;
           rec.note = `限购/手动：算 ¥${rec.calc}，实投 ¥${rec.real}`;
+        }else if(typed!==null && typed>0 && !(calcAmt>0)){
+          rec.real=Math.round(typed*100)/100;
+          rec.note = `规则算 ¥${rec.calc}（不投），实投 ¥${rec.real}`;
         }
         inp.value="";                    // 记完清空，下次默认按计算值
         it.recReal="";
