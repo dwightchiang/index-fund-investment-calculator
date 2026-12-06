@@ -75,9 +75,16 @@ DCA_CODES = [
     "1B0905", "399296", "1B0690", "399006", "399673", "399295", "399976", "931071",
     "930901", "000813", "931079", "399808", "931719", "931247", "980138", "1B0680",
     "1B0852", "930851", "932365", "399363", "930713",
+    "HSTECH",   # 恒生科技：只有东财有完整历史（2936 根，2014-12-31 起）
 ]
 
 USER_STATE = ROOT / "data" / "user-state.json"
+
+# 已废弃的旧代码 → 新代码。清单里可能还残留旧代码（云端存档没来得及去重），
+# 直接跳过，别为它白跑一次请求、还把「取不到」报成失败。
+DEPRECATED = {
+    "HS2083": "HSTECH",   # 恒生科技指数：统一改用 HSTECH（baifenwei 百分位那行）
+}
 
 
 def collect_codes(extra: str = "") -> list[str]:
@@ -88,18 +95,23 @@ def collect_codes(extra: str = "") -> list[str]:
     读不到文件也不影响，退回预置清单。
     """
     codes = list(DCA_CODES)
+
+    def push(c: str):
+        c = (c or "").strip().upper()
+        if not c or c in DEPRECATED:      # 废弃代码跳过（改由新代码代表）
+            return
+        if c not in codes:
+            codes.append(c)
+
     try:
         st = json.loads(USER_STATE.read_text(encoding="utf-8-sig"))
         rows = ((st.get("rows") or {}).get("l1")) or []
         for r in rows:
-            c = str((r or {}).get("code") or "").strip().upper()
-            if c and c not in codes:
-                codes.append(c)
+            push(str((r or {}).get("code") or ""))
     except Exception:  # noqa: BLE001  文件不存在/格式变了都不该让脚本挂掉
         pass
-    for c in [x.strip().upper() for x in extra.split(",") if x.strip()]:
-        if c not in codes:
-            codes.append(c)
+    for c in extra.split(","):
+        push(c)
     return codes
 
 WINDOW_YEARS = 10
@@ -238,6 +250,37 @@ def tencent_us(code: str = "usNDX"):
 
 
 # ---------------------------------------------------------------- 计算
+def tencent_hk(code: str):
+    """腾讯港股日线（fqkline），单次最多 1400 条，按年份分段取。
+
+    实测 hkHSTECH 一次给 1400 根（2021-03-29 起），不够 10 年；
+    但覆盖「2024-09-24 以来」绰绰有余，也是东财被限流时的兜底。
+    返回 [(day, high, low, close), ...]，失败返回 None。
+    """
+    segs = [("2015-01-01", "2021-12-31"), ("2021-06-01", "2026-12-31")]
+    got: dict[str, tuple] = {}
+    for beg, end in segs:
+        url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+               f"?param={code},day,{beg},{end},1400,qfq")
+        try:
+            raw = urllib.request.urlopen(
+                urllib.request.Request(url, headers=UA), timeout=35
+            ).read().decode("utf-8", "ignore")
+            i = raw.find("{")
+            j = (json.loads(raw[i:]) or {}).get("data") or {}
+            node = j.get(code) or {}
+            rows = node.get("day") or node.get("qfqday") or []
+            for r in rows:
+                # 港股：[日期, 开, 收, 高, 低, 量]（与 A股一致）
+                got[r[0]] = (r[0], float(r[3]), float(r[4]), float(r[2]))
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.8)
+    if not got:
+        return None
+    return [got[k] for k in sorted(got)]
+
+
 def _max_dd(rows):
     """峰谷最大回撤 + 起止日期 + 持续天数。
 
@@ -352,6 +395,41 @@ def em_kline(code: str, expect: str = ""):
     返回 [(day, high, low, close), ...]，失败返回 None。
     """
     c = ALIAS.get(code, code)
+
+    # ★ 港股指数（如恒生科技 HSTECH）：两条路
+    #   ① 东财 124.HSTECH —— 2936 根、2014-12-31 起，最全（但会限流）
+    #   ② 腾讯 fqkline hkHSTECH —— 1400 根、2021-03 起，够算「24年以来」
+    #      和大部分 10 年窗口，作为东财被限流时的兜底
+    if re.fullmatch(r"[A-Z]{2,10}", c):
+        # ① 东财
+        try:
+            url = ("https://push2his.eastmoney.com/api/qt/stock/kline/get"
+                   f"?secid=124.{c}&fields1=f1,f2,f3,f4,f5,f6"
+                   f"&fields2=f51,f52,f53,f54,f55,f56&klt=101&fqt=1"
+                   f"&beg=19900101&end=20500101&lmt=8000")
+            req = urllib.request.Request(
+                url, headers={**UA, "Referer": "https://quote.eastmoney.com/"})
+            raw = urllib.request.urlopen(req, timeout=35).read().decode("utf-8", "ignore")
+            node = (json.loads(raw) or {}).get("data") or {}
+            klines = node.get("klines") or []
+            if klines:
+                rows = []
+                for k in klines:
+                    f = k.split(",")
+                    if len(f) < 6:
+                        continue
+                    # fields2 → f[0]日期 f[1]开 f[2]收 f[3]高 f[4]低 f[5]量
+                    rows.append((f[0], float(f[3]), float(f[4]), float(f[2])))
+                if rows:
+                    return rows
+        except Exception:  # noqa: BLE001
+            pass
+        # ② 腾讯港股（hk + 代码）
+        rows = tencent_hk("hk" + c)
+        if rows:
+            return rows
+        return None
+
     if not re.fullmatch(r"\d{6}", c):
         return None
     # 候选市场：指数优先按「沪市 1. / 深市 0.」都试，靠 name 校验挑对的那个
