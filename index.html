@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-06c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-06d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3033,17 +3033,23 @@ function restoreJcRows(){
   save();
 }
 
-/* 一次性修正：把「恒生科技」重复行合并成一条。
+/* 把「恒生科技」重复行合并成一条（幂等，可以反复调）。
    起因：SEED_VER 10 新增了 BFW 行（HSTECH），但老清单里本来就有
    「恒生科技指数 / HS2083」——同一个指数，于是出现两条恒生科技。
    处理：优先保留 BFW 行（它有自动分位），把老行删掉；
-         如果只有老行，就把它改造成 BFW 行（不新增）。 */
-const BFw_DEDUP_VER = 1;
+         如果只有老行，就把它改造成 BFW 行（不新增）。
+
+   ★ 必须幂等、且每次云端拉取后也跑一次：
+     一开始它是一次性迁移（用 state.bfwDedupVer 记住），结果
+     云端里那两条又被 mergeRoster 并回来了 —— 去重只跑过一次，
+     之后 cloudPull 一拉就又变两条。现在改成无版本标记的常规清理，
+     在「启动后」和「每次 cloudPull 之后」都执行。
+   返回 true 表示这次真的合并了（调用方据此重新渲染/推送）。 */
 function dedupHstechRows(){
-  if((state.bfwDedupVer||0) >= BFw_DEDUP_VER) return;
   const list = state.list1 || [];
   const isHs = x => ["HS2083","HSTECH"].includes(String(x.code||"").toUpperCase());
   const hs = list.filter(isHs);
+  let changed = false;
   if(hs.length > 1){
     // 留下「有 bfw 标记」的那条；都没有就留第一条
     const keep = hs.find(x=>x.bfw) || hs[0];
@@ -3055,21 +3061,39 @@ function dedupHstechRows(){
       if(!keep.pe   && d.pe)   keep.pe   = d.pe;
       if(!keep.pb   && d.pb)   keep.pb   = d.pb;
     });
-    // 统一的显示名和 bfw 标记
     keep.bfw = keep.bfw || "HSTECH";
     keep.name = "恒生科技";
     const dropCodes = new Set(drop.map(x=>x.code));
+    // ★ 位置：保留的那条要**接管被删掉那条在 order 里的位置**。
+    //   否则 ensureOrder 会把「不在 order 里的新代码」push 到最末尾，
+    //   用户辛苦排好的位置就没了（实测：恒生科技从「中国互联网之后」
+    //   跑到了列表最底部）。
+    if(Array.isArray(state.order)){
+      const keepIdx = state.order.indexOf(keep.code);
+      const dropIdx = state.order
+        .map((c,i)=>dropCodes.has(c) ? i : -1)
+        .filter(i=>i>=0);
+      if(keepIdx < 0 && dropIdx.length){
+        // 保留的那条不在 order 里 → 放到被删那条的位置上
+        const at = Math.min(...dropIdx);
+        state.order = state.order.filter(c=>!dropCodes.has(c));
+        state.order.splice(Math.min(at, state.order.length), 0, keep.code);
+      }else{
+        state.order = state.order.filter(c=>!dropCodes.has(c));
+      }
+    }
     state.list1 = list.filter(x=>!dropCodes.has(x.code));
-    if(Array.isArray(state.order)) state.order = state.order.filter(c=>!dropCodes.has(c));
     console.log("[dedup] 合并重复的恒生科技行，移除：", [...dropCodes].join(", "));
+    changed = true;
   } else if(hs.length === 1 && !hs[0].bfw){
     // 只有老行 → 就地改造成 BFW 行
     hs[0].bfw = "HSTECH";
     hs[0].name = "恒生科技";
     if(!hs[0].unit) hs[0].unit = 10;
+    changed = true;
   }
-  state.bfwDedupVer = BFw_DEDUP_VER;
-  save();
+  if(changed) save();
+  return changed;
 }
 
 /* 一次性修正：把置顶功能行（纳指100）拉回 order 第一位。
@@ -5297,6 +5321,10 @@ async function cloudPull(){
     applyingRemote = true;
     // ① 清单本身（增删）：并集 + tombstone，先做这个，后面的字段合并才有对象可合并
     let n = mergeRoster(cur.content);
+    // ①-b 云端可能把「HS2083 + HSTECH」两条都并回来（别的设备上还没去重），
+    //     这里立刻再合一到条，并标记 changed 让它把结果推回云端。
+    //     ★ 这一步不做的话：本地去重成功 → cloudPull 又把两条拉回来 → 反复出现两条。
+    if(dedupHstechRows()) n++;
     // ② 手填字段（分位/涨跌 等）
     n += cloudMerge(cur.content);
     // ③ 顺序：哪台设备整理得晚用哪台的
