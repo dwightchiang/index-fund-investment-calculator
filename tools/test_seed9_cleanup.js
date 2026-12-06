@@ -90,7 +90,8 @@ setTimeout(() => {
   const n = list.length;
   console.log(`清理后共 ${n} 行（原始 31 + NDX 1 = 32）`);
 
-  check("① 总数回到 33（SEED_VER 10 多了恒生科技）", n, 33);
+  // 恒定 32：SEED_VER 10 多了恒生科技，但 dedupHstechRows 把旧的 HS2083 并掉了，总数不变
+check("① 总数回到 32（恒生科技合并后总数不变）", n, 32);
   check("② 误补的 164906 已移除", list.includes("164906"), false);
   check("③ 误补的 HS2083 已移除", list.includes("HS2083"), false);
   check("④ 误补的 KWEB 已移除", list.includes("KWEB"), false);

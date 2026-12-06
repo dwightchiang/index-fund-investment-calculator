@@ -141,26 +141,26 @@ eq("手填涨跌 −1.38% → 能算出 ¥63", r.amount, 63);
 
 // ---------- 5. 数据新鲜度 ----------
 console.log("\n--- 数据新鲜度 ---");
-const freshSrc = slice("function lastClosedTradingYmd", "/* 直连源站");
-ok("★ 有 lastClosedTradingYmd（最近已收盘交易日）",
-   freshSrc.includes("function lastClosedTradingYmd"));
+const freshSrc = slice("function lastClosedTradingYmdDash", "/* 直连源站");
+ok("★ 有 lastClosedTradingYmdDash（最近已收盘交易日，带横杠）",
+   freshSrc.includes("function lastClosedTradingYmdDash"));
 ok("★ 有 bfwFresh 判断", freshSrc.includes("function bfwFresh"));
 // 直接跑这两个纯函数
-const fn = new Function("ymd", freshSrc + "\nreturn { lastClosedTradingYmd, bfwFresh };");
+const fn = new Function("ymd", freshSrc + "\nreturn { lastClosedTradingYmdDash, bfwFresh };");
 const ymdOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const F = fn(ymdOf);
 
 // 2026-12-06 是周日 → 最近已收盘交易日应是周五 12-04
 const sun = new Date(2026, 11, 6, 12, 0);
-eq("周日 → 最近已收盘交易日 = 周五 12-04", F.lastClosedTradingYmd(sun), "2026-12-04");
+eq("周日 → 最近已收盘交易日 = 周五 12-04", F.lastClosedTradingYmdDash(sun), "2026-12-04");
 // 周六 → 周五
-eq("周六 → 周五 12-04", F.lastClosedTradingYmd(new Date(2026, 11, 5, 12, 0)), "2026-12-04");
+eq("周六 → 周五 12-04", F.lastClosedTradingYmdDash(new Date(2026, 11, 5, 12, 0)), "2026-12-04");
 // 周一 08:00（未收盘）→ 上一交易日周五
-eq("周一 08:00 → 上周五 12-04", F.lastClosedTradingYmd(new Date(2026, 11, 7, 8, 0)), "2026-12-04");
+eq("周一 08:00 → 上周五 12-04", F.lastClosedTradingYmdDash(new Date(2026, 11, 7, 8, 0)), "2026-12-04");
 // 周一 17:00（港股已收盘）→ 今天
-eq("周一 17:00（已收盘）→ 今天 12-07", F.lastClosedTradingYmd(new Date(2026, 11, 7, 17, 0)), "2026-12-07");
+eq("周一 17:00（已收盘）→ 今天 12-07", F.lastClosedTradingYmdDash(new Date(2026, 11, 7, 17, 0)), "2026-12-07");
 // 周五 10:00（未收盘）→ 周四
-eq("周五 10:00 → 周四 12-03", F.lastClosedTradingYmd(new Date(2026, 11, 4, 10, 0)), "2026-12-03");
+eq("周五 10:00 → 周四 12-03", F.lastClosedTradingYmdDash(new Date(2026, 11, 4, 10, 0)), "2026-12-03");
 
 ok("有 12-04 数据、现在是周日 → 算新鲜",
    F.bfwFresh({ date: "2026-12-04" }, sun) === true);

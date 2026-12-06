@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-06a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-06b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -654,11 +654,22 @@ function migrate(s){
     else s.order = (s.list1||[]).map(x=>x.code);
   }
   // 百分位站行（恒生科技）：同样只追加、不复活用户删掉的
+  //   ★ 如果清单里已经有旧的「恒生科技指数 / HS2083」（同一个指数，只是代码不同），
+  //     就把它改造成 BFW 行，而不是再加一条 —— 否则会出现两条恒生科技。
+  const HS_ALIASES = new Set(["HS2083", "HSTECH"]);
   const haveBfw = new Set((s.list1||[]).map(x=>x.bfw).filter(Boolean));
   const bfwNew=[];
   BFW_ROWS.forEach((r,i)=>{
     if(haveBfw.has(r.bfw)) return;
-    if((s.list1||[]).some(x=>x.code===r.code)) return;
+    // 已有同指数（HS2083 或 HSTECH）→ 就地改造，不新增
+    const exist = (s.list1||[]).find(x=>HS_ALIASES.has(String(x.code||"").toUpperCase()));
+    if(exist){
+      exist.bfw = r.bfw;
+      exist.name = r.name;              // 统一叫「恒生科技」，避免两个名字
+      if(!exist.unit) exist.unit = r.unit ?? 10;
+      haveBfw.add(r.bfw);
+      return;
+    }
     bfwNew.push(Object.assign({ id:"bfw-"+SEED_VER+"-"+i, name:r.name, code:r.code,
                                 min:"", unit:r.unit??10, pe:"", pb:"", mpct:"" }, r));
   });
@@ -1684,25 +1695,31 @@ function todayYmd(){
   const d=new Date(), p=n=>String(n).padStart(2,"0");
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
 }
-/* 最近一个「应该有数据」的交易日（周一~周五；周日→周五，周六→周五）
-   百分位是收盘后算的，所以：
-     · 交易日 09:00 前 → 要前一交易日的
-     · 交易日 09:00 后 → 港股当天还没收盘，也只用前一交易日的
-   简单起见：一律要求「最近一个已收盘的交易日」，即往前退到最近的周一到周五且 < 今天 */
-function lastClosedTradingYmd(now){
+/* 最近一个「已收盘交易日」，返回 YYYY-MM-DD（**带横杠**）。
+   ★ 注意这里必须带横杠：baifenwei 的 date 是 "2026-12-06" 这种格式，
+     而页面里通用的 ymd() 返回的是 "20261206"（无横杠）。
+     直接拿 ymd() 去比会永远不相等 → bfwFresh 恒为 false →
+     恒生科技的分位永远显示成空输入框（这个坑真踩过）。 */
+function lastClosedTradingYmdDash(now){
   const d = new Date(now || Date.now());
   const hm = d.getHours()*100 + d.getMinutes();
-  // 港股 16:00 收盘；过了 16:00 且是工作日 → 今天就算已收盘
   const isWeekday = d.getDay()>=1 && d.getDay()<=5;
-  if(isWeekday && hm >= 1610) return ymd(d);
+  const iso = x => `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
+  // 港股 16:00 收盘；过了 16:10 且是工作日 → 今天就算已收盘
+  if(isWeekday && hm >= 1610) return iso(d);
   d.setDate(d.getDate()-1);
   while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
-  return ymd(d);
+  return iso(d);
 }
 /* 这份 baifenwei 数据够不够新 */
 function bfwFresh(item, now){
   if(!item || !item.date) return false;
-  return item.date >= lastClosedTradingYmd(now);
+  // 把两边的日期都归一成 YYYY-MM-DD 再比（源站不一定总是给横杠）
+  const norm = s => {
+    const t = String(s||"").replace(/[^\d]/g, "");
+    return t.length===8 ? `${t.slice(0,4)}-${t.slice(4,6)}-${t.slice(6,8)}` : String(s||"");
+  };
+  return norm(item.date) >= lastClosedTradingYmdDash(now);
 }
 /* 直连源站：从 HTML 里抠内嵌 JSON（和 tools/fetch_baifenwei.py 同一套解析） */
 async function fetchBaifenweiLive(slug){
@@ -1836,6 +1853,24 @@ function fmtAutoPct(it){
   if(!v.length) return "";
   const m=Math.min(...v);
   return (Math.round(m*100)/100).toString();
+}
+/* ---------- 百分位站（baifenwei）行的取值 ----------
+   bfwRaw(it)    → data/baifenwei.json 里那一项（含 min_pct / date）
+   bfwMinTxt(it) → 「最低分位」的显示文字（如 "0.1"），没数据返回 "" */
+function bfwRaw(it){
+  const k = it.bfw || it.code;
+  const b = (BFW.items||{})[k] || (BFW.items||{})[it.code];
+  return b || null;
+}
+function bfwMinTxt(it){
+  const b = bfwRaw(it);
+  if(!b || typeof b.min_pct!=="number" || !isFinite(b.min_pct)) return "";
+  return (Math.round(b.min_pct*100)/100).toString();
+}
+/* 百分位站的数据日期（YYYY-MM-DD），没有则 "" */
+function bfwDate(it){
+  const b = bfwRaw(it);
+  return b && b.date ? String(b.date) : "";
 }
 function minPctOf(it){
   const m=num(it.min);
@@ -2984,6 +3019,45 @@ function restoreJcRows(){
   save();
 }
 
+/* 一次性修正：把「恒生科技」重复行合并成一条。
+   起因：SEED_VER 10 新增了 BFW 行（HSTECH），但老清单里本来就有
+   「恒生科技指数 / HS2083」——同一个指数，于是出现两条恒生科技。
+   处理：优先保留 BFW 行（它有自动分位），把老行删掉；
+         如果只有老行，就把它改造成 BFW 行（不新增）。 */
+const BFw_DEDUP_VER = 1;
+function dedupHstechRows(){
+  if((state.bfwDedupVer||0) >= BFw_DEDUP_VER) return;
+  const list = state.list1 || [];
+  const isHs = x => ["HS2083","HSTECH"].includes(String(x.code||"").toUpperCase());
+  const hs = list.filter(isHs);
+  if(hs.length > 1){
+    // 留下「有 bfw 标记」的那条；都没有就留第一条
+    const keep = hs.find(x=>x.bfw) || hs[0];
+    // 把另一条上有价值的用户数据（手填分位/涨跌）搬过去
+    const drop = hs.filter(x=>x!==keep);
+    drop.forEach(d=>{
+      if(!keep.min && d.min) keep.min = d.min;
+      if(!keep.mpct && d.mpct) keep.mpct = d.mpct;
+      if(!keep.pe   && d.pe)   keep.pe   = d.pe;
+      if(!keep.pb   && d.pb)   keep.pb   = d.pb;
+    });
+    // 统一的显示名和 bfw 标记
+    keep.bfw = keep.bfw || "HSTECH";
+    keep.name = "恒生科技";
+    const dropCodes = new Set(drop.map(x=>x.code));
+    state.list1 = list.filter(x=>!dropCodes.has(x.code));
+    if(Array.isArray(state.order)) state.order = state.order.filter(c=>!dropCodes.has(c));
+    console.log("[dedup] 合并重复的恒生科技行，移除：", [...dropCodes].join(", "));
+  } else if(hs.length === 1 && !hs[0].bfw){
+    // 只有老行 → 就地改造成 BFW 行
+    hs[0].bfw = "HSTECH";
+    hs[0].name = "恒生科技";
+    if(!hs[0].unit) hs[0].unit = 10;
+  }
+  state.bfwDedupVer = BFw_DEDUP_VER;
+  save();
+}
+
 /* 一次性修正：把置顶功能行（纳指100）拉回 order 第一位。
    起因：上一版把「新加的行」插到了它前面，用户看到的顺序变成「科创综指、纳指100」。
    只跑一次；之后用户自己拖动不再干预。 */
@@ -3311,6 +3385,8 @@ function renderSec1(){
   }
   box.innerHTML=shown.map(({it,r})=>{
     const jc = it.formula==="jc20";
+    // 百分位站行（恒生科技）：分位来自 baifenwei 的「三个百分位取最低」
+    const bfw = !!it.bfw;
     const chg = jc ? { pct:null, date:null, src:null } : r.chg;   // 韭圈儿行不看涨跌
     const pctTxt = chg.pct===null?"—":(chg.pct>=0?"+":"")+chg.pct.toFixed(2)+"%";
     const cls = chg.pct>0?"up":chg.pct<0?"dn":"flat";
@@ -3349,14 +3425,20 @@ function renderSec1(){
     const fmtAt=v=>{ if(!v) return ""; const d=new Date(typeof v==="number"?v:String(v).slice(0,10)+"T12:00:00"); return `${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
     const autoD=autoYmdOf(it);
     const jcD=jiucaiDate(it);
-    // 分位那一格（jc 行，如纳斯达克100）：
-    //   美股在北京时间凌晨收盘，韭圈儿约 10:00 更新「前一交易日」的数据。
-    //   所以只有「拿到的数据日期 = 我们期望的那个交易日」时才用纯文字显示；
-    //   数据是旧的（还没更新到今天该有的那份）→ 退回输入框，允许手动填。
-    const autoPct = jc ? fmtAutoPct(it) : "";
+    const bfwD=bfwDate(it);
+    // 分位那一格：
+    //   · jc 行（纳斯达克100）：数据要「已更新到前一交易日」才用文字显示，否则退回输入框
+    //   · bfw 行（恒生科技）：拿到 min_pct 就直接文字显示（不做交易日校验，
+    //     因为 Action 每个交易日 09:00 就更新，数据本身就是当天要用的那份）
+    //   · 其它行：只有手填值，永远显示输入框
+    const autoPct = jc ? fmtAutoPct(it)
+                   : bfw ? bfwMinTxt(it)
+                   : "";
     const jcFresh = jc && isJcFresh(it);
-    const hasAuto = autoPct !== "" && (it.min===undefined || it.min==="") && jcFresh;
-    const autoDate = jc && jcD ? jcD.slice(5) : "";
+    const bfwOk   = bfw && bfwFresh(bfwRaw(it));
+    const hasAuto = autoPct !== "" && (it.min===undefined || it.min==="")
+                    && (jc ? jcFresh : bfw ? bfwOk : false);
+    const autoDate = jc && jcD ? jcD.slice(5) : (bfw && bfwD ? bfwD.slice(5) : "");
     const pctCell = hasAuto
       ? `<div class="chg flat pcttxt" title="${autoDate} 数据（点一下可手填覆盖）" data-editmin="${it.id}">${autoPct}%</div>`
       : `<input inputmode="decimal" data-k="min" data-id="${it.id}" value="${it.min??""}"
@@ -5629,6 +5711,7 @@ cleanupSeed9Rows();
 restoreJcRows();          // 一定要在 cleanup 之后：万一被删了立刻补回来
 applyJcTopMigration();
 pinJcRowsTop();           // 纳指100 拉回第一位（修上一版插到它前面的副作用）
+dedupHstechRows();        // 合并重复的「恒生科技」（HS2083 与 HSTECH 是同一个指数）
 ensureOrder();            // 补完再跑一次：顺手清掉 order 里可能存在的重复代码
 updateRetryUI();
 if($("#verLine")){
