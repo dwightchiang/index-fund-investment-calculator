@@ -10,6 +10,7 @@ function slice(from, to) {
 
 const harness = `
 let JIUCAI = { items: {} };
+let BFW = { updated: "", items: {} };   // 百分位站（baifenwei）桩
 let AH = { qivPost: null, qiv: null, fut: null, at: 0, src: "" };
 let AUTO = { items: {} };
 let state = { last: {}, jcAlgo: "pct" };   // 本测试测旧算法（分位档位）

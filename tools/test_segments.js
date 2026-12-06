@@ -13,6 +13,7 @@ const TRIGGER = 5, NEAR = 10;
 let quotes = {};
 let AUTO = { items: {} };
 const JIUCAI = { items: {} };
+const BFW = { updated: "", items: {} };   // 百分位站（baifenwei）桩
 let state = { list1: [], last: {} };
 let retrySegs = new Set();
 let pickSet = new Set();

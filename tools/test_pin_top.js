@@ -72,7 +72,8 @@ setTimeout(() => {
 
   check("① 纳指100 回到第一位", view[0], "NDX");
   // 其余三行都在、且没有重复/丢失（相对顺序由多个迁移综合决定，这里只校验集合）
-  check("② 其余两行都还在", view.slice(1).sort(), ["1B0680","399997"]);
+  // 恒生科技（新增行）也在列表里
+check("② 其余行都还在", view.slice(1).sort(), ["1B0680","399997","HSTECH"]);
   check("④ 没有重复", view.length, new Set(view).size);
   check("⑤ order 与显示一致", order[0], "NDX");
 

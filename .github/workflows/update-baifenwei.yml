@@ -1,0 +1,44 @@
+name: 更新恒生科技百分位
+
+# 每个交易日拉一次 baifenwei.com 的恒生科技 PE/PB/PS 近 10 年百分位，
+# 三个取最低写进 data/baifenwei.json。网页开盘就能读到，不用等 11:30。
+#
+# 三个百分位里最低的那个 = 「最低分位」，直接进定投公式：
+#     (5 − 最低分位 + 当日跌幅) × 单位
+on:
+  schedule:
+    # 北京时间 09:00（UTC 01:00）—— 港股开盘前，把当天要用的数据备好
+    - cron: "0 1 * * 1-5"
+    # 北京时间 11:35（UTC 03:35）—— 港股上午收盘后，baifenwei 通常已更新
+    - cron: "35 3 * * 1-5"
+    # 北京时间 16:30（UTC 08:30）—— 港股收盘后，取当天最终数据
+    - cron: "30 8 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 拉取并计算
+        run: python tools/fetch_baifenwei.py
+
+      - name: 提交变更
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/baifenwei.json
+          if git diff --staged --quiet; then
+            echo "数据没变化，不提交"
+          else
+            git commit -m "chore: 更新恒生科技百分位 $(date -u +'%Y-%m-%d %H:%M')"
+            git push
+          fi

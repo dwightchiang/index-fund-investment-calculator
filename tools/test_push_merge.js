@@ -92,7 +92,8 @@ setTimeout(() => {
   const payload = vm.runInContext("cloudPack()", sandbox);
   const rowCodes = payload.rows.l1.map(r=>r.code);
   console.log("待上传 rows:", rowCodes.join(", "));
-  check("③ 上传内容包含两行（不会覆盖云端）", rowCodes.sort(), ["1B0680","AAA"]);
+  // 恒生科技（新增行）也会被上传
+check("③ 上传内容包含所有行（不会覆盖云端）", rowCodes.sort(), ["1B0680","AAA","HSTECH","NDX"]);
   check("④ payload 版本号是 v2", payload.v, 2);
 
   console.log(bad ? `\n${bad} 项不符合预期` : "\n全部通过");

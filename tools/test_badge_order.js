@@ -80,7 +80,8 @@ setTimeout(() => {
   console.log("清单顺序:", list.join(", "));
 
   check("① NDX 被移到最前面", list[0], "NDX");
-  check("① 其余保持原顺序", list.slice(1), ["399997","164906","HS2083","KWEB","980017","886042"]);
+  // 恒生科技是 SEED_VER 10 新增的，会出现在列表里
+check("① 其余保持原顺序", list.filter(c=>c!=="HSTECH").slice(1), ["399997","164906","HS2083","KWEB","980017","886042"]);
 
   const order = vm.runInContext("state.order.join(',')", sandbox);
   check("① 自定义顺序也把 NDX 提前", order.split(",")[0], "NDX");

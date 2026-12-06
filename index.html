@@ -451,8 +451,8 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-05a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
-const SEED_VER = 9;   // 9 = 增加「纳斯达克100（韭圈儿公式）」行
+const VER = "2026-12-06a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
    现在 v9 只追加 JC_ROWS，不再补 SEED1；下面这个标记用来清理已被错误补回的行。 */
@@ -467,6 +467,13 @@ const SHOW_MON = false;   // 监测页暂时不用：入口隐藏、也不拉它
    formula = "jc20" → 走 calcJC 公式 */
 const JC_ROWS = [
   { name:"纳斯达克100", code:"NDX", jc:"NDX.GI", formula:"jc20", unit:10 },
+];
+/* 百分位来源：baifenwei.com（data/baifenwei.json）
+   和韭圈儿不同，它给的是 PE/PB/PS **三个**百分位，我们取最低的那个当「最低分位」，
+   然后走普通指数那套 calc1 公式：(5 − 最低分位 + 当日跌幅) × 单位。
+   bfw = data/baifenwei.json 的 key；行情代码用腾讯（hkHSTECH，ACAO:* 可直连） */
+const BFW_ROWS = [
+  { name:"恒生科技", code:"HSTECH", bfw:"HSTECH", unit:10 },
 ];
 
 const SEED1 = [
@@ -511,6 +518,9 @@ const NO_QUOTE = new Set(["000958", "005012"]);
 /* ---------- 状态 ---------- */
 let AUTO = { updated:"", items:{} };
 let JIUCAI = { generated_at:"", items:{} };   // 韭圈儿十年分位（data/jiucai.json）
+/* 百分位站（baifenwei.com）：PE/PB/PS 三个十年百分位，取最低当「最低分位」
+   data/baifenwei.json 由 tools/fetch_baifenwei.py 每个交易日拉一次。 */
+let BFW = { updated:"", items:{} };
 /* 盘后涨跌（纳斯达克100）：QIV 纯盘后 / 期货。
    QIV 官方站没有 CORS，必须经代理（Worker /api/qiv 或 serve.py）。
    取不到就走期货（新浪 hf_NQ，浏览器端 JSONP 可直连）。 */
@@ -642,6 +652,27 @@ function migrate(s){
     s.list1 = jcNew.concat(s.list1||[]);
     if(Array.isArray(s.order)) s.order = jcNew.map(x=>x.code).concat(s.order);
     else s.order = (s.list1||[]).map(x=>x.code);
+  }
+  // 百分位站行（恒生科技）：同样只追加、不复活用户删掉的
+  const haveBfw = new Set((s.list1||[]).map(x=>x.bfw).filter(Boolean));
+  const bfwNew=[];
+  BFW_ROWS.forEach((r,i)=>{
+    if(haveBfw.has(r.bfw)) return;
+    if((s.list1||[]).some(x=>x.code===r.code)) return;
+    bfwNew.push(Object.assign({ id:"bfw-"+SEED_VER+"-"+i, name:r.name, code:r.code,
+                                min:"", unit:r.unit??10, pe:"", pb:"", mpct:"" }, r));
+  });
+  if(bfwNew.length){
+    // 放在韭圈儿行之后、其余之前（都是「特殊公式行」，挨着好看）
+    const head = (s.list1||[]).slice(0, jcNew.length);
+    const tail = (s.list1||[]).slice(jcNew.length);
+    s.list1 = head.concat(bfwNew, tail);
+    if(Array.isArray(s.order)){
+      const anchor = head.map(x=>x.code);
+      s.order = anchor.concat(bfwNew.map(x=>x.code), s.order.filter(c=>!anchor.includes(c)));
+    } else {
+      s.order = (s.list1||[]).map(x=>x.code);
+    }
   }
   add(s.list3, SEED3, "c");
   add(s.list2, SEED2, "b", (a)=>({high:a[2],unit:a[3],manual:""}));
@@ -1618,16 +1649,156 @@ async function loadPercentiles(force){
   }
 }
 function effPct(it){
-  // 手填优先 → 韭圈儿（jiucai.json）→ 蛋卷 → 上次记住的
+  // 手填优先 → 韭圈儿（jiucai.json）→ 百分位站 baifenwei → 蛋卷 → 上次记住的
   const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
+  const b=(BFW.items||{})[it.code]||(BFW.items||{})[it.bfw||""]||{};
   const a=(AUTO.items||{})[it.code]||(AUTO.items||{})[txCode(it.code)||it.code]||{};
   const L=state.last[it.code]||{};
   const jPe = j.pe_pct ?? null, jPb = j.pb_pct ?? null;
-  return { pe: num(it.pe) ?? jPe ?? a.pe_pct ?? L.pe ?? null,
+  // baifenwei 的「最低分位」= min(PE, PB, PS)，直接当 pe 用（pb 置空避免重复取 min）
+  const bMin = (typeof b.min_pct==="number" && isFinite(b.min_pct)) ? b.min_pct : null;
+  return { pe: num(it.pe) ?? jPe ?? bMin ?? a.pe_pct ?? L.pe ?? null,
            pb: num(it.pb) ?? jPb ?? a.pb_pct ?? L.pb ?? null,
            src: (num(it.pe)!==null||num(it.pb)!==null) ? "手填"
               : (jPe!==null||jPb!==null) ? "韭圈儿"
+              : (bMin!==null) ? "百分位"
               : ((a.pe_pct??null)!==null||(a.pb_pct??null)!==null) ? "蛋卷" : "" };
+}
+/* ---------- 百分位站（baifenwei.com）：恒生科技 PE/PB/PS 取最低 ----------   和韭圈儿不同：这里给三个百分位，我们要的是**最低**那个当「最低分位」，
+   然后走普通 calc1 公式 (5 − 最低分位 + 当日跌幅) × 单位。
+
+   ★「开盘就拉」：用户明确要求开盘时就要有百分位，不能等到 11:30。
+     所以策略是：
+       · 打开页面就拉一次（缓存 6 小时，但当天数据不新鲜就强制重读文件）
+       · 文件里的 date 不是「今天」→ 直接连 baifenwei.com 现拉
+         （那边是服务端渲染 + ACAO:*，浏览器能直连）
+       · 之后每 10 分钟检查一次文件（Action 会在盘中更新）
+   这样早上开盘时：Action 昨晚/今早写的 JSON 已经在那儿了；
+   万一还没更新，页面会自己去源站拉最新。 */
+const BFW_CACHE = "dca-bfw-cache";
+const BFW_FILE_KEY = "dca-bfw-fileat";
+let BFWFileAt = 0;
+
+/* 本地日期 YYYY-MM-DD */
+function todayYmd(){
+  const d=new Date(), p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+/* 最近一个「应该有数据」的交易日（周一~周五；周日→周五，周六→周五）
+   百分位是收盘后算的，所以：
+     · 交易日 09:00 前 → 要前一交易日的
+     · 交易日 09:00 后 → 港股当天还没收盘，也只用前一交易日的
+   简单起见：一律要求「最近一个已收盘的交易日」，即往前退到最近的周一到周五且 < 今天 */
+function lastClosedTradingYmd(now){
+  const d = new Date(now || Date.now());
+  const hm = d.getHours()*100 + d.getMinutes();
+  // 港股 16:00 收盘；过了 16:00 且是工作日 → 今天就算已收盘
+  const isWeekday = d.getDay()>=1 && d.getDay()<=5;
+  if(isWeekday && hm >= 1610) return ymd(d);
+  d.setDate(d.getDate()-1);
+  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
+  return ymd(d);
+}
+/* 这份 baifenwei 数据够不够新 */
+function bfwFresh(item, now){
+  if(!item || !item.date) return false;
+  return item.date >= lastClosedTradingYmd(now);
+}
+/* 直连源站：从 HTML 里抠内嵌 JSON（和 tools/fetch_baifenwei.py 同一套解析） */
+async function fetchBaifenweiLive(slug){
+  const url = "https://baifenwei.com/index/" + slug + "/";
+  const r = await fetchWithTimeout(url, 12000);
+  if(!r.ok) throw new Error("bfw-"+r.status);
+  const body = await r.text();
+  const i = body.indexOf('"pe_pct"');
+  if(i < 0) throw new Error("bfw-no-json");
+  const start = body.lastIndexOf("[", i);
+  if(start < 0) throw new Error("bfw-no-array");
+  let depth=0, end=-1;
+  for(let k=start;k<body.length;k++){
+    const ch=body[k];
+    if(ch==="[") depth++;
+    else if(ch==="]"){ depth--; if(depth===0){ end=k+1; break; } }
+  }
+  if(end<0) throw new Error("bfw-unbalanced");
+  const arr = JSON.parse(body.slice(start,end));
+  const last = arr[arr.length-1];
+  if(!last || typeof last.pe_pct!=="number") throw new Error("bfw-bad-item");
+  const pcts = { PE:last.pe_pct, PB:last.pb_pct, PS:last.ps_pct };
+  let which="", minV=Infinity;
+  for(const k of Object.keys(pcts)){
+    const v=pcts[k];
+    if(typeof v==="number" && v<minV){ minV=v; which=k; }
+  }
+  if(!isFinite(minV)) throw new Error("bfw-no-pct");
+  return {
+    name: "恒生科技", code: slug.toUpperCase(), date: String(last.date||""),
+    pe_pct:last.pe_pct, pb_pct:last.pb_pct, ps_pct:last.ps_pct,
+    point: last.point, min_pct: Math.round(minV*100)/100, min_which: which,
+    pcts, src: "baifenwei.com（页面直连）",
+  };
+}
+async function loadBaifenwei(force){
+  // ① 本地缓存先顶着（秒开）
+  if(!force){
+    try{
+      const c=JSON.parse(localStorage.getItem(BFW_CACHE)||"null");
+      if(c && c.data && c.data.items) BFW=c.data;
+    }catch(e){}
+    try{ BFWFileAt = +(localStorage.getItem(BFW_FILE_KEY)||0) || 0; }catch(e){}
+  }
+  // ② 判断要不要读文件
+  const notFresh = BFW_ROWS.some(r=>{
+    const it=(BFW.items||{})[r.bfw]||(BFW.items||{})[r.code];
+    return !bfwFresh(it);
+  }) || !BFW.items || !Object.keys(BFW.items).length;
+
+  if(force || notFresh || Date.now()-BFWFileAt > 10*60*1000){
+    try{
+      const r=await fetchWithTimeout("data/baifenwei.json?_="+Date.now(), 12000);
+      if(r.ok){
+        const j=await r.json();
+        if(j && j.items && Object.keys(j.items).length){
+          // 文件里的数据日期更新 → 采用
+          let take = !BFW.items || !Object.keys(BFW.items).length;
+          BFW_ROWS.forEach(row=>{
+            const f=(j.items||{})[row.bfw] || (j.items||{})[row.code];
+            const old=(BFW.items||{})[row.bfw] || (BFW.items||{})[row.code];
+            if(f && (!old || (f.date||"") >= (old.date||""))) take = true;
+          });
+          if(take){
+            BFW = j;
+            BFWFileAt = Date.now();
+            try{
+              localStorage.setItem(BFW_CACHE, JSON.stringify({at:Date.now(), data:j}));
+              localStorage.setItem(BFW_FILE_KEY, String(BFWFileAt));
+            }catch(e){}
+          }
+        }
+      }
+    }catch(e){}
+  }
+  // ③ 文件还不够新 → 直连源站（开盘时保证有数）
+  let changed=false;
+  for(const row of BFW_ROWS){
+    const it=(BFW.items||{})[row.bfw] || (BFW.items||{})[row.code];
+    if(!force && bfwFresh(it)) continue;
+    try{
+      const live = await fetchBaifenweiLive(row.bfw || row.code.toLowerCase());
+      BFW.items = BFW.items || {};
+      const key = row.bfw || row.code;
+      const old = BFW.items[key];
+      if(!old || (live.date||"") >= (old.date||"") || old.min_pct !== live.min_pct){
+        BFW.items[key] = live;
+        changed = true;
+      }
+    }catch(e){ /* 直连拿不到 → 保持文件里的值 */ }
+  }
+  if(changed){
+    BFW.updated = new Date().toLocaleString("zh-CN");
+    try{ localStorage.setItem(BFW_CACHE, JSON.stringify({at:Date.now(), data:BFW})); }catch(e){}
+  }
+  return changed || !!(BFW.items && Object.keys(BFW.items).length);
 }
 /* 韭圈儿的数据日期（YYYY-MM-DD），没有则 "" */
 function jiucaiDate(it){
@@ -5473,10 +5644,19 @@ cloudSetStatus();
 restoreQuoteTime();
 render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
-Promise.all([loadPercentiles(), loadJiucai()]).then(()=>{
+// ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：
+//   开盘打开页面就拉，不等 11:30。拿不到会自己直连源站补。
+Promise.all([loadPercentiles(), loadJiucai(), loadBaifenwei()]).then(()=>{
   cleanupPollutedLast();
   render();
 });
+// 盘中每 10 分钟重读一次百分位文件（Action 会在盘中更新），
+// 这样不用手动刷新也能拿到当天的百分位。
+setInterval(async ()=>{
+  const a = await loadBaifenwei().catch(()=>false);
+  const b = await loadJiucai().catch(()=>false);
+  if(a || b) render();
+}, 10*60*1000);
 // 回撤数据（2026 年内最高价 / 近10年最大回撤）：只在按钮打开时才需要
 loadDrawdowns().then(()=>{ if(ddOn){ render(); fillMissingDrawdowns(); } });
 loadDdLiveCache();                            // 上次浏览器现算的结果（新加指数用）

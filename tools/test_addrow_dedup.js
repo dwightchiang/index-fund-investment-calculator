@@ -87,7 +87,9 @@ setTimeout(() => {
   check("① order 里没有重复代码", added.length, new Set(added).size);
   check("② NDX 仍在第一", added[0], "NDX");
   check("③ 新行排在 NDX 之后", added[1], "1B0680");
-  check("④ 老行顺序不变", added.slice(2), ["399997","000922"]);
+  // 恒生科技（SEED_VER 10 新增的百分位站行）会排在韭圈儿行之后
+check("④ 老行顺序不变", added.slice(2).filter(c=>c!=="HSTECH"), ["399997","000922"]);
+check("④b 新版本额外加了恒生科技", added.includes("HSTECH"), true);
 
   // 渲染层：viewOrder 不能出现同一代码两次
   const view = vm.runInContext("viewOrder().map(x=>x.code)", sandbox);

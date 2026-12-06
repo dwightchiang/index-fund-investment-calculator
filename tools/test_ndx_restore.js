@@ -70,7 +70,7 @@ setTimeout(() => {
   console.log(`补回后共 ${list.length} 行`);
 
   check("① NDX 被自动补回", list.includes("NDX"), true);
-  check("② 总数 31+1=32", list.length, 32);
+  check("② 总数 31+2=33（SEED_VER 10 多了恒生科技）", list.length, 33);
   check("③ NDX 在首位", list[0], "NDX");
   check("④ NDX 不重复", list.filter(c=>c==="NDX").length, 1);
   const ndx = vm.runInContext("state.list1.find(x=>x.code==='NDX')", sandbox);
@@ -85,7 +85,7 @@ setTimeout(() => {
   vm.runInContext("state.jcRestoreVer=0; restoreJcRows();", sandbox);
   const again = vm.runInContext("state.list1.map(x=>x.code)", sandbox);
   check("⑨ 重复执行不会加出第二行", again.filter(c=>c==="NDX").length, 1);
-  check("⑩ 重复执行总数不变", again.length, 32);
+  check("⑩ 重复执行总数不变", again.length, 33);
 
   console.log(bad ? `\n${bad} 项不符合预期` : "\n全部通过");
   process.exit(bad ? 1 : 0);

@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""从 baifenwei.com 拉恒生科技指数的 PE / PB / PS 近 10 年百分位，取最低值。
+
+数据来源：https://baifenwei.com/index/hstech/
+  页面是服务端渲染，数据直接内嵌在 HTML 的 JSON 数组里（约 327 条历史）：
+      [{"date":"2026-12-04","pe_pct":1.5,"pb_pct":0.3,"ps_pct":0.1,"point":3469.14}, ...]
+  最后一根就是当天的估值数据。
+
+  ★ 为什么解析 JSON 而不是用正则抓 HTML 文字：
+    HTML 里的「近 10 年百分位 1.5%」会随模板改版而失效，
+    而那段 JSON 是画图表的数据源，结构更稳定；
+    而且它带 date 字段，可以校验「数据是不是今天的」。
+  正则只作为兜底（万一 JSON 取不到）。
+
+输出：data/baifenwei.json
+    {
+      "updated": "...",
+      "source": "baifenwei.com/index/hstech",
+      "items": {
+        "HSTECH": {
+          "name": "恒生科技",
+          "date": "2026-12-04",
+          "pe": 16.33, "pe_pct": 1.5,
+          "pb": 1.76,  "pb_pct": 0.3,
+          "ps": 1.16,  "ps_pct": 0.1,
+          "min_pct": 0.1,          ← 三个里最低的，定投公式用这个
+          "min_which": "PS",
+          "point": 3469.14
+        }
+      }
+    }
+
+用法：
+    python tools/fetch_baifenwei.py
+    python tools/fetch_baifenwei.py --report     # 只打印
+只用标准库，GitHub Actions 里免安装依赖。
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import pathlib
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+# Windows 控制台默认 GBK，打印中文/符号会炸
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:  # noqa: BLE001
+    pass
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+OUT = ROOT / "data" / "baifenwei.json"
+
+UA = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"),
+    "Accept": "text/html,application/xhtml+xml,*/*",
+    "Accept-Language": "zh-CN,zh;q=0.9",
+    "Referer": "https://baifenwei.com/",
+}
+
+# 要抓的指数：页面 slug → (显示名, 代码)
+TARGETS = {
+    "hstech": ("恒生科技", "HSTECH"),
+}
+
+
+def fetch(url: str, retries: int = 3) -> str:
+    last = None
+    for i in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8", "ignore")
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            time.sleep(1.5 * (i + 1))
+    raise RuntimeError(f"{url} 失败: {last}")
+
+
+def parse_history(body: str):
+    """从 HTML 里抠出内嵌的百分位历史 JSON 数组。
+
+    做法：找到第一个含 "pe_pct" 的位置，向前找回最近的 '[',
+    再向后做括号配对找到对应的 ']'，然后按 JSON 解析。
+    （比正则可靠：数组里可能有嵌套对象/数字格式差异）
+    """
+    i = body.find('"pe_pct"')
+    if i < 0:
+        return None
+    start = body.rfind("[", 0, i)
+    if start < 0:
+        return None
+    depth = 0
+    end = -1
+    for k in range(start, len(body)):
+        ch = body[k]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                end = k + 1
+                break
+    if end < 0:
+        return None
+    try:
+        arr = json.loads(body[start:end])
+    except Exception:  # noqa: BLE001
+        return None
+    return arr if isinstance(arr, list) and arr else None
+
+
+def parse_current_values(body: str) -> dict:
+    """兜底：从 HTML 文字里抠当前的 PE/PB/PS 数值。
+
+    结构形如：
+        PE · 市盈率 极冷 16.33 近 10 年百分位 1.5%
+        PB · 市净率 极冷 1.76 近 10 年百分位 0.3%
+        PS · 市销率 极冷 1.16 近 10 年百分位 0.1%
+    """
+    plain = re.sub(r"<[^>]+>", " ", body)
+    plain = re.sub(r"\s+", " ", plain)
+    out = {}
+    for key, label in (("pe", "市盈率"), ("pb", "市净率"), ("ps", "市销率")):
+        m = re.search(
+            rf"{key.upper()}\s*·\s*{label}.*?([\d.]+)\s*近\s*10\s*年百分位\s*([\d.]+)\s*%",
+            plain, re.S)
+        if m:
+            try:
+                out[key] = float(m.group(1))
+                out[key + "_pct"] = float(m.group(2))
+            except ValueError:
+                pass
+    # 数据日期
+    m = re.search(r"估值数据日[：:]\s*(\d{4}-\d{2}-\d{2})", plain)
+    if m:
+        out["date"] = m.group(1)
+    m = re.search(r"估值日收盘点位[：:]\s*([\d.]+)", plain)
+    if m:
+        out["point"] = float(m.group(1))
+    return out
+
+
+def build_item(slug: str, name: str, code: str) -> dict:
+    url = f"https://baifenwei.com/index/{slug}/"
+    body = fetch(url)
+
+    item: dict = {"name": name, "code": code, "src": url}
+
+    hist = parse_history(body)
+    if hist:
+        last = hist[-1]
+        item["date"] = str(last.get("date") or "")
+        for k in ("pe_pct", "pb_pct", "ps_pct"):
+            v = last.get(k)
+            if isinstance(v, (int, float)):
+                item[k] = round(float(v), 2)
+        if isinstance(last.get("point"), (int, float)):
+            item["point"] = float(last["point"])
+        item["hist_n"] = len(hist)
+        # 校验：历史数组是否只增不减（看最后两条日期顺序）
+        if len(hist) >= 2:
+            item["prev_date"] = str(hist[-2].get("date") or "")
+
+    # 兜底/补充：HTML 里的当前 PE/PB/PS 绝对值
+    cur = parse_current_values(body)
+    for k in ("pe", "pb", "ps"):
+        if k in cur:
+            item[k] = cur[k]
+    if not item.get("date") and cur.get("date"):
+        item["date"] = cur["date"]
+    if "point" not in item and cur.get("point"):
+        item["point"] = cur["point"]
+    # HTML 兜底的百分位（JSON 没拿到时才用）
+    for k in ("pe_pct", "pb_pct", "ps_pct"):
+        if k not in item and k in cur:
+            item[k] = cur[k]
+
+    # 三个百分位取最低
+    #   键名用完整前缀（pe/pb/ps），别写成 k[0] —— 那只会取到首字母 "p"
+    pcts = {}
+    for key in ("pe_pct", "pb_pct", "ps_pct"):
+        if isinstance(item.get(key), (int, float)):
+            pcts[key[:2].upper()] = item[key]
+    if pcts:
+        which = min(pcts, key=lambda x: pcts[x])
+        item["min_pct"] = round(pcts[which], 2)
+        item["min_which"] = which
+        item["pcts"] = pcts
+    return item
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--report", action="store_true", help="只打印，不写文件")
+    ap.add_argument("--slugs", default="", help="只跑这几个 slug，逗号分隔")
+    args = ap.parse_args()
+
+    slugs = ([s.strip() for s in args.slugs.split(",") if s.strip()]
+             if args.slugs else list(TARGETS.keys()))
+
+    items: dict[str, dict] = {}
+    fails: list[str] = []
+
+    for slug in slugs:
+        name, code = TARGETS.get(slug, (slug, slug.upper()))
+        try:
+            it = build_item(slug, name, code)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  {code:8} ✗ {exc}", flush=True)
+            fails.append(code)
+            continue
+        if "min_pct" not in it:
+            print(f"  {code:8} ✗ 三个百分位都没解析出来", flush=True)
+            fails.append(code)
+            continue
+        items[code] = it
+        print(f"  {code:8} ✓ {it.get('date','?')}  "
+              f"PE {it.get('pe','?')}({it.get('pe_pct','?')}%)  "
+              f"PB {it.get('pb','?')}({it.get('pb_pct','?')}%)  "
+              f"PS {it.get('ps','?')}({it.get('ps_pct','?')}%)  "
+              f"→ 最低 {it['min_pct']}%（{it['min_which']}）", flush=True)
+
+    out = {
+        "updated": dt.datetime.now(
+            dt.timezone(dt.timedelta(hours=8))).isoformat(timespec="seconds"),
+        "source": "baifenwei.com（PE/PB/PS 近 10 年百分位）",
+        "basis": "min_pct = min(pe_pct, pb_pct, ps_pct)，定投公式用它当「最低分位」",
+        "items": items,
+        "missing": fails,
+    }
+
+    if args.report:
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        return 0 if items else 1
+
+    out_path = pathlib.Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"\n已写入 {out_path}（成功 {len(items)}/{len(slugs)}）")
+    return 0 if items else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
