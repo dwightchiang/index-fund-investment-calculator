@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-06b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-06c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -784,6 +784,15 @@ function txCode(code){
   if(/^\d{6}$/.test(code)) return (code[0]==="0"?"sh":code[0]==="3"?"sz":code[0]==="1"?"sz":code[0]==="5"?"sh":"sh")+code;
   return null;
 }
+/* 把各种来源的日期统一成 8 位纯数字 YYYYMMDD。
+   ★ 腾讯的 f[30] 有两种格式，不能直接 slice(0,8)：
+       A股： "20261204161409"          → 切 8 位没问题
+       港股："2026/12/04 16:08:34"     → 切 8 位变成 "2026/12/"（页面显示成 2026-/1-2/）
+     所以先只留数字，再取前 8 位。 */
+function ymd8(v){
+  const digits = String(v||"").replace(/[^\d]/g, "");
+  return digits.length >= 8 ? digits.slice(0,8) : "";
+}
 async function fetchTX(code){
   const key="v_"+code; window[key]=undefined;
   await loadScript("https://qt.gtimg.cn/q="+code+"&_="+Date.now(), 8000, "gbk");
@@ -791,7 +800,7 @@ async function fetchTX(code){
   if(typeof s!=="string") throw new Error("腾讯无此代码");
   const f=s.split("~"), price=+f[3], prev=+f[4];
   if(!(price>0)||!(prev>0)) throw new Error("腾讯无报价");
-  return { price, prev, pct:(price/prev-1)*100, date:String(f[30]||"").slice(0,8), src:"腾讯" };
+  return { price, prev, pct:(price/prev-1)*100, date:ymd8(f[30]), src:"腾讯" };
 }
 /* 东方财富 ulist：secid 形如 2.931139 / 100.HSIII / 105.KWEB，支持 cb= JSONP
    多个镜像轮着试，某个被墙/限流还能命中别的 */
@@ -2801,11 +2810,16 @@ function jcBadge(it){
   if(!d) return `<span class="fb fb-none" title="韭圈儿暂无数据">?</span>`;
   return `<span class="fb fb-ok" title="韭圈儿 ${d} · 十年分位">✓</span>`;
 }
+/* 行情日期 → "YYYY-MM-DD"（不是今天则加「（上一交易日）」）
+   ★ 输入可能是 "20261204"、"2026-12-04"、"2026/12/04 16:08:34" 等，
+     统一用 ymd8 归一，不要直接 slice（港股会给带斜杠+时间的串，
+     直接 slice(0,8) 会切出 "2026/12/" → 页面显示成 2026-/1-2/）。 */
 function dateLabel(d){
-  if(!d||d.length<8) return "";
+  const y = ymd8(d);
+  if(y.length < 8) return "";
   const t=new Date();
   const today=""+t.getFullYear()+String(t.getMonth()+1).padStart(2,"0")+String(t.getDate()).padStart(2,"0");
-  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`+(d===today?"":"（上一交易日）");
+  return `${y.slice(0,4)}-${y.slice(4,6)}-${y.slice(6,8)}`+(y===today?"":"（上一交易日）");
 }
 
 /* 「这条分位数据还新鲜吗」—— 以最近一次收盘为界：
@@ -3565,7 +3579,29 @@ function renderSec1(){
             if(jcD) lines.push(`韭圈儿：${jcD}`);
             return lines.join("<br>");
           })()
-             : `${r.text}${chg.date?` · ${dateLabel(chg.date)} ${chg.src||""}`:(chg.err||(chg.src?` · ${chg.src}（实时）`:""))}`
+             : (()=>{
+                 // 普通行（含恒生科技）的状态行：
+                 //   「触发 · 行情 12-04（上一交易日）（腾讯）」+ 分位来源说明
+                 //   把「分位日期」和「行情日期」分开写清楚 —— 两者本来就是不同来源：
+                 //     分位 = 上一交易日收盘后算的（Action 写的 JSON）
+                 //     涨跌 = 实时行情（腾讯/东财，2 分钟刷新）
+                 const parts = [];
+                 parts.push(r.text);
+                 if(chg.date) parts.push(`行情 ${dateLabel(chg.date)}${chg.src?"（"+chg.src+"）":""}`);
+                 else if(chg.err) parts.push(chg.err);
+                 else if(chg.src) parts.push(`${chg.src}（实时）`);
+                 if(bfw){
+                   const b = bfwRaw(it) || {};
+                   const pcts = b.pcts
+                     ? Object.keys(b.pcts).map(k=>`${k} ${b.pcts[k]}%`).join(" / ")
+                     : "";
+                   if(b.min_pct!==undefined)
+                     parts.push(`分位 ${b.date||"—"}　${pcts?pcts+" → ":""}最低 ${bfwMinTxt(it)}%${b.min_which?"（"+b.min_which+"）":""}`);
+                   else
+                     parts.push(`分位未取到（点输入框可手填）`);
+                 }
+                 return parts.join(" · ");
+               })()
         }</div></div>
         ${(!jc && r.coef!=null)?`<div style="grid-column:1/-1;font-size:12px;color:var(--dim)">年数加权：起点 ${startOf(it)}，满 <b>${r.years??"—"}</b> 年 → 系数 ×${r.coef}</div>`:""}
         ${manualNote?`<div style="grid-column:1/-1;font-size:11px;color:var(--gray)">${manualNote.replace(/^ · /,"")}</div>`:""}
