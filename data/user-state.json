@@ -1,6 +1,6 @@
 {
  "v": 2,
- "updatedAt": 1796532448316,
+ "updatedAt": 1796536951542,
  "device": "电脑",
  "items": {
   "l1": {
@@ -316,20 +316,8 @@
     "peFutPick": "",
     "peManual": ""
    },
-   "HSTECH": {
-    "rev": 0,
-    "min": "",
-    "pe": "",
-    "pb": "",
-    "mpct": "",
-    "minAt": "",
-    "mpctAt": "",
-    "ahPick": "",
-    "peFutPick": "",
-    "peManual": ""
-   },
    "NDX": {
-    "rev": 1796400690060,
+    "rev": 1796536860016,
     "min": "",
     "pe": "",
     "pb": "",
@@ -337,7 +325,7 @@
     "minAt": "",
     "mpctAt": "",
     "ahPick": "fut15",
-    "peFutPick": "futclose",
+    "peFutPick": "fut",
     "peManual": ""
    },
    "1B0932": {
@@ -474,6 +462,18 @@
    },
    "HS2083": {
     "rev": 1796528436111,
+    "min": "",
+    "pe": "",
+    "pb": "",
+    "mpct": "",
+    "minAt": "",
+    "mpctAt": "",
+    "ahPick": "",
+    "peFutPick": "",
+    "peManual": ""
+   },
+   "HSTECH": {
+    "rev": 0,
     "min": "",
     "pe": "",
     "pb": "",
@@ -854,12 +854,6 @@
  "rows": {
   "l1": [
    {
-    "code": "HSTECH",
-    "name": "恒生科技",
-    "at": 0,
-    "unit": 10
-   },
-   {
     "code": "NDX",
     "name": "纳斯达克100",
     "at": 0,
@@ -1091,9 +1085,15 @@
    },
    {
     "code": "HS2083",
-    "name": "恒生科技指数",
+    "name": "恒生科技",
     "at": 1796528349745,
-    "unit": ""
+    "unit": 10
+   },
+   {
+    "code": "HSTECH",
+    "name": "恒生科技",
+    "at": 1796536951536,
+    "unit": 10
    },
    {
     "code": "399363",
@@ -1563,7 +1563,7 @@
   "1B0690",
   "980092",
   "H11136",
-  "HSTECH",
+  "HS2083",
   "399975",
   "931139",
   "931068",
@@ -1579,9 +1579,9 @@
   "399296",
   "399006",
   "000985",
-  "HS2083"
+  "HSTECH"
  ],
- "orderAt": 1796532427573,
+ "orderAt": 1796536926205,
  "orderSnaps": [
   {
    "name": "同花顺原顺序",
