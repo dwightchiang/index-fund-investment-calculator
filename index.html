@@ -451,7 +451,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-06e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-06f";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3063,33 +3063,54 @@ function dedupHstechRows(){
     });
     keep.bfw = keep.bfw || "HSTECH";
     keep.name = "恒生科技";
+    // ★ code 也必须改成 HSTECH，不能只打 bfw 标记：
+    //   回撤数据（data/drawdowns.json）是按 **HSTECH** 存的，
+    //   code 还留着 HS2083 就永远查不到 → 一直显示「暂不支持自动取历史」。
+    //   （用户截图里那行就是 HS2083，明明有数据却查不到）
+    const oldCode = keep.code;
+    keep.code = "HSTECH";
+    // 要删掉的代码：the other rows + 旧代码。
+    //   ★ 千万不能把「改完之后的 keep.code（HSTECH）」也放进来，
+    //     否则下面 list.filter 会把保留下来的那条一起删掉（一条都不剩）。
     const dropCodes = new Set(drop.map(x=>x.code));
+    if(oldCode !== "HSTECH") dropCodes.add(oldCode);
     // ★ 位置：保留的那条要**接管被删掉那条在 order 里的位置**。
     //   否则 ensureOrder 会把「不在 order 里的新代码」push 到最末尾，
     //   用户辛苦排好的位置就没了（实测：恒生科技从「中国互联网之后」
     //   跑到了列表最底部）。
     if(Array.isArray(state.order)){
-      const keepIdx = state.order.indexOf(keep.code);
+      const keepIdx = state.order.indexOf(keep.code);       // 改过 code 后大概率不存在
+      const oldIdx  = state.order.indexOf(oldCode);         // 原位置
       const dropIdx = state.order
         .map((c,i)=>dropCodes.has(c) ? i : -1)
         .filter(i=>i>=0);
-      if(keepIdx < 0 && dropIdx.length){
-        // 保留的那条不在 order 里 → 放到被删那条的位置上
-        const at = Math.min(...dropIdx);
-        state.order = state.order.filter(c=>!dropCodes.has(c));
+      // 新代码 / 旧代码 / 被删的，取最早出现的那个位置
+      const atCands = [keepIdx, oldIdx, ...dropIdx].filter(i=>i>=0);
+      state.order = state.order.filter(c=>!dropCodes.has(c) && c!==keep.code);
+      if(atCands.length){
+        const at = Math.min(...atCands);
         state.order.splice(Math.min(at, state.order.length), 0, keep.code);
       }else{
-        state.order = state.order.filter(c=>!dropCodes.has(c));
+        state.order.push(keep.code);
       }
     }
-    state.list1 = list.filter(x=>!dropCodes.has(x.code));
+    // ★ 这里只删 dropCodes 里的，保留 keep（它的 code 已经是 HSTECH，不在 dropCodes 里）
+    state.list1 = list.filter(x => x === keep || !dropCodes.has(x.code));
     console.log("[dedup] 合并重复的恒生科技行，移除：", [...dropCodes].join(", "));
     changed = true;
   } else if(hs.length === 1 && !hs[0].bfw){
-    // 只有老行 → 就地改造成 BFW 行
+    // 只有老行（HS2083）→ 就地改造成 HSTECH 行
+    const oldCode = hs[0].code;
     hs[0].bfw = "HSTECH";
+    hs[0].code = "HSTECH";          // ★ code 也要改，否则查不到回撤数据
     hs[0].name = "恒生科技";
     if(!hs[0].unit) hs[0].unit = 10;
+    // order 里的旧代码同步换掉，位置不变
+    if(Array.isArray(state.order)){
+      const i = state.order.indexOf(oldCode);
+      if(i >= 0) state.order[i] = "HSTECH";
+      if(!state.order.includes("HSTECH")) state.order.push("HSTECH");
+    }
     changed = true;
   }
   if(changed) save();

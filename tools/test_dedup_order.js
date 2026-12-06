@@ -74,9 +74,11 @@ let st2 = {
 build(st2)();
 eq("行数不变（不新增）", st2.list1.length, 2);
 eq("HS2083 标记成 BFW", st2.list1[1].bfw, "HSTECH");
+// ★ code 也要改成 HSTECH（回撤数据按 HSTECH 存，不改就查不到）
+eq("★ code 改成 HSTECH", st2.list1[1].code, "HSTECH");
 eq("★ 用户手填的分位保留", st2.list1[1].min, "3.1");
 eq("名字改成恒生科技", st2.list1[1].name, "恒生科技");
-eq("★ 位置不变", st2.order, ["399997", "HS2083"]);
+eq("★ 位置不变（代码换成 HSTECH，位置还是第 2 个）", st2.order, ["399997", "HSTECH"]);
 
 // ---------- 场景 E：一条都没有，不应新增 ----------
 console.log("\n--- E. 本来就一条都没有 ---");
