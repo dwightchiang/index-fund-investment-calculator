@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-07c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-07d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1023,8 +1023,27 @@ const lastGood = {};    // 每个代码最近一次成功取到的报价（3 天
    记下来 1 小时内不再重复问，避免每轮刷新都打一次 404 刷控制台。
    ★ 和 proxyDownUntil（整个代理挂了）是两回事，不能混。 */
 const proxyNotFound = {};
-const PROXY_404_TTL = 60*60*1000;
+const PROXY_404_TTL = 6*60*60*1000;   // 6 小时：Worker 取不到某支通常一整天都取不到
+/* Worker 能不能取到这个代码 —— 静态判断，省掉整个 404 往返。
+   ★ 实测（2026-12-07）：
+       399997  → 200（走腾讯 sh/sz）
+       931139 / 930641 / H11136 / 931071 / 930713 → 404
+     Worker 的 tries 里，93xxxx/95xxxx/Hxxxxx 只有「东财 2.」和「雪球」两条路，
+     而这两条在 Worker 运行时经常拿不到（东财限流、雪球要 cookie），
+     于是稳定 404。页面这边先判一下，就别让它们白跑一趟网络请求了。
+     能力边界（和 tools/worker.js 的 tries 对齐）：
+       · 6 位、以 0/3/5/6 开头 → 腾讯 sh/sz  ✅
+       · 98xxxx                → 腾讯 sz       ✅
+       · 其它（93/95/H/1B/字母）→ 大概率 404   ✗ */
+function proxyCanFetch(code){
+  const c = String(code||"").trim().toUpperCase();
+  if(/^(sh|sz)\d{6}$/i.test(c)) return true;      // 已带前缀
+  if(!/^\d{6}$/.test(c)) return false;            // H11136 / 1B0690 / NDX 等
+  if(/^98/.test(c)) return true;                  // 国证走 sz
+  return /^[0356]/.test(c);                       // 腾讯 sh/sz 能覆盖的
+}
 function proxyKnown404(key){
+  if(!proxyCanFetch(key)) return true;            // 静态判死，不用等 404
   const t = proxyNotFound[key];
   if(!t) return false;
   if(Date.now() - t > PROXY_404_TTL){ delete proxyNotFound[key]; return false; }

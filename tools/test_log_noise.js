@@ -60,12 +60,12 @@ ok("★ 网络失败才累加 proxyFailStreak",
    /m && !m\.startsWith\("proxy-"\)[\s\S]{0,200}proxyFailStreak\+\+/.test(html));
 ok("★ 请求前会跳过已知 404 的代码",
    /proxyUsable\(\) && !proxyKnown404\(key\)/.test(html));
-ok("★ 404 记录 1 小时后过期（不会永久拉黑）",
-   /PROXY_404_TTL = 60\*60\*1000/.test(html));
+ok("★ 404 记录 6 小时后过期（不会永久拉黑）",
+   /PROXY_404_TTL = 6\*60\*60\*1000/.test(html));
 
 // 行为验证
 const p404 = new Function(`
-const proxyNotFound = {}, PROXY_404_TTL = 60*60*1000;
+const proxyNotFound = {}, PROXY_404_TTL = 6*60*60*1000;
 function proxyKnown404(key){
   const t = proxyNotFound[key];
   if(!t) return false;
@@ -73,7 +73,8 @@ function proxyKnown404(key){
   return true;
 }
 return { proxyKnown404, mark: k => { proxyNotFound[k] = Date.now(); },
-         setOld: k => { proxyNotFound[k] = Date.now()-7200000; } };
+         // 7 小时前（> 6 小时 TTL）才算过期
+         setOld: k => { proxyNotFound[k] = Date.now()-7*3600*1000; } };
 `)();
 ok("没记过 → 不跳过", p404.proxyKnown404("931247") === false);
 p404.mark("931247");

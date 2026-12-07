@@ -59,8 +59,14 @@ const check=(n,c,e)=>{ c?pass++:bad++;
 
 // ---------- ① 分位显示 ----------
 console.log("--- ① 拿到 min_pct 后显示文字 ---");
+// 用「今天」当数据日期：bfwFresh 要求 date >= 最近已收盘交易日，
+// 写死某一天会在换日后失效（这个测试就因此挂过一次）。
+const TODAY = (() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+})();
 vm.runInContext(`
-  BFW = { updated:"x", items:{ HSTECH:{ name:"恒生科技", code:"HSTECH", date:"2026-12-06",
+  BFW = { updated:"x", items:{ HSTECH:{ name:"恒生科技", code:"HSTECH", date:"${TODAY}",
       pe_pct:1.5, pb_pct:0.3, ps_pct:0.1, min_pct:0.1, min_which:"PS", point:3469.14 } } };
   quotes = { HSTECH:{ pct:-1.38, price:3469.14, date:"20261204", src:"腾讯" } };
   // 造一行恒生科技（测试环境里启动迁移已经跑过，不会自动追加）

@@ -1,0 +1,103 @@
+// Worker 静态能力边界 + 韭圈儿数据新鲜度
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+
+function slice(a, b) {
+  const i = html.indexOf(a), j = html.indexOf(b, i + 1);
+  if (i < 0 || j < 0) throw new Error("切不出来：" + a);
+  return html.slice(i, j);
+}
+
+let bad = 0, pass = 0;
+const ok = (n, c, e) => { c ? pass++ : bad++;
+  console.log(`${c ? "✓" : "✗"} ${n}` + (c || !e ? "" : `\n    ${e}`)); };
+const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
+  s ? pass++ : bad++;
+  console.log(`${s ? "✓" : "✗"} ${n}` + (s ? "" : `\n    got=${JSON.stringify(g)}\n    want=${JSON.stringify(w)}`)); };
+
+// ============ ① Worker 能力边界 ============
+console.log("--- ① Worker 能取哪些代码 ---");
+const fn = new Function(slice("function proxyCanFetch", "function proxyKnown404") +
+                        "\nreturn proxyCanFetch;");
+const can = fn();
+
+const yes = [
+  ["399997", "深市指数（实测 200）"],
+  ["000300", "沪市指数"],
+  ["000922", "沪市指数"],
+  ["399006", "深市指数"],
+  ["512880", "沪市 ETF"],
+  ["600519", "沪市股票"],
+  ["980138", "国证（走 sz）"],
+  ["980092", "国证"],
+  ["sh000300", "已带前缀"],
+  ["sz399006", "已带前缀"],
+];
+for (const [c, note] of yes) {
+  ok(`  ${c.padEnd(9)} → 可请求  (${note})`, can(c) === true);
+}
+
+const no = [
+  ["931139", "中证 93xxxx（实测 404）"],
+  ["931068", "中证 93xxxx（实测 404）"],
+  ["930641", "中证 93xxxx（实测 404）"],
+  ["931071", "中证 93xxxx（实测 404）"],
+  ["930713", "中证 93xxxx（实测 404）"],
+  ["950090", "中证 95xxxx"],
+  ["H11136", "华证 Hxxxxx（实测 404）"],
+  ["H11059", "华证 Hxxxxx（实测 404）"],
+  ["1B0690", "自定义 1Bxxxx"],
+  ["1B0905", "自定义 1Bxxxx"],
+  ["932365", "中证 93xxxx"],
+  ["NDX", "美股字母"],
+  ["HSTECH", "港股字母"],
+];
+for (const [c, note] of no) {
+  ok(`  ${c.padEnd(9)} → 跳过    (${note})`, can(c) === false);
+}
+
+// ============ ② proxyKnown404 用上了静态判断 ============
+console.log("\n--- ② proxyKnown404 集成 ---");
+ok("★ 静态判死优先于缓存",
+   /function proxyKnown404\(key\)\{[\s\S]{0,120}if\(!proxyCanFetch\(key\)\) return true;/.test(html));
+ok("★ TTL 拉长到 6 小时", /PROXY_404_TTL = 6\*60\*60\*1000/.test(html));
+ok("★ 注释写清了实测依据", html.includes("931139 / 930641 / H11136 / 931071 / 930713 → 404"));
+
+// 行为验证
+const p404 = new Function(slice("function proxyCanFetch", "function proxyKnown404") +
+  slice("function proxyKnown404", "const PROXY_COOL") +
+  `
+const proxyNotFound = {};
+const PROXY_404_TTL = 6*60*60*1000;
+return { proxyKnown404, mark: k => { proxyNotFound[k] = Date.now(); } };
+`)();
+
+ok("★ H11136 静态跳过（不用等 404）", p404.proxyKnown404("H11136") === true);
+ok("★ 931139 静态跳过", p404.proxyKnown404("931139") === true);
+ok("★ 399997 允许请求", p404.proxyKnown404("399997") === false);
+p404.mark("399997");
+ok("★ 399997 真返回 404 后，也记住并跳过", p404.proxyKnown404("399997") === true);
+
+// ============ ③ 韭圈儿数据新鲜度 ============
+console.log("\n--- ③ 韭圈儿 PE 数据 ---");
+const jc = JSON.parse(fs.readFileSync("data/jiucai.json", "utf8"));
+const ndx = (jc.items || {})["NDX.GI"];
+ok("★ 有 NDX.GI 数据", !!ndx);
+if (ndx) {
+  console.log(`  当前：PE=${ndx.pe} 分位=${ndx.pe_pct}% 数据日=${ndx.date}`);
+  ok("★ PE 是有效数字", typeof ndx.pe === "number" && ndx.pe > 0, String(ndx.pe));
+  ok("★ 分位是有效数字", typeof ndx.pe_pct === "number", String(ndx.pe_pct));
+  ok("★ 数据日不早于 2026-12-04（上一交易日）", ndx.date >= "2026-12-04", ndx.date);
+  ok("★ generated_at 是今天（说明刚更新过）",
+     String(jc.generated_at || "").startsWith("2026-12-07"), String(jc.generated_at));
+}
+
+// ============ ④ 页面过期判定逻辑仍在 ============
+console.log("\n--- ④ 前端过期判定 ---");
+ok("★ 有 isJcFresh", html.includes("function isJcFresh"));
+ok("★ 有 jcExpectedDate（算期望交易日）", html.includes("function jcExpectedDate"));
+ok("★ 过期时退回输入框（hasAuto 要求 jcFresh）",
+   /const hasAuto = autoPct !== "" && \(it\.min===undefined \|\| it\.min===""\)\s*\n?\s*&& \(jc \? jcFresh/.test(html));
+
+console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
+process.exit(bad ? 1 : 0);
