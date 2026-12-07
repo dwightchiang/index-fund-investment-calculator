@@ -337,8 +337,15 @@
       </div>
       <div style="margin-top:10px">
         <label>云端自动同步 · GitHub token（需 repo 权限，只存本机浏览器，同步码/导出不含它）</label>
-        <!-- 包一层 form 并阻止提交：只是为了消掉 Chrome 的 "Password field is not contained in a form" 提示 -->
+        <!-- 包一层 form 并阻止提交：只是为了消掉 Chrome 的无障碍提示。
+             Chrome 要求「密码框所在的 form 里要有 username 字段」，
+             否则控制台会报「Password forms should have username fields」。
+             这里的 token 不是账号密码，加个隐藏 username 只是消除警告，
+             不影响任何功能。 -->
         <form onsubmit="return false" autocomplete="on" style="margin:0">
+          <input type="text" name="username" autocomplete="username"
+                 value="github-token" readonly tabindex="-1"
+                 aria-hidden="true" style="display:none">
           <input id="cloudTokenInput" type="password" name="gh-token" placeholder="ghp_…（留空 = 关闭云端同步）"
                  style="margin-top:4px" autocomplete="new-password">
         </form>
@@ -451,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-06f";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-07a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -475,6 +482,12 @@ const JC_ROWS = [
 const BFW_ROWS = [
   { name:"恒生科技", code:"HSTECH", bfw:"HSTECH", unit:10 },
 ];
+/* 已废弃的代码 → 新代码。
+   云端存档里可能还留着旧代码（别的设备没升级、或者 tombstone 没写），
+   mergeRoster 看到"本地没有"就会把它加回来 —— 加了又被去重删掉，
+   于是每轮同步都在「新增 → 移除」之间反复。
+   在这里登记一下，拉取时直接跳过，不再复活。 */
+const DEPRECATED_CODES = new Set(["HS2083"]);   // 恒生科技指数旧代码，统一用 HSTECH
 
 const SEED1 = [
   ["中证白酒","399997"],["CS消费50","931139"],["中证消费","1B0932"],
@@ -806,6 +819,8 @@ async function fetchTX(code){
    多个镜像轮着试，某个被墙/限流还能命中别的 */
 const EM_HOSTS = ["push2.eastmoney.com","82.push2.eastmoney.com","push2delay.eastmoney.com"];
 async function emItem(secid){
+  // 熔断中：直接失败，不再发请求（见上方 emUsable 的说明）
+  if(!emUsable()) throw new Error("东财已暂停（连续失败）");
   const cb="__em"+Math.random().toString(36).slice(2,8);
   let payload=null; window[cb]=d=>{payload=d;};
   let host=null;
@@ -817,6 +832,7 @@ async function emItem(secid){
           +`&fields=f2,f3,f12,f13,f14,f18&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 6000);
         if(payload) break;
       }catch(e){ /* 换镜像 */ }
+      if(!emUsable()) break;          // 中途被别的请求熔断了，别再试剩下的镜像
     }
   }finally{ delete window[cb]; }
   if(!payload){
@@ -824,16 +840,19 @@ async function emItem(secid){
     // 它和 ulist 是不同端点，经常一个通一个不通
     try{
       const it2=await emStockGet(secid);
-      if(it2) return it2;
+      if(it2){ emMarkOk(); return it2; }
     }catch(e){}
+    emMarkFail();
     throw new Error("东财脚本无回调("+host+")");
   }
   const it = payload.data && payload.data.diff && payload.data.diff[0];
-  if(!it) throw new Error("东财返回空");
+  if(!it){ emMarkFail(); throw new Error("东财返回空"); }
+  emMarkOk();
   return it;
 }
 /* 东财单只接口（ulist 不通时的备用）：返回 ulist 同构的 {f2,f3,f18,f14} */
 function emStockGet(secid){
+  if(!emUsable()) return Promise.reject(new Error("东财已暂停"));
   return new Promise((resolve,reject)=>{
     const cb="__ems"+Math.random().toString(36).slice(2,8);
     let payload=null; window[cb]=d=>{payload=d;};
@@ -847,6 +866,7 @@ function emStockGet(secid){
               +`&fields=f43,f57,f58,f60,f169,f170,f86&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 5000);
             if(payload) break;
           }catch(e){}
+          if(!emUsable()) break;
         }
       }finally{ delete window[cb]; }
       const d=payload&&payload.data;
@@ -972,6 +992,27 @@ let proxyStale = null;  // 代理返回过旧价时记一笔，界面上提示�
 const staleQuotes = {}; // 每个代码最近一次拿到的「过期报价」，直连也失败时用它兜底
 const lastGood = {};    // 每个代码最近一次成功取到的报价（3 天内有效），全挂时兜底
 const PROXY_COOL = 5*60*1000;
+
+/* ---------- 东财熔断 ----------
+   ★ 为什么需要：东财经常整片返回 ERR_EMPTY_RESPONSE（限流/被墙）。
+     以前每个代码都要把 3 个镜像 × (ulist + stock/get) 全试一遍，
+     一次请求 6 秒、单只 6 次 = 36 秒；清单里 40 个这种代码
+     → 控制台刷出上百条错误、页面卡几分钟。
+     现在：连续 2 只代码彻底失败 → 熔断 3 分钟，期间直接跳过东财，
+     只走腾讯/同花顺，页面立刻可用。手动「刷新」会解除熔断。 */
+let emDownUntil = 0;
+let emFailStreak = 0;
+const EM_COOL = 3*60*1000;
+function emUsable(){ return Date.now() > emDownUntil; }
+function emMarkFail(){
+  emFailStreak++;
+  if(emFailStreak >= 2){
+    emDownUntil = Date.now() + EM_COOL;
+    emFailStreak = 0;
+    console.warn("[东财] 连续失败，暂停 3 分钟，改用腾讯/同花顺");
+  }
+}
+function emMarkOk(){ emFailStreak = 0; emDownUntil = 0; }
 
 function fetchWithTimeout(url, ms=8000){
   const ctl = new AbortController();
@@ -5220,6 +5261,11 @@ function mergeRoster(remote){
         if(sec==="l3" && !SHOW_MON) return;
         // 用户在回收站里「清除」过的 → 永久不再加回来
         if(state.trashGone && state.trashGone[`${sec}|${r.code}`]) return;
+        // ★ 已知废弃代码 → 不再加回来。
+        //   否则：云端还留着 HS2083 → 每轮 cloudPull 都「新增 HS2083」，
+        //   紧接着 dedupHstechRows() 又把它并掉，控制台每 60 秒刷一次
+        //   「[roster] 新增: HS2083 / [dedup] 移除: HS2083」。
+        if(DEPRECATED_CODES.has(String(r.code||"").toUpperCase())) return;
         arr.push({
           id: "r-"+sec+"-"+Math.random().toString(36).slice(2,8),
           name: r.name || r.code, code: r.code,
