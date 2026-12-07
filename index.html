@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-07a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-07b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -832,7 +832,8 @@ async function emItem(secid){
           +`&fields=f2,f3,f12,f13,f14,f18&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 6000);
         if(payload) break;
       }catch(e){ /* 换镜像 */ }
-      if(!emUsable()) break;          // 中途被别的请求熔断了，别再试剩下的镜像
+      if(!payload) emMarkFail();      // ★ 每个镜像失败都记一笔（并发下才能及时熔断）
+      if(!emUsable()) break;          // 已被熔断，别再试剩下的镜像
     }
   }finally{ delete window[cb]; }
   if(!payload){
@@ -842,7 +843,6 @@ async function emItem(secid){
       const it2=await emStockGet(secid);
       if(it2){ emMarkOk(); return it2; }
     }catch(e){}
-    emMarkFail();
     throw new Error("东财脚本无回调("+host+")");
   }
   const it = payload.data && payload.data.diff && payload.data.diff[0];
@@ -866,6 +866,7 @@ function emStockGet(secid){
               +`&fields=f43,f57,f58,f60,f169,f170,f86&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 5000);
             if(payload) break;
           }catch(e){}
+          if(!payload) emMarkFail();     // ★ 每个镜像失败都记一笔
           if(!emUsable()) break;
         }
       }finally{ delete window[cb]; }
@@ -926,13 +927,33 @@ async function lookupName(code){
   NAME_CACHE[c]=name;
   return name;
 }
+const prevCache={};
+/* 同花顺确认「没有这个代码」的黑名单。
+   ★ 现象：日志里成片 d.10jqka.com.cn/.../zs_886042/01/today.js 404。
+     每个代码要试 zs_ 和 bk_ 两个前缀 + 各自 last.js = 最多 4 次 404，
+     而每轮刷新（60 秒）都会重来一遍 → 控制台刷屏。
+     同花顺对不存在的代码会稳定返回 404，记下来就别再问了（12 小时）。
+   ★ 只在「确定是没有这个代码」时记录：loadScript 抛错可能是 404，
+     也可能是网络问题；这里通过「两个前缀都失败」来判定，
+     单次网络抖动不会误拉黑。 */
+const THS_404 = {};
+const THS_404_TTL = 12*3600*1000;
+function thsKnown404(code){
+  const t = THS_404[String(code).toUpperCase()];
+  if(!t) return false;
+  if(Date.now() - t > THS_404_TTL){ delete THS_404[String(code).toUpperCase()]; return false; }
+  return true;
+}
 async function fetchTHS(code){
+  if(thsKnown404(code)) throw new Error("同花顺无此代码（已跳过）");
+  let hitAny = false;
   for(const prefix of ["zs","bk"]){
     const cb=`quotebridge_v6_line_${prefix}_${code}_01_today`;
     let payload=null; window[cb]=d=>{payload=d;};
     try{
       await loadScript(`https://d.10jqka.com.cn/v6/line/${prefix}_${code}/01/today.js?_=${Date.now()}`);
       if(payload){
+        hitAny = true;              // 至少这个前缀有返回，说明不是"没这个代码"
         const node=payload[`${prefix}_${code}`];
         if(node){
           const price=+node["11"], day=String(node["1"]||"");
@@ -945,9 +966,9 @@ async function fetchTHS(code){
     }catch(e){}
     finally{ delete window[cb]; }
   }
+  if(!hitAny) THS_404[String(code).toUpperCase()] = Date.now();   // 两个前缀都没回来 → 记黑名单
   throw new Error("无此代码");
 }
-const prevCache={};
 async function fetchTHSPrev(prefix, code, today){
   const ck=prefix+"_"+code+"_"+today;
   if(prevCache[ck]) return prevCache[ck];
@@ -991,6 +1012,17 @@ let proxyFailStreak = 0; // 连续网络失败次数：单个代码超时不拉�
 let proxyStale = null;  // 代理返回过旧价时记一笔，界面上提示「代理延迟」
 const staleQuotes = {}; // 每个代码最近一次拿到的「过期报价」，直连也失败时用它兜底
 const lastGood = {};    // 每个代码最近一次成功取到的报价（3 天内有效），全挂时兜底
+/* 代理明确回 404 的代码（Worker 取不到这一支，但代理本身是好的）。
+   记下来 1 小时内不再重复问，避免每轮刷新都打一次 404 刷控制台。
+   ★ 和 proxyDownUntil（整个代理挂了）是两回事，不能混。 */
+const proxyNotFound = {};
+const PROXY_404_TTL = 60*60*1000;
+function proxyKnown404(key){
+  const t = proxyNotFound[key];
+  if(!t) return false;
+  if(Date.now() - t > PROXY_404_TTL){ delete proxyNotFound[key]; return false; }
+  return true;
+}
 const PROXY_COOL = 5*60*1000;
 
 /* ---------- 东财熔断 ----------
@@ -998,18 +1030,25 @@ const PROXY_COOL = 5*60*1000;
      以前每个代码都要把 3 个镜像 × (ulist + stock/get) 全试一遍，
      一次请求 6 秒、单只 6 次 = 36 秒；清单里 40 个这种代码
      → 控制台刷出上百条错误、页面卡几分钟。
-     现在：连续 2 只代码彻底失败 → 熔断 3 分钟，期间直接跳过东财，
-     只走腾讯/同花顺，页面立刻可用。手动「刷新」会解除熔断。 */
+
+   ★★ 关键：计数必须落在**每一次镜像失败**上，不能等「整只代码失败」。
+     因为请求是 6 路并发的（pool(todo, 6, ...)），
+     等一只代码把 3 个镜像 + stock/get 全试完（~30 秒）时，
+     另外 5 个并发早就把请求全发出去了 —— 熔断根本来不及生效
+     （实测日志里 3 个镜像全都被试了一遍，就是这个问题）。
+     所以每失败一次镜像就记一笔，攒到阈值立刻熔断，后续镜像循环和
+     还在排队的代码都会被挡住。 */
 let emDownUntil = 0;
 let emFailStreak = 0;
 const EM_COOL = 3*60*1000;
+const EM_FAIL_LIMIT = 3;      // 累计失败 3 次就熔断（并发场景下够快）
 function emUsable(){ return Date.now() > emDownUntil; }
 function emMarkFail(){
   emFailStreak++;
-  if(emFailStreak >= 2){
+  if(emFailStreak >= EM_FAIL_LIMIT){
     emDownUntil = Date.now() + EM_COOL;
     emFailStreak = 0;
-    console.warn("[东财] 连续失败，暂停 3 分钟，改用腾讯/同花顺");
+    console.warn("[东财] 连续失败 " + EM_FAIL_LIMIT + " 次，暂停 3 分钟，改用腾讯/同花顺");
   }
 }
 function emMarkOk(){ emFailStreak = 0; emDownUntil = 0; }
@@ -1160,12 +1199,21 @@ async function fetchQuote(code, force){
     }
   }
   // 2) 自建代理（Cloudflare Worker）
-  if(proxyUsable()){
+  //    已知 404 的代码 1 小时内不再问（Worker 取不到它，但代理本身是好的）
+  if(proxyUsable() && !proxyKnown404(key)){
     try{ const r=await fetchViaProxy(key); delete failCache[key]; proxyFailStreak=0; return r; }
     catch(e){
       const m=String(e.message||"");
-      if(m==="proxy-stale"){ proxyDownUntil = Date.now()+120000; }
-      else if(m && !m.startsWith("proxy-")){
+      if(m==="proxy-stale"){
+        proxyDownUntil = Date.now()+120000;
+      }else if(m==="proxy-404"){
+        /* ★ 404 是「Worker 取不到这个代码」，不是「Worker 挂了」：
+             不能因此拉黑整个代理（别的代码还要用）。
+             但要记下「这个代码代理也取不到」，避免每轮刷新都去打一次 404。
+             这里用 failCache 记录（已有逻辑会跳过），并用 60 秒半衰。 */
+        proxyNotFound[key] = Date.now();
+      }else if(m && !m.startsWith("proxy-")){
+        // 网络层失败（超时/连不上）→ 才算代理整体故障
         proxyFailStreak++;
         if(proxyFailStreak>=2){ proxyDownUntil = Date.now()+PROXY_COOL; proxyFailStreak=0; }
       }
