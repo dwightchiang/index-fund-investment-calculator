@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-07b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-07c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -945,28 +945,35 @@ function thsKnown404(code){
   return true;
 }
 async function fetchTHS(code){
-  if(thsKnown404(code)) throw new Error("同花顺无此代码（已跳过）");
-  let hitAny = false;
-  for(const prefix of ["zs","bk"]){
-    const cb=`quotebridge_v6_line_${prefix}_${code}_01_today`;
-    let payload=null; window[cb]=d=>{payload=d;};
-    try{
-      await loadScript(`https://d.10jqka.com.cn/v6/line/${prefix}_${code}/01/today.js?_=${Date.now()}`);
-      if(payload){
-        hitAny = true;              // 至少这个前缀有返回，说明不是"没这个代码"
-        const node=payload[`${prefix}_${code}`];
-        if(node){
-          const price=+node["11"], day=String(node["1"]||"");
-          if(price>0){
-            const prev=await fetchTHSPrev(prefix,code,day);
-            if(prev>0) return { price, prev, pct:(price/prev-1)*100, date:day, src:"同花顺" };
-          }
-        }
+  const c = String(code).toUpperCase();
+  // ★ 同花顺只对「板块」代码（88xxxx）有价值。
+  //   实测：zs_ 前缀对 A股指数/中证/国证/华证 全是 404
+  //   （zs_399997 / zs_93xxxx / zs_980138 / zs_H11136 一律 HTTPError），
+  //   只有 bk_886042（存储芯片板块）这类 88xxxx 走 bk_ 前缀才有数据。
+  //   所以非 88 代码根本不该发同花顺请求——之前对每个代码都试 zs_+bk_，
+  //   第一轮加载就白打 ~36 条 404。
+  if(!/^88\d{4}$/.test(c)) throw new Error("同花顺不支持此代码");
+  if(thsKnown404(c)) throw new Error("同花顺无此代码（已跳过）");
+  // 88xxxx 只试 bk_（zs_ 对板块也是 404，不用试）
+  const prefix = "bk";
+  const cb=`quotebridge_v6_line_${prefix}_${c}_01_today`;
+  let payload=null; window[cb]=d=>{payload=d;};
+  try{
+    await loadScript(`https://d.10jqka.com.cn/v6/line/${prefix}_${c}/01/today.js?_=${Date.now()}`);
+  }catch(e){}
+  finally{ delete window[cb]; }
+  if(payload){
+    const node=payload[`${prefix}_${c}`];
+    if(node){
+      const price=+node["11"], day=String(node["1"]||"");
+      if(price>0){
+        const prev=await fetchTHSPrev(prefix,c,day);
+        if(prev>0) return { price, prev, pct:(price/prev-1)*100, date:day, src:"同花顺" };
       }
-    }catch(e){}
-    finally{ delete window[cb]; }
+    }
+  } else {
+    THS_404[c] = Date.now();   // 连 bk_ 都 404 → 记黑名单
   }
-  if(!hitAny) THS_404[String(code).toUpperCase()] = Date.now();   // 两个前缀都没回来 → 记黑名单
   throw new Error("无此代码");
 }
 async function fetchTHSPrev(prefix, code, today){
@@ -1040,18 +1047,28 @@ const PROXY_COOL = 5*60*1000;
      还在排队的代码都会被挡住。 */
 let emDownUntil = 0;
 let emFailStreak = 0;
-const EM_COOL = 3*60*1000;
-const EM_FAIL_LIMIT = 3;      // 累计失败 3 次就熔断（并发场景下够快）
+const EM_COOL_BASE = 3*60*1000;   // 第一次冷却 3 分钟
+const EM_COOL_MAX  = 30*60*1000;  // 封顶 30 分钟
+let emCool = EM_COOL_BASE;        // 当前冷却时长（指数退避，持续限流时越来越长）
+const EM_FAIL_LIMIT = 3;          // 累计失败 3 次就熔断（并发场景下够快）
 function emUsable(){ return Date.now() > emDownUntil; }
 function emMarkFail(){
   emFailStreak++;
   if(emFailStreak >= EM_FAIL_LIMIT){
-    emDownUntil = Date.now() + EM_COOL;
+    emDownUntil = Date.now() + emCool;
     emFailStreak = 0;
-    console.warn("[东财] 连续失败 " + EM_FAIL_LIMIT + " 次，暂停 3 分钟，改用腾讯/同花顺");
+    console.warn(`[东财] 连续失败 ${EM_FAIL_LIMIT} 次，暂停 ${Math.round(emCool/60000)} 分钟`);
+    // ★ 指数退避：东财对本地 IP 经常是**持续**限流（不是偶发抖动）。
+    //   固定 3 分钟会导致每 3 分钟又刷 6 条错误。每次重新触发就翻倍，
+    //   封顶 30 分钟，避免无意义的重试循环。
+    emCool = Math.min(emCool * 2, EM_COOL_MAX);
   }
 }
-function emMarkOk(){ emFailStreak = 0; emDownUntil = 0; }
+function emMarkOk(){
+  emFailStreak = 0;
+  emDownUntil = 0;
+  emCool = EM_COOL_BASE;          // 成功一次就复位，恢复正常节奏
+}
 
 function fetchWithTimeout(url, ms=8000){
   const ctl = new AbortController();

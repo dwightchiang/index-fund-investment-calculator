@@ -82,14 +82,15 @@ ok("别的代码不受影响", p404.proxyKnown404("399997") === false);
 p404.setOld("931247");
 ok("★ 过期后重新尝试", p404.proxyKnown404("931247") === false);
 
-// ============ ③ 同花顺黑名单 ============
+// ============ ③ 同花顺黑名单（新版：只对 88 板块） ============
 console.log("\n--- ③ 同花顺 404 黑名单 ---");
 ok("★ 有 THS_404 记录", html.includes("const THS_404"));
 ok("★ 有 thsKnown404 判断", html.includes("function thsKnown404"));
-ok("★ 进来先判黑名单", /async function fetchTHS\(code\)\{[\s\S]{0,150}thsKnown404\(code\)/.test(html));
-ok("★ 两个前缀都失败才拉黑（单次网络抖动不误判）",
-   /if\(!hitAny\) THS_404\[/.test(html));
-ok("★ 有 hitAny 标记", html.includes("let hitAny = false"));
+ok("★ 进来先判 88 板块白名单（非板块零请求）",
+   /async function fetchTHS\(code\)\{[\s\S]{0,400}88\\d\{4\}/.test(html));
+ok("★ 非 88 代码直接抛错，不发请求",
+   /if\(!\/\^88\\d\{4\}\$\/\.test\(c\)\) throw new Error\("同花顺不支持此代码"\)/.test(html));
+ok("★ 只保留 bk_ 前缀", /const prefix = "bk"/.test(html));
 ok("★ 12 小时后过期", /THS_404_TTL = 12\*3600\*1000/.test(html));
 
 const ths = new Function(`
