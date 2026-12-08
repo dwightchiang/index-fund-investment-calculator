@@ -237,48 +237,58 @@ async function ths(code) {
   return null;
 }
 
-/* 中证官网日线（93xxxx / 95xxxx / 000xxx / Hxxxxx）
+/* 东财单只接口 stock/get —— 中证/华证系列的**实时**行情（Worker 里用）
  *
- * ★ 为什么必须放在 Worker 里：中证官网的 ACAO 是
- *     Access-Control-Allow-Origin: https://www.csindex.com.cn
- *   浏览器从 GitHub Pages 直连会被 CORS 拦死。Worker 是服务端，没有这个限制。
- *   这是唯一能实时拿到中证系列当日涨跌的通道（东财在本机常被限流、
- *   腾讯/新浪/同花顺都不收录中证系列）。
+ * ★ 为什么用这个而不是 ulist：
+ *     ulist（批量）在你本机被东财限流得很凶（RemoteDisconnected），
+ *     但 **stock/get（单只）经常能过** —— 实测 931139/930598/931071
+ *     都能拿到 f43(最新价) / f60(昨收) / f170(涨跌幅)。
+ *   Worker 的出口 IP 和你的本地 IP 不同，因此在这里请求成功率更高。
  *
- * 返回格式和别的源保持一致：{price, prev, pct, date, src}。
- *   price = 最新收盘（或盘中最新价，官网盘中也会更新 changePct）
- *   prev  = price / (1 + pct/100)  反推，保证外部按 (price/prev-1) 算回来一致
+ * ★ 为什么不用中证官网：
+ *     中证官网 index-perf 是**日线收盘接口**，当天数据要 15:00 之后才有。
+ *     用它算盘中涨跌 = 拿昨天的数据当今天 → 定投金额会算错（实际踩过）。
+ *     csindex() 已删除，不要再加回来。
+ *
+ * 字段：f43=最新价 f58=名称 f60=昨收 f169=涨跌额 f170=涨跌幅 f86=时间
  */
-async function csindex(code) {
-  const now = new Date();
-  const end = now.toISOString().slice(0, 10).replace(/-/g, "");
-  const beg = new Date(now.getTime() - 12 * 86400000)
-    .toISOString().slice(0, 10).replace(/-/g, "");
-  const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf`
-    + `?indexCode=${code}&startDate=${beg}&endDate=${end}`;
-  const txt = await (await fetchText(url, "https://www.csindex.com.cn/", null, 8000)).text();
-  const j = JSON.parse(txt);
-  const arr = (j && j.data) || [];
-  // 过滤占位行（19900101）和没有 close 的行
-  const rows = arr.filter((x) => x && x.close != null
-    && String(x.tradeDate || "") !== ""
-    && String(x.tradeDate) !== "19900101");
-  if (!rows.length) return null;
-  const x = rows[rows.length - 1];
-  const price = +x.close;
-  const pct = x.changePct == null ? null : +x.changePct;
-  if (!(price > 0) || pct == null || !isFinite(pct)) return null;
-  const prev = price / (1 + pct / 100);
-  if (!(prev > 0)) return null;
-  const d = String(x.tradeDate);
-  return {
-    price,
-    prev,
-    pct,
-    date: d,
-    src: "中证官网",
-    name: x.indexNameCn || "",
-  };
+async function emSingle(secid) {
+  const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com",
+                 "push2delay.eastmoney.com"];
+  for (const h of hosts) {
+    try {
+      const url = `https://${h}/api/qt/stock/get?secid=${secid}`
+        + `&fields=f43,f57,f58,f60,f169,f170,f86&fltt=2&invt=2`;
+      const txt = await (await fetchText(url, "https://quote.eastmoney.com/", null, 6000)).text();
+      const j = JSON.parse(txt.replace(/^[^(]*\(/, "").replace(/\)\s*;?\s*$/, ""));
+      const d = (j && j.data) || null;
+      if (!d) continue;
+      const price = +d.f43;
+      const prev = +d.f60;
+      if (!(price > 0)) continue;
+      // 涨跌幅：优先用字段，没有就用 price/prev 算
+      let pct = d.f170 == null ? null : +d.f170;
+      let p = prev;
+      if (pct == null || !isFinite(pct)) {
+        if (!(prev > 0)) continue;
+        pct = (price / prev - 1) * 100;
+      } else if (!(p > 0)) {
+        p = price / (1 + pct / 100);          // 反推，保证 (price/prev-1) 一致
+      }
+      if (!(p > 0) || !isFinite(pct)) continue;
+      return {
+        price,
+        prev: p,
+        pct,
+        date: String(d.f86 || "").replace(/[^\d]/g, "").slice(0, 8),
+        src: "东财单只",
+        name: d.f58 || "",
+      };
+    } catch (e) {
+      /* 换镜像 */
+    }
+  }
+  return null;
 }
 
 async function resolve(code) {
@@ -292,9 +302,11 @@ async function resolve(code) {
     if (/^[0135]/.test(c)) tries.push(() => tx((c[0] === "0" || c[0] === "5" ? "sh" : "sz") + c));
     if (/^98/.test(c)) tries.push(() => tx("sz" + c));
   }
-  // 中证/华证：★ 中证官网优先（唯一稳的），东财/雪球兜底
+  // 中证/华证：★ 东财 stock/get 优先（唯一能给实时数据的），再兜底
+  //   （中证官网已删除 —— 它只给日线，盘中用了会算错钱）
   if (csi || huazheng) {
-    tries.push(() => csindex(c));
+    tries.push(() => emSingle("2." + c));
+    tries.push(() => emSingle("1." + c));
     tries.push(() => em("2." + c));
     tries.push(() => xq(c));
     tries.push(() => em("1." + c));      // 部分中证指数在沪市 1.

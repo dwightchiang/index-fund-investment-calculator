@@ -110,16 +110,17 @@ ok("★ 负涨跌也自洽", Math.abs(back2 - (-0.94)) < 0.001, back2.toFixed(4)
 ok("不存在的代码返回 null", spotQuote("999999") === null);
 
 // ============ B. Worker 通道 ============
-console.log("\n--- B. Worker 加 csindex ---");
+console.log("\n--- B. Worker 走东财 stock/get（csindex 已删）---");
 const wkj = fs.readFileSync("tools/worker.js", "utf8");
-ok("★ worker.js 有 csindex 函数", wkj.includes("async function csindex"));
-ok("★ 用中证官网 + Referer",
-   wkj.includes("csindex-home/perf/index-perf") && wkj.includes("csindex.com.cn/"));
-ok("★ 中证/华证优先走 csindex",
-   /if \(csi \|\| huazheng\) \{\s*\n\s*tries\.push\(\(\) => csindex\(c\)\);/.test(wkj));
-ok("★ 仍保留东财/雪球兜底",
-   wkj.indexOf("csindex(c)") < wkj.indexOf('xq(c)', wkj.indexOf("csindex(c)")));
-ok("★ 过滤 19900101 占位行", wkj.includes('"19900101"'));
+ok("★ worker.js 有 emSingle", wkj.includes("async function emSingle"));
+ok("★ 用 stock/get 端点（不是 ulist）", wkj.includes("api/qt/stock/get"));
+ok("★ 中证/华证优先走 emSingle",
+   /if \(csi \|\| huazheng\) \{\s*tries\.push\(\(\) => emSingle\("2\." ?\+ ?c\)\);/.test(wkj));
+ok("★ csindex 已彻底删除（防再被当成当日数据）",
+   !/async function csindex/.test(wkj));
+ok("★ 注释写明不要加回来", wkj.includes("csindex() 已删除，不要再加回来"));
+ok("★ 仍保留东财 ulist/雪球 兜底",
+   wkj.indexOf('emSingle("2." + c)') < wkj.indexOf('em("2." + c)'));
 ok("★ 反推 prev（保持外部口径一致）", wkj.includes("price / (1 + pct / 100)"));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
