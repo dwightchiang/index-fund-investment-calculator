@@ -1,3 +1,4 @@
+const { MARKET_SRC, CLOSED_SRC } = require("./_deps.js");
 // 严格模式（2026-12-09 修正版）：接受「最近一个已收盘交易日」的数据
 // 规则：
 //   盘中  → 只认「今天」的数据（需要当日涨跌）
@@ -14,24 +15,7 @@ const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
 
 const fnSrc = html.slice(html.indexOf("function spotQuote"),
                          html.indexOf("async function loadPercentiles"));
-const depSrc = `
-function lastClosedTradingYmdDash(now){
-  const d = new Date(now || Date.now());
-  const hm = d.getHours()*100 + d.getMinutes();
-  const isWeekday = d.getDay()>=1 && d.getDay()<=5;
-  const iso = x => x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
-  if(isWeekday && hm >= 1610) return iso(d);
-  d.setDate(d.getDate()-1);
-  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
-  return iso(d);
-}
-function tradingNow(){
-  const d = new Date();
-  if(d.getDay()===0 || d.getDay()===6) return false;
-  const m = d.getHours()*60 + d.getMinutes();
-  return (m >= 570 && m <= 690) || (m >= 780 && m <= 900);
-}
-`;
+const depSrc = MARKET_SRC + CLOSED_SRC;
 const make = (SPOT) => new Function("SPOT", depSrc + "\n" + fnSrc +
                                     "\nreturn spotQuote;")(SPOT);
 
@@ -99,8 +83,9 @@ eq("★ 空数据 → 拒绝", make({ items: {} })("931139"), null);
 console.log("\n--- 源码 ---");
 ok("★ 用 lastClosedTradingYmdDash 算期望日期",
    /const closed8 = \(\(\)=>\{[\s\S]{0,120}lastClosedTradingYmdDash\(\)/.test(html));
-ok("★ 盘中用今天，收盘后用最近已收盘日",
-   /const want8 = tradingNow\(\) \?/.test(html));
+ok("★ 按代码所属市场判断（港股/美股收盘时间不同）",
+   /const want8 = marketTrading\(codeMkt\) \?/.test(html));
+ok("★ 有 codeMkt 识别市场", /const codeMkt = \(\(\)=>\{/.test(html));
 ok("★ 有明确的比较", /if\(d8 !== want8\) return null;/.test(html));
 ok("★ 注释记录了跨零点的坑",
    html.includes("0 点一过"));

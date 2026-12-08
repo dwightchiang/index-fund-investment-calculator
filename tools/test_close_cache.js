@@ -18,8 +18,8 @@ const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
 // ============ ① 源码接线 ============
 console.log("--- ① 接线 ---");
 ok("★ 有 cacheOk 函数", html.includes("const cacheOk = (c)=>{"));
-ok("★ 盘中 90 秒", /if\(inSession0\) return age < 90000;/.test(html));
-ok("★ 午休 10 分钟", /if\(isLunch\)\s+return age < 10\*60\*1000;/.test(html));
+ok("★ 该市场交易中 → 90 秒", /if\(live\) return age < 90000;/.test(html));
+ok("★ A股午休 → 10 分钟", /if\(isLunch && mktOf\(c\)==="A"\) return age < 10\*60\*1000;/.test(html));
 ok("★ 收盘后：认「最近已收盘交易日」（跨零点不作废）",
    /if\(d8\) return d8 >= closedYmd8;/.test(html));
 ok("★ force 时跳过缓存", /if\(force\) return false;/.test(html));
@@ -30,22 +30,23 @@ console.log("\n--- ② 缓存判定 ---");
 const src = slice("  const now0 = Date.now();", "  const todo=codes.filter");
 const judge = (opts) => {
   const { inSession, isLunch, quoteAgeMs, quoteDate, force, nowTime } = opts;
-  const F = new Function("inSession0", "isLunch", "force", "todayYmd8", "closedYmd8", "quotes", "c", "now0", `
-    const cacheOk = (c)=>{
-      if(force) return false;
-      const q = quotes[c];
-      if(!q || !q.at) return false;
-      const age = now0 - q.at;
-      if(inSession0) return age < 90000;
-      if(isLunch)    return age < 10*60*1000;
-      const d8 = String(q.date||"").replace(/[^\\d]/g,"");
-      if(d8) return d8 >= closedYmd8;
-      return age < 2*3600*1000;
-    };
-    return cacheOk;
-  `);
+  const F = new Function("inSession0", "isLunch", "force", "todayYmd8", "closedYmd8", "quotes", "c", "now0", "mkt", `
+  const cacheOk = (c)=>{
+    if(force) return false;
+    const q = quotes[c];
+    if(!q || !q.at) return false;
+    const age = now0 - q.at;
+    const live = (mkt === "A") ? inSession0 : (mkt === "HK" || mkt === "US") ? inSession0 : inSession0;
+    if(live) return age < 90000;
+    if(isLunch && mkt === "A") return age < 10*60*1000;
+    const d8 = String(q.date||"").replace(/[^\\d]/g,"");
+    if(d8) return d8 >= closedYmd8;
+    return age < 2*3600*1000;
+  };
+  return cacheOk;
+`);
   const quotes = { X: { at: 1000000 - quoteAgeMs, date: quoteDate || "" } };
-  const fn = F(inSession, isLunch, force, "20261208", "20261208", quotes, "X", 1000000);
+  const fn = F(inSession, isLunch, force, "20261208", "20261208", quotes, "X", 1000000, opts.mkt || "A");
   return fn("X");
 };
 

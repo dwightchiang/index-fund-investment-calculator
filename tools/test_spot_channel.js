@@ -1,3 +1,4 @@
+const { MARKET_SRC, CLOSED_SRC } = require("./_deps.js");
 // 中证系（93xxxx/Hxxxxx）涨跌的两条通道
 //   A. Actions 预写 data/spot.json，页面读文件
 //   B. Worker 加 csindex()，服务端绕过 CORS
@@ -100,7 +101,7 @@ function tradingNow(){
   return (m >= 570 && m <= 690) || (m >= 780 && m <= 900);
 }
 
-const mkSpot = (SPOT) => new Function("SPOT", "\nfunction lastClosedTradingYmdDash(now){\n  const d = new Date(now || Date.now());\n  const hm = d.getHours()*100 + d.getMinutes();\n  const isWeekday = d.getDay()>=1 && d.getDay()<=5;\n  const iso = x => x.getFullYear()+\"-\"+String(x.getMonth()+1).padStart(2,\"0\")+\"-\"+String(x.getDate()).padStart(2,\"0\");\n  if(isWeekday && hm >= 1610) return iso(d);\n  d.setDate(d.getDate()-1);\n  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);\n  return iso(d);\n}\nfunction tradingNow(){\n  const d = new Date();\n  if(d.getDay()===0 || d.getDay()===6) return false;\n  const m = d.getHours()*60 + d.getMinutes();\n  return (m >= 570 && m <= 690) || (m >= 780 && m <= 900);\n}\n" + spotSrc + "\nreturn spotQuote;")(SPOT);
+const mkSpot = (SPOT) => new Function("SPOT", MARKET_SRC + CLOSED_SRC + "\nfunction lastClosedTradingYmdDash(now){\n  const d = new Date(now || Date.now());\n  const hm = d.getHours()*100 + d.getMinutes();\n  const isWeekday = d.getDay()>=1 && d.getDay()<=5;\n  const iso = x => x.getFullYear()+\"-\"+String(x.getMonth()+1).padStart(2,\"0\")+\"-\"+String(x.getDate()).padStart(2,\"0\");\n  if(isWeekday && hm >= 1610) return iso(d);\n  d.setDate(d.getDate()-1);\n  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);\n  return iso(d);\n}\nfunction tradingNow(){\n  const d = new Date();\n  if(d.getDay()===0 || d.getDay()===6) return false;\n  const m = d.getHours()*60 + d.getMinutes();\n  return (m >= 570 && m <= 690) || (m >= 780 && m <= 900);\n}\n" + spotSrc + "\nreturn spotQuote;")(SPOT);
 // ★ 用「最近已收盘交易日」而不是「今天」：
 //   凌晨跑测试时今天是 12-09，但 spot 数据是 12-08 的收盘值，
 //   新规则接受它。写死"今天"会在跨零点时误判。

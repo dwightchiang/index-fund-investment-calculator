@@ -472,7 +472,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1977,8 +1977,16 @@ function spotQuote(code){
     const iso = lastClosedTradingYmdDash();          // YYYY-MM-DD
     return iso.replace(/-/g,"");
   })();
-  // 盘中（交易时段）时，期望的是「今天」的涨跌，不接受昨天收盘的
-  const want8 = tradingNow() ? (()=>{
+  /* 盘中（**这个代码所属市场**在交易）时，期望的是「今天」的涨跌。
+     ★ 不能只看 A 股：A 股收盘后港股还在交易、晚上美股才开盘，
+       那时候 A 股指数可以用昨收，但港股/美股指数必须用当天实时值。 */
+  const codeMkt = (()=>{
+    const u = String(code||"").trim().toUpperCase();
+    if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
+    if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
+    return "A";
+  })();
+  const want8 = marketTrading(codeMkt) ? (()=>{
     const t = new Date();
     return ""+t.getFullYear()
       + String(t.getMonth()+1).padStart(2,"0")
@@ -5130,12 +5138,65 @@ async function pool(items, limit, fn){
     while(q.length){ await fn(q.shift()); }
   }));
 }
+/* ---------- 交易时段（A股 / 港股 / 美股 各不相同）----------
+   ★ 2026-12-09 用户指出：不能只按 A 股时间判断是否"非交易时段"。
+     A股 15:00 收盘后，港股还在交易（到 16:00），美股更是晚上才开盘。
+     如果收盘就停止刷新，港股/美股的实时数据就永远拿不到。
+
+   三个市场的北京时间（冬令时；夏令时会差 1 小时，见下面的说明）：
+
+     A股   09:30–11:30, 13:00–15:00   周一~周五
+     港股   09:30–12:00, 13:00–16:00   周一~周五
+     美股   22:30–05:00（次日）        周一~周五（美东 09:30–16:00）
+            美股"周一"对应北京周一晚 ~ 周二凌晨，"周五"对应北京周五晚 ~ 周六凌晨
+
+   ★ 关于美夏令时：3月第2周日 ~ 11月第1周日，美东 EDT = UTC−4，
+     对应北京 21:30–04:00。这里用 22:30–05:00（冬令时）作为窗口，
+     并**上下各放宽 1 小时**（21:30–06:00），把夏令时也覆盖进来 ——
+     宁可多刷一小时（数据没变也不会错），也不要漏掉。
+*/
+const MARKET_HOURS = {
+  // [开始分钟, 结束分钟] 按北京时间，一天内的分钟数 0~1440
+  A:  [[570, 690], [780, 900]],        // 09:30-11:30, 13:00-15:00
+  HK: [[570, 720], [780, 960]],        // 09:30-12:00, 13:00-16:00
+  US: [[1290, 1440], [0, 360]],        // 21:30-24:00, 00:00-06:00（含夏令时余量）
+};
+function inRange(hm, ranges){
+  return ranges.some(([a,b])=> hm>=a && hm<b);
+}
+/* 判断某个市场此刻是否在交易。
+   ★ 美股跨午夜：北京周一晚 22:30 是美东周一 09:30，属于"美东周一"；
+     北京周二凌晨 04:00 仍是美东周一 —— 所以凌晨那段要看**前一天**是不是工作日。 */
+function marketTrading(mkt, now){
+  const d = now || new Date();
+  const hm = d.getHours()*60 + d.getMinutes();
+  const wd = d.getDay();                        // 0=周日 … 6=周六
+  if(mkt === "A" || mkt === "HK"){
+    if(wd===0 || wd===6) return false;
+    return inRange(hm, MARKET_HOURS[mkt]);
+  }
+  if(mkt === "US"){
+    // 21:30-24:00 → 当天必须是周一~周五
+    if(hm >= 1290){
+      return wd>=1 && wd<=5;
+    }
+    // 00:00-06:00 → 是"前一天晚上"那段，前一天必须是周一到周五（即今天周二~周六）
+    if(hm < 360){
+      return wd>=2 && wd<=6;
+    }
+    return false;
+  }
+  return false;
+}
+/* 任一市场在交易 → 需要刷新行情 */
+function anyMarketTrading(now){
+  return marketTrading("A", now) || marketTrading("HK", now) || marketTrading("US", now);
+}
+/* 向后兼容：原来各处调用 tradingNow() 表示"A股是否在交易"，
+   现在语义改成「任一市场是否在交易」—— 因为页面的刷新调度、缓存时长
+   都应该按"有没有市场在动"来判断，而不是只看 A 股。 */
 function tradingNow(){
-  const d=new Date();
-  if(d.getDay()===0||d.getDay()===6) return false;
-  const hm=d.getHours()*100+d.getMinutes();
-  // 上午 9:25–11:30，下午 13:00–15:05；午休不刷
-  return (hm>=925 && hm<=1130) || (hm>=1300 && hm<=1505);
+  return anyMarketTrading();
 }
 /* 批量取数：有代理/本地接口时一次问多个代码，比逐个快一个数量级 */
 function proxyBatchUrl(){
@@ -5274,27 +5335,41 @@ async function refreshQuotes(scope, force){
   })();
   // 最近一个「已收盘交易日」的 8 位日期（周五收盘后到周日都算周五）
   const closedYmd8 = lastClosedTradingYmdDash().replace(/-/g,"");
-  const inSession0 = tradingNow();
-  // 午休：工作日 11:30-13:00
+  /* ★ 每个代码属于哪个市场 —— 决定它此刻是否还在变。
+       港股/美股在 A 股收盘后仍在交易，不能按 A 股时间一刀切。 */
+  const mktOf = (c)=>{
+    const u = String(c||"").trim().toUpperCase();
+    if(/^(HSTECH|HS2083)$/.test(u)) return "HK";
+    if(/^HS/.test(u)) return "HK";
+    if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u)) return "US";
+    if(/^us/i.test(u)) return "US";
+    if(/^hk/i.test(u)) return "HK";
+    return "A";                                  // 其余都是 A 股指数
+  };
+  // 该市场此刻是否在交易
+  const mktLive = (c)=> marketTrading(mktOf(c));
+  // 是否有任何市场在交易（决定整轮要不要刷新）
+  const inSession0 = anyMarketTrading();
+  // A股午休：工作日 11:30-13:00
   const isLunch = (()=>{
     const d=new Date(), hm=d.getHours()*100+d.getMinutes();
     return d.getDay()>=1 && d.getDay()<=5 && hm>=1130 && hm<1300;
   })();
-  const cacheMs = inSession0 ? 90000 : (isLunch ? 10*60*1000 : 0);
   const cacheOk = (c)=>{
     if(force) return false;                     // ★ force（手动点刷新）→ 全部重新取
     const q = quotes[c];
     if(!q || !q.at) return false;
     const age = now0 - q.at;
-    if(inSession0) return age < 90000;          // 盘中：90 秒
-    if(isLunch)    return age < 10*60*1000;     // 午休：10 分钟
-    // 收盘后 / 周末：
-    //   · 拿到的是「最近已收盘交易日的数据」→ 不会再变了，一直复用
-    //     （★ 2026-12-09 修正：原来要求"必须等于今天"，
-    //       结果零点一过，昨天收盘的数据就全部失效、反复重请）
-    //   · 拿到的是「更旧的数据」→ 说明还没取到最新的，必须重新请求
-    //   · 完全没日期（失败行 / 部分源不返回）→ 给 2 小时兜底，
-    //     避免每轮都去撞一个注定失败的代码（实测会卡 43 秒）
+    const live = mktLive(c);
+    // ① 这个代码所属市场正在交易 → 90 秒刷新（保证实时）
+    if(live) return age < 90000;
+    // ② A股午休时，A股代码 10 分钟刷一次（价格确实不动，但别等太久）
+    if(isLunch && mktOf(c)==="A") return age < 10*60*1000;
+    // ③ 该市场已收盘：
+    //    · 拿到的是「最近已收盘交易日的数据」→ 不会再变了，一直复用
+    //    · 拿到的是「更旧的数据」→ 说明还没取到最新的，必须重新请求
+    //    · 完全没日期（失败行 / 部分源不返回）→ 2 小时兜底，
+    //      避免每轮都去撞一个注定失败的代码（实测会卡 43 秒）
     const d8 = String(q.date||"").replace(/[^\d]/g,"");
     if(d8) return d8 >= closedYmd8;
     return age < 2*3600*1000;
