@@ -67,6 +67,10 @@
   .histBox .histSum b{font-size:15px;color:var(--accent)}
   .histBox .histBtn{padding:2px 8px;font-size:11px;border-radius:999px}
 
+  /* 每行金额下面的「基准¥N·两日¥M」小字 */
+  .snapHint{font-size:9px;line-height:1.25;color:var(--dim);
+            font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
+
   .note{font-size:12px;color:var(--gray);line-height:1.6;margin:8px 0 0}
   .ptime2{font-size:11px;color:var(--gray);margin:-2px 0 8px}
 
@@ -468,7 +472,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08k";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3797,7 +3801,18 @@ function renderSec1(){
         </div>
         ${pctCell}
         ${chgCell}
-        <div class="amt ${amtView(r).cls}">${amtView(r).txt}</div>
+        <div class="amt ${amtView(r).cls}">${amtView(r).txt}${
+          (()=>{                                        // 往日基准：小字显示「基准 ¥N / 两日 ¥M」
+            const s = snapRowOf(it.code);
+            if(!s) return "";
+            const base = Math.round((s.amt||0)*100)/100;
+            const cur = Math.round((r.amount||0)*100)/100;
+            if(r.tag==="na" || r.min===null) return "";
+            const both = Math.round((base+cur)*100)/100;
+            return `<div class="snapHint" title="${s2md(snapBaseDate())} 基准 ¥${base}，两日合计 ¥${both}">`
+                 + `基准¥${base}·两日¥${both}</div>`;
+          })()
+        }</div>
         <div class="ops">
           ${fillMode?`<button class="ico drag" data-drag="${it.id}" title="按住拖动排序">≡</button>`:""}
           <button class="ico" data-gear="${it.id}" title="设置">⚙</button>
@@ -4075,11 +4090,8 @@ function renderTotals(){
   b1.className="badge"+((n1+nj)?"":" zero");
   b2.className="badge"+(n2?"":" zero");
 
-  // ★ 昨日 / 昨日+今日（开关控制）
-  //   顺便把今天的合计写进历史 —— 明天打开时，这条就是"昨日"。
-  //   只在「有一半以上的行拿到真实数据」时才记，避免把不可信的合计存进去。
-  histRecordToday(total, sn);
-  renderHistoryTotals(total);
+  // ★ 往日对比（逐指数）：手动存基准，明天逐行显示"基准/今日/两日合计"
+  renderSnapTotals(total);
 
   // 回撤的「重试无行情」：按钮上直接显示还有几个没行情
   const r2=$("#retry2");
@@ -4102,127 +4114,156 @@ function renderTotals(){
 
    ★ 只记录「有真实行情」的日子：如果某天大部分指数都是待填，
      那个合计是不可信的，记下来会污染对比。用 filled/total 判断。 */
-const HIST_KEY = "dca-daily-history";
-const HIST_MAX_DAYS = 60;
-/* 远端历史（data/history.json）—— 换设备 / 清缓存后仍能看到往日合计。
-   本地 localStorage 优先（当天刚记的最准），远端只补本地没有的日子。 */
-let HIST_REMOTE = null;
-async function loadHistRemote(){
+/* ---------- 往日快照：按「每个指数的应投金额」记录 ----------
+   需求（2026-12-08 用户澄清）：
+     · 要**逐指数**对比，不只是看总值
+     · 今天的值留住，明天显示「今天 + 明天」两个数
+     · 不强制按天自动记；特殊情况（比如今天这种算错钱的）
+       可以手动「存为基准」，明天拿来对比
+
+   存储结构（键 dca-snap-v2）：
+     {
+       "base": {                       // 用作对比基准的那份快照
+         "date": "2026-12-08",
+         "at": 1796800000000,
+         "unit": 10,
+         "note": "手动存档",
+         "rows": {
+           "399997": { "name":"中证白酒", "pct":-1.60, "pctile":8.16,
+                       "amt":-16, "tag":"near" },
+           ...
+         },
+         "total": 328
+       }
+     }
+   ★ 只存 index 级别的金额，不存整份 state —— 体积小、跨天稳定
+     （用户可能中途加删指数，用 code 做 key 才不会错位）。 */
+const SNAP_KEY = "dca-snap-v2";
+function snapLoad(){
   try{
-    const r = await fetchWithTimeout("data/history.json?_="+Date.now(), 10000);
+    const j = JSON.parse(localStorage.getItem(SNAP_KEY)||"null");
+    return (j && j.base && j.base.rows) ? j : { base:null };
+  }catch(e){ return { base:null }; }
+}
+function snapSave(obj){
+  try{ localStorage.setItem(SNAP_KEY, JSON.stringify(obj)); }catch(e){}
+}
+/* 从 data/snap.json 加载基准（换设备 / 清缓存后恢复）。
+   ★ 只在本地还没有基准时采用 —— 本地的才是最新的（用户刚存过）。 */
+async function snapLoadRemote(){
+  try{
+    if(snapLoad().base) return false;          // 本地已有，不覆盖
+    const r = await fetchWithTimeout("data/snap.json?_="+Date.now(), 10000);
     if(!r.ok) return false;
     const j = await r.json();
-    const days = (j && j.days) || {};
-    if(!Object.keys(days).length) return false;
-    HIST_REMOTE = days;
-    // 合并到本地：本地已有的不覆盖（本地是当天实时算的）
-    const hist = histLoad();
-    let n = 0;
-    Object.keys(days).forEach(d=>{
-      if(!hist[d] || !hist[d].filled || (days[d].filled||0) > (hist[d].filled||0)){
-        // 只在本地没有、或远端数据更完整时采用
-        if(!hist[d]){ hist[d] = days[d]; n++; }
-      }
-    });
-    if(n) histSave(hist);
+    if(!j || !j.base || !j.base.rows) return false;
+    snapSave({ base: j.base });
     return true;
   }catch(e){ return false; }
 }
-function histLoad(){
-  try{
-    const j = JSON.parse(localStorage.getItem(HIST_KEY)||"{}");
-    return (j && typeof j==="object") ? j : {};
-  }catch(e){ return {}; }
-}
-function histSave(obj){
-  try{ localStorage.setItem(HIST_KEY, JSON.stringify(obj)); }catch(e){}
-}
-/* 今天（本地日期 YYYY-MM-DD） */
-function histToday(){
+function snapToday(){
   const d=new Date(), p=n=>String(n).padStart(2,"0");
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
 }
-/* 把今天的合计写进历史。只在「有足够多真实数据」时记。
-   ★ 防抖：renderTotals 会被频繁调用（每来一条行情重绘一次），
-     不能每次都写 localStorage。同一天内的值变化时最多 5 秒写一次。 */
-let _histLastAt = 0, _histLastDay = "";
-function histRecordToday(total, nearSum){
-  const day = histToday();
-  const now = Date.now();
-  if(day === _histLastDay && now - _histLastAt < 5000) return;
-  const rows = state.list1.filter(it=>{
+/* 把当前这一屏的结果存成基准快照 */
+function snapCaptureCurrent(note){
+  const rows = {};
+  let total = 0;
+  state.list1.forEach(it=>{
     const r = calcRow(it);
-    return !r.isJC && r.tag!=="na" && r.min!==null;
+    if(r.isJC) return;
+    const c = String(it.code||"").toUpperCase();
+    if(!c) return;
+    // 只存「算得出来」的行：有分位、有行情或手填涨跌
+    if(r.tag==="na" || r.min===null) return;
+    const amt = Math.round((r.amount||0)*100)/100;
+    rows[c] = {
+      name: it.name || c,
+      pct: (r.pct===null||r.pct===undefined) ? null : Math.round(r.pct*100)/100,
+      pctile: Math.round(r.min*100)/100,
+      amt,
+      tag: r.tag,                 // hit / near / off
+    };
+    if(r.tag==="hit" && amt>0) total += amt;
   });
-  const filled = rows.length;
-  const totalRows = state.list1.filter(it=>{ const r=calcRow(it); return !r.isJC; }).length;
-  // 少于一半有数据 → 不可信，不记
-  if(totalRows===0 || filled/totalRows < 0.5) return;
-  const hist = histLoad();
-  const rec = {
+  const n = Object.keys(rows).length;
+  if(!n) return null;
+  const base = {
+    date: snapToday(),
+    at: Date.now(),
+    unit: num(state.unit1) ?? 10,
+    note: note || "",
+    rows,
     total: Math.round(total*100)/100,
-    near: Math.round(nearSum*100)/100,
-    filled, totalRows,
-    at: now,
   };
-  // 值没变就不写（省 IO）
-  const old = hist[day];
-  if(old && old.total === rec.total && old.near === rec.near
-     && old.filled === rec.filled) {
-    _histLastDay = day; _histLastAt = now;
-    return;
-  }
-  hist[day] = rec;
-  // 只留最近 HIST_MAX_DAYS 天
-  const keys = Object.keys(hist).sort();
-  while(keys.length > HIST_MAX_DAYS){ delete hist[keys.shift()]; }
-  histSave(hist);
-  _histLastDay = day; _histLastAt = now;
+  snapSave({ base });
+  return base;
 }
-/* 取「昨日」：最近一个早于今天的记录 */
-function histPrev(){
-  const hist = histLoad();
-  const today = histToday();
-  const days = Object.keys(hist).filter(d=>d<today).sort();
-  if(!days.length) return null;
-  const d = days[days.length-1];
-  return { date:d, ...hist[d] };
+/* 取基准快照（只认「不是今天」的，否则对比没意义） */
+function snapBase(){
+  const s = snapLoad();
+  const b = s.base;
+  if(!b || !b.rows) return null;
+  if(b.date === snapToday()) return null;    // 今天的快照不能拿来自比
+  return b;
 }
-function renderHistoryTotals(todayTotal){
+/* 手动存档按钮 */
+function snapStoreNow(){
+  const b = snapCaptureCurrent("手动存档");
+  if(!b){ alert("现在没有任何可保存的金额（都是待填）"); return; }
+  render();
+  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}\n`
+      + `明天打开时，每个指数旁边会显示这个数，并算出两日合计。`);
+}
+function snapClear(){
+  if(!confirm("清除已存的基准快照？")) return;
+  try{ localStorage.removeItem(SNAP_KEY); }catch(e){}
+  render();
+}
+
+/* ---------- 昨日对比的显示 ---------- */
+/* 某一行在基准快照里的记录 */
+function snapRowOf(code){
+  const b = snapBase();
+  if(!b) return null;
+  return b.rows[String(code||"").toUpperCase()] || null;
+}
+/* 基准快照的日期（没有就空串） */
+function snapBaseDate(){
+  const b = snapBase();
+  return b ? b.date : "";
+}
+function s2md(ymd){
+  return ymd ? String(ymd).slice(5) : "";
+}
+/* 合计条：昨日合计 / 昨日+今日 / 每一行的小计 */
+function renderSnapTotals(todayTotal){
   const box = $("#histBox");
   if(!box) return;
-  const prev = histPrev();
-  if(!prev){
-    box.style.display = "none";
-    box.innerHTML = "";
-    return;
-  }
-  // 用户点了 × → 收起，但留一个「显示昨日」的小入口，不然就再也点不回来了
-  if(state.histBothOff){
+  const b = snapBase();
+  if(!b){
+    // 没有基准 → 显示「存为基准」入口（特殊情况手动存，明天就能对比）
+    const hasAny = Object.keys((snapLoad().base?.rows)||{}).length > 0;
     box.style.display = "";
-    box.innerHTML =
-      `<span class="histLab">昨日 ${prev.date.slice(5)}</span>`
-      + `<span class="histSum" style="color:var(--dim)">¥${prev.total}</span>`
-      + ` <button class="mini histBtn" data-hist="yesterday" title="展开">显示</button>`;
+    box.innerHTML = hasAny
+      ? `<span class="histLab">基准</span>`
+        + `<span class="histSum" style="color:var(--dim)">${snapLoad().base.date}（今天，明天生效）</span>`
+        + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
+        + ` <button class="mini histBtn" data-snap="clear" title="清除基准">×</button>`
+      : `<span class="histLab">往日对比</span>`
+        + `<span class="histSum" style="color:var(--dim)">没存基准</span>`
+        + ` <button class="mini histBtn" data-snap="store" title="把今天的每个指数金额存下来，明天用来对比">存为基准</button>`;
     return;
   }
   box.style.display = "";
-  const showBoth = !!state.histBoth;
-  const y = prev.total;
-  const sum = Math.round((y + todayTotal)*100)/100;
-  const md = prev.date.slice(5);          // MM-DD
-  if(!showBoth){
-    box.innerHTML =
-      `<span class="histLab">昨日 ${md}</span>`
-      + `<span class="histSum">¥${y}</span>`
-      + ` <button class="mini histBtn" data-hist="both" title="改成显示「昨日+今日」">+今日</button>`;
-  }else{
-    box.innerHTML =
-      `<span class="histLab">昨日+今日</span>`
-      + `<span class="histSum">¥${y} + ¥${Math.round(todayTotal*100)/100} = <b>¥${sum}</b></span>`
-      + ` <button class="mini histBtn" data-hist="yesterday" title="改回只看昨日">只看昨日</button>`
-      + ` <button class="mini histBtn" data-hist="off" title="收起">×</button>`;
-  }
+  const md = b.date.slice(5);
+  const sum = Math.round((b.total + todayTotal)*100)/100;
+  box.innerHTML =
+    `<span class="histLab">基准 ${md}</span>`
+    + `<span class="histSum">¥${b.total} + 今日 ¥${Math.round(todayTotal*100)/100} `
+    + `= <b>¥${sum}</b></span>`
+    + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
+    + ` <button class="mini histBtn" data-snap="clear" title="清除">×</button>`;
 }
 
 /* ---------- 选项卡 ---------- */
@@ -4240,19 +4281,15 @@ function switchTab(t){
 document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]");
   if(tb){ switchTab(tb.dataset.tab); return; }
-  /* 昨日 / 昨日+今日 合计的开关：
-       both       → 显示「昨日 + 今日 = 合计」
-       yesterday  → 只看昨日
-       off        → 收起
-     状态存到 state.histBoth，刷新后保持。 */
-  const hb=e.target.closest("[data-hist]");
-  if(hb){
-    const mode=hb.dataset.hist;
-    if(mode==="both") state.histBoth=true;
-    else if(mode==="yesterday") state.histBoth=false;
-    else { state.histBothOff=true; }
-    if(mode==="yesterday"||mode==="both") state.histBothOff=false;
-    save(); renderTotals(); return;
+  /* 往日快照的按钮：
+       store → 把今天每个指数的金额存成基准（明天用来对比）
+       clear → 清除基准 */
+  const sb=e.target.closest("[data-snap]");
+  if(sb){
+    const act=sb.dataset.snap;
+    if(act==="store") snapStoreNow();
+    else if(act==="clear") snapClear();
+    return;
   }
   const dg=e.target.closest("[data-diag]");
   if(dg && !e.target.closest("input")){ showDiag(dg.dataset.diag); return; }
@@ -6280,7 +6317,9 @@ loadSpot().then(ok=>{
 });
 /* 往日合计（data/history.json）—— 换设备/清缓存也能看到"昨日"。
    读完后重绘一次合计条。 */
-loadHistRemote().then(ok=>{ if(ok) renderTotals(); });
+/* 基准快照（data/snap.json）—— 换设备/清缓存后恢复昨日对比。
+   读完重绘一次，让每行的「基准¥N·两日¥M」出现。 */
+snapLoadRemote().then(ok=>{ if(ok) render(); });
 // spot.json 每 10 分钟重读（对齐 Actions 的 */10 cron）
 // ★ 它只做**收盘后的兜底**：spotQuote() 内部会拒绝非当天的数据，
 //   所以盘中这里基本什么都写不进去（会走「待填」输入框）。
