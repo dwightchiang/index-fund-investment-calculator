@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -6061,8 +6061,9 @@ Promise.all([loadPercentiles(), loadJiucai(), loadBaifenwei()]).then(()=>{
   cleanupPollutedLast();
   render();
 });
-/* 中证系指数的预写涨跌（data/spot.json）：Actions 每 5 分钟更新。
-   读完立刻用上 —— 这批代码直连永远拿不到，全靠它。 */
+/* 中证系指数的预写涨跌（data/spot.json）：Actions 每 10 分钟更新。
+   读完立刻用上 —— Worker（方案 B）不可用时，这批代码全靠它兜底。
+   注意：只填「还没有行情」的行，已有的实时价不动。 */
 loadSpot().then(ok=>{
   if(ok && Object.keys(SPOT.items||{}).length){
     // 对「还没有行情」的中证系代码，直接用预写值填上
@@ -6075,7 +6076,10 @@ loadSpot().then(ok=>{
     render();
   }
 });
-// spot.json 每 5 分钟重读（和 Actions 的 cron 节奏对齐）
+// spot.json 每 10 分钟重读（对齐 Actions 的 */10 cron）
+// ★ 注意顺序：Worker（方案 B）能实时拿中证官网数据，
+//   所以 spot.json 只是**兜底**。这里只在「该行还没有真行情」时才写进去，
+//   已有的实时价（src 不是中证官网·预写）绝不覆盖。
 setInterval(async ()=>{
   const ok = await loadSpot(true).catch(()=>false);
   if(!ok) return;
@@ -6085,13 +6089,20 @@ setInterval(async ()=>{
     const sp = spotQuote(it.code);
     if(!sp) return;
     const cur = quotes[it.code];
-    // 只在「原来没行情」或「预写值更新」时覆盖
-    if(!cur || cur.err || cur.spot || (sp.date && sp.date >= (cur.date||""))){
+    // 只有这几种情况才用预写值：
+    //   · 完全没有行情
+    //   · 之前是错误状态
+    //   · 当前值本身就是预写值（那就跟着文件更新）
+    // 实时价（腾讯/东财/中证官网直取）一律不覆盖
+    const isSpot = cur && cur.spot;
+    if(!cur || cur.err || isSpot){
+      // 预写值内部也要防回退：日期不能比现在旧
+      if(isSpot && cur.date && sp.date && sp.date < cur.date) return;
       putQuote(it.code, sp); n++;
     }
   });
   if(n) render();
-}, 5*60*1000);
+}, 10*60*1000);
 // 盘中每 10 分钟重读一次百分位文件（Action 会在盘中更新），
 // 这样不用手动刷新也能拿到当天的百分位。
 setInterval(async ()=>{

@@ -23,9 +23,10 @@ ok("★ 全失败不写文件（保留旧数据）", py.includes("放弃写入�
 
 ok("★ 有 workflow", fs.existsSync(".github/workflows/update-spot.yml"));
 const wf = fs.readFileSync(".github/workflows/update-spot.yml", "utf8");
-ok("★ 每 5 分钟粒度（cron 里有多个分钟位）",
-   /cron: "[0-9,]+ 1 \* \* 1-5"/.test(wf));
-ok("★ 覆盖交易时段（UTC 1-7 点）", /cron: ".*7 \* \* 1-5"/.test(wf));
+ok("★ 每 10 分钟一次（*/10）", /cron: "\*\/10 1-7 \* \* 1-5"/.test(wf));
+ok("★ 收盘后再补一次（15:10 北京 = 07:10 UTC）", /cron: "10 7 \* \* 1-5"/.test(wf));
+ok("★ 注释说明为什么用 10 分钟（Worker 已实时，spot 只兜底）",
+   wf.includes("Worker") && wf.includes("兜底"));
 ok("★ 有 push 重试（盘中频繁提交会撞车）", wf.includes("git push && break"));
 
 // 数据文件
@@ -62,11 +63,20 @@ const html = fs.readFileSync("index.html", "utf8");
 ok("★ 有 loadSpot", html.includes("async function loadSpot"));
 ok("★ 有 spotQuote 兜底", html.includes("function spotQuote"));
 ok("★ 启动时加载", /loadSpot\(\)\.then/.test(html));
-ok("★ 每 5 分钟重读", /5\*60\*1000/.test(html));
+ok("★ 每 10 分钟重读（对齐 Actions 的 */10）", /10\*60\*1000/.test(html));
 ok("★ 在代理之前用（比旧价可信）",
    html.indexOf("const sp = spotQuote(key);") < html.indexOf("// 1) 本地代理"));
 ok("★ prev 反推保证 (price/prev-1) 一致",
    html.includes("const prev = price / (1 + it.pct/100)"));
+
+// ★ 覆盖规则：Worker 的实时价不能被 spot 覆盖
+ok("★ 定时器只在「无行情/错误/本就是预写值」时写入",
+   html.includes("const isSpot = cur && cur.spot;")
+   && html.includes("if(!cur || cur.err || isSpot){"));
+ok("★ 启动时也不动已有真行情",
+   html.includes("if(quotes[it.code] && !quotes[it.code].err) return;"));
+ok("★ 预写值内部防回退（日期不能变旧）",
+   /if\(isSpot && cur\.date && sp\.date && sp\.date < cur\.date\) return;/.test(html));
 
 // 行为验证
 const spotFn = new Function(`
