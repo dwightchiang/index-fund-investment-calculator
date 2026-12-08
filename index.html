@@ -58,6 +58,15 @@
   .phead button{padding:4px 10px;font-size:12px;border-radius:8px}
   .phead button.on{background:var(--accent);color:#04263a;border-color:var(--accent);font-weight:600}
 
+  /* 昨日 / 昨日+今日 合计条（data-hist 开关控制） */
+  .histBox{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+           margin:-2px 0 8px;padding:5px 10px;border-radius:8px;
+           background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}
+  .histBox .histLab{font-size:12px;color:var(--dim);font-weight:600}
+  .histBox .histSum{font-size:13px;color:var(--fg);font-variant-numeric:tabular-nums}
+  .histBox .histSum b{font-size:15px;color:var(--accent)}
+  .histBox .histBtn{padding:2px 8px;font-size:11px;border-radius:999px}
+
   .note{font-size:12px;color:var(--gray);line-height:1.6;margin:8px 0 0}
   .ptime2{font-size:11px;color:var(--gray);margin:-2px 0 8px}
 
@@ -232,6 +241,7 @@
       <button id="toggle1">只看 &lt;5</button>
       <button id="btnCopy" title="把今天的金额清单复制成文字，可直接粘贴到微信/备忘录">复制</button>
     </div>
+    <div class="histBox" id="histBox" style="display:none"></div>
     <div class="ptime2" id="t1time">行情 —</div>
     <div class="ptime2" id="jcTime" style="color:var(--dim)"></div>
     <div class="filters" id="filters1">
@@ -458,7 +468,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08i";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -4065,12 +4075,153 @@ function renderTotals(){
   b1.className="badge"+((n1+nj)?"":" zero");
   b2.className="badge"+(n2?"":" zero");
 
+  // ★ 昨日 / 昨日+今日（开关控制）
+  //   顺便把今天的合计写进历史 —— 明天打开时，这条就是"昨日"。
+  //   只在「有一半以上的行拿到真实数据」时才记，避免把不可信的合计存进去。
+  histRecordToday(total, sn);
+  renderHistoryTotals(total);
+
   // 回撤的「重试无行情」：按钮上直接显示还有几个没行情
   const r2=$("#retry2");
   if(r2 && !r2.disabled){
     const na2=state.list2.filter(it=>{ const q=quotes[it.code]; return !q || q.err; }).length;
     r2.textContent = na2 ? `重试无行情 ${na2}` : "重试无行情";
     r2.classList.toggle("on", !!na2);
+  }
+}
+
+/* ---------- 昨日定投金额 / 昨日+今日 ----------
+   需求（2026-12-08）：一键开关显示昨日金额，再显示两日合计。
+
+   数据从哪来：每天首次算出「今日合计」时，把这一天的结果按日期存进
+   localStorage（HIST_KEY）。第二天打开，昨天那条就是"昨日"。
+
+   为什么存整份快照而不是只存一个数：
+     用户可以回看任意一天，也能看出那天哪些指数触发。存太多会爆
+     localStorage，所以只留最近 60 天、且只存必要字段（金额/分位/涨跌）。
+
+   ★ 只记录「有真实行情」的日子：如果某天大部分指数都是待填，
+     那个合计是不可信的，记下来会污染对比。用 filled/total 判断。 */
+const HIST_KEY = "dca-daily-history";
+const HIST_MAX_DAYS = 60;
+/* 远端历史（data/history.json）—— 换设备 / 清缓存后仍能看到往日合计。
+   本地 localStorage 优先（当天刚记的最准），远端只补本地没有的日子。 */
+let HIST_REMOTE = null;
+async function loadHistRemote(){
+  try{
+    const r = await fetchWithTimeout("data/history.json?_="+Date.now(), 10000);
+    if(!r.ok) return false;
+    const j = await r.json();
+    const days = (j && j.days) || {};
+    if(!Object.keys(days).length) return false;
+    HIST_REMOTE = days;
+    // 合并到本地：本地已有的不覆盖（本地是当天实时算的）
+    const hist = histLoad();
+    let n = 0;
+    Object.keys(days).forEach(d=>{
+      if(!hist[d] || !hist[d].filled || (days[d].filled||0) > (hist[d].filled||0)){
+        // 只在本地没有、或远端数据更完整时采用
+        if(!hist[d]){ hist[d] = days[d]; n++; }
+      }
+    });
+    if(n) histSave(hist);
+    return true;
+  }catch(e){ return false; }
+}
+function histLoad(){
+  try{
+    const j = JSON.parse(localStorage.getItem(HIST_KEY)||"{}");
+    return (j && typeof j==="object") ? j : {};
+  }catch(e){ return {}; }
+}
+function histSave(obj){
+  try{ localStorage.setItem(HIST_KEY, JSON.stringify(obj)); }catch(e){}
+}
+/* 今天（本地日期 YYYY-MM-DD） */
+function histToday(){
+  const d=new Date(), p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+/* 把今天的合计写进历史。只在「有足够多真实数据」时记。
+   ★ 防抖：renderTotals 会被频繁调用（每来一条行情重绘一次），
+     不能每次都写 localStorage。同一天内的值变化时最多 5 秒写一次。 */
+let _histLastAt = 0, _histLastDay = "";
+function histRecordToday(total, nearSum){
+  const day = histToday();
+  const now = Date.now();
+  if(day === _histLastDay && now - _histLastAt < 5000) return;
+  const rows = state.list1.filter(it=>{
+    const r = calcRow(it);
+    return !r.isJC && r.tag!=="na" && r.min!==null;
+  });
+  const filled = rows.length;
+  const totalRows = state.list1.filter(it=>{ const r=calcRow(it); return !r.isJC; }).length;
+  // 少于一半有数据 → 不可信，不记
+  if(totalRows===0 || filled/totalRows < 0.5) return;
+  const hist = histLoad();
+  const rec = {
+    total: Math.round(total*100)/100,
+    near: Math.round(nearSum*100)/100,
+    filled, totalRows,
+    at: now,
+  };
+  // 值没变就不写（省 IO）
+  const old = hist[day];
+  if(old && old.total === rec.total && old.near === rec.near
+     && old.filled === rec.filled) {
+    _histLastDay = day; _histLastAt = now;
+    return;
+  }
+  hist[day] = rec;
+  // 只留最近 HIST_MAX_DAYS 天
+  const keys = Object.keys(hist).sort();
+  while(keys.length > HIST_MAX_DAYS){ delete hist[keys.shift()]; }
+  histSave(hist);
+  _histLastDay = day; _histLastAt = now;
+}
+/* 取「昨日」：最近一个早于今天的记录 */
+function histPrev(){
+  const hist = histLoad();
+  const today = histToday();
+  const days = Object.keys(hist).filter(d=>d<today).sort();
+  if(!days.length) return null;
+  const d = days[days.length-1];
+  return { date:d, ...hist[d] };
+}
+function renderHistoryTotals(todayTotal){
+  const box = $("#histBox");
+  if(!box) return;
+  const prev = histPrev();
+  if(!prev){
+    box.style.display = "none";
+    box.innerHTML = "";
+    return;
+  }
+  // 用户点了 × → 收起，但留一个「显示昨日」的小入口，不然就再也点不回来了
+  if(state.histBothOff){
+    box.style.display = "";
+    box.innerHTML =
+      `<span class="histLab">昨日 ${prev.date.slice(5)}</span>`
+      + `<span class="histSum" style="color:var(--dim)">¥${prev.total}</span>`
+      + ` <button class="mini histBtn" data-hist="yesterday" title="展开">显示</button>`;
+    return;
+  }
+  box.style.display = "";
+  const showBoth = !!state.histBoth;
+  const y = prev.total;
+  const sum = Math.round((y + todayTotal)*100)/100;
+  const md = prev.date.slice(5);          // MM-DD
+  if(!showBoth){
+    box.innerHTML =
+      `<span class="histLab">昨日 ${md}</span>`
+      + `<span class="histSum">¥${y}</span>`
+      + ` <button class="mini histBtn" data-hist="both" title="改成显示「昨日+今日」">+今日</button>`;
+  }else{
+    box.innerHTML =
+      `<span class="histLab">昨日+今日</span>`
+      + `<span class="histSum">¥${y} + ¥${Math.round(todayTotal*100)/100} = <b>¥${sum}</b></span>`
+      + ` <button class="mini histBtn" data-hist="yesterday" title="改回只看昨日">只看昨日</button>`
+      + ` <button class="mini histBtn" data-hist="off" title="收起">×</button>`;
   }
 }
 
@@ -4089,6 +4240,20 @@ function switchTab(t){
 document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]");
   if(tb){ switchTab(tb.dataset.tab); return; }
+  /* 昨日 / 昨日+今日 合计的开关：
+       both       → 显示「昨日 + 今日 = 合计」
+       yesterday  → 只看昨日
+       off        → 收起
+     状态存到 state.histBoth，刷新后保持。 */
+  const hb=e.target.closest("[data-hist]");
+  if(hb){
+    const mode=hb.dataset.hist;
+    if(mode==="both") state.histBoth=true;
+    else if(mode==="yesterday") state.histBoth=false;
+    else { state.histBothOff=true; }
+    if(mode==="yesterday"||mode==="both") state.histBothOff=false;
+    save(); renderTotals(); return;
+  }
   const dg=e.target.closest("[data-diag]");
   if(dg && !e.target.closest("input")){ showDiag(dg.dataset.diag); return; }
   // 回撤块里的「重试」：
@@ -6113,6 +6278,9 @@ loadSpot().then(ok=>{
     render();
   }
 });
+/* 往日合计（data/history.json）—— 换设备/清缓存也能看到"昨日"。
+   读完后重绘一次合计条。 */
+loadHistRemote().then(ok=>{ if(ok) renderTotals(); });
 // spot.json 每 10 分钟重读（对齐 Actions 的 */10 cron）
 // ★ 它只做**收盘后的兜底**：spotQuote() 内部会拒绝非当天的数据，
 //   所以盘中这里基本什么都写不进去（会走「待填」输入框）。
