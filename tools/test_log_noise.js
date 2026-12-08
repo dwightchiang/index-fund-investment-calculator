@@ -87,11 +87,10 @@ ok("★ 过期后重新尝试", p404.proxyKnown404("931247") === false);
 console.log("\n--- ③ 同花顺 404 黑名单 ---");
 ok("★ 有 THS_404 记录", html.includes("const THS_404"));
 ok("★ 有 thsKnown404 判断", html.includes("function thsKnown404"));
-ok("★ 进来先判 88 板块白名单（非板块零请求）",
-   /async function fetchTHS\(code\)\{[\s\S]{0,400}88\\d\{4\}/.test(html));
-ok("★ 非 88 代码直接抛错，不发请求",
-   /if\(!\/\^88\\d\{4\}\$\/\.test\(c\)\) throw new Error\("同花顺不支持此代码"\)/.test(html));
-ok("★ 只保留 bk_ 前缀", /const prefix = "bk"/.test(html));
+ok("★ 进来先判白名单（1B/88/39 才试，其它零请求）",
+   html.includes('if(!is1B && !is88 && !is6) throw new Error("同花顺不支持此代码")'));
+ok("★ 88 板块走 bk_，1B 与深市走 zs_",
+   /const prefixes = is88 \? \["bk"\] : \["zs"\]/.test(html));
 ok("★ 12 小时后过期", /THS_404_TTL = 12\*3600\*1000/.test(html));
 
 const ths = new Function(`

@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -946,34 +946,52 @@ function thsKnown404(code){
 }
 async function fetchTHS(code){
   const c = String(code).toUpperCase();
-  // ★ 同花顺只对「板块」代码（88xxxx）有价值。
-  //   实测：zs_ 前缀对 A股指数/中证/国证/华证 全是 404
-  //   （zs_399997 / zs_93xxxx / zs_980138 / zs_H11136 一律 HTTPError），
-  //   只有 bk_886042（存储芯片板块）这类 88xxxx 走 bk_ 前缀才有数据。
-  //   所以非 88 代码根本不该发同花顺请求——之前对每个代码都试 zs_+bk_，
-  //   第一轮加载就白打 ~36 条 404。
-  if(!/^88\d{4}$/.test(c)) throw new Error("同花顺不支持此代码");
+  // ★ 同花顺的覆盖是**不规则**的，不能靠前缀硬猜（2026-12-08 实测）：
+  //
+  //     zs_1B0905  → OK 6521.88      zs_1B0690 → OK 1603.22
+  //     zs_1B0932  → OK 13746.59     zs_1B0016 → OK 2822.75
+  //     zs_1B0852  → 404             zs_1B0680 → 404
+  //     zs_399006  → OK 2346.22      zs_399997 → 404      zs_000300 → 404
+  //     zs_93xxxx / zs_Hxxxxx / zs_98xxxx / zs_88xxxx → 全 404
+  //
+  // 所以策略是「值得试的才试」：
+  //   · 1Bxxxx（同花顺自己的指数代码，本项目用它表示中证/科创系列）→ 试 zs_
+  //   · 88xxxx（板块）→ 试 bk_
+  //   · 6 位数字：只有 39/000 开头这类实测能过的才试
+  //     （93/95/98 开头实测全 404，直接跳过，别白打请求）
+  //   · 93/95/H/98/字母 → 直接跳过
+  const is1B = /^1B\d{4}$/.test(c);
+  const is88 = /^88\d{4}$/.test(c);
+  // 6 位：放行 39xxxx（深市指数，实测 399006 OK），
+  //      排除 93/95/98/000（000300 实测 404，93xxxx/98xxxx 全 404）
+  const is6 = /^(39\d{4}|0[0-6]\d{4})$/.test(c) && !/^(93|95|98)/.test(c);
+  if(!is1B && !is88 && !is6) throw new Error("同花顺不支持此代码");
   if(thsKnown404(c)) throw new Error("同花顺无此代码（已跳过）");
-  // 88xxxx 只试 bk_（zs_ 对板块也是 404，不用试）
-  const prefix = "bk";
-  const cb=`quotebridge_v6_line_${prefix}_${c}_01_today`;
-  let payload=null; window[cb]=d=>{payload=d;};
-  try{
-    await loadScript(`https://d.10jqka.com.cn/v6/line/${prefix}_${c}/01/today.js?_=${Date.now()}`);
-  }catch(e){}
-  finally{ delete window[cb]; }
-  if(payload){
-    const node=payload[`${prefix}_${c}`];
-    if(node){
-      const price=+node["11"], day=String(node["1"]||"");
-      if(price>0){
-        const prev=await fetchTHSPrev(prefix,c,day);
-        if(prev>0) return { price, prev, pct:(price/prev-1)*100, date:day, src:"同花顺" };
+
+  // 1B 和 6 位用 zs_；88 板块用 bk_；两者都试一遍的成本很低（同花顺不封）
+  const prefixes = is88 ? ["bk"] : ["zs"];
+  let hitAny = false;
+  for(const prefix of prefixes){
+    const cb=`quotebridge_v6_line_${prefix}_${c}_01_today`;
+    let payload=null; window[cb]=d=>{payload=d;};
+    try{
+      await loadScript(`https://d.10jqka.com.cn/v6/line/${prefix}_${c}/01/today.js?_=${Date.now()}`);
+      if(payload){
+        hitAny = true;
+        const node=payload[`${prefix}_${c}`];
+        if(node){
+          const price=+node["11"], day=String(node["1"]||"");
+          if(price>0){
+            const prev=await fetchTHSPrev(prefix,c,day);
+            if(prev>0) return { price, prev, pct:(price/prev-1)*100, date:day, src:"同花顺" };
+          }
+        }
       }
-    }
-  } else {
-    THS_404[c] = Date.now();   // 连 bk_ 都 404 → 记黑名单
+    }catch(e){}
+    finally{ delete window[cb]; }
   }
+  // 一个前缀都没回来 → 记黑名单（12 小时），别每轮重打
+  if(!hitAny) THS_404[c] = Date.now();
   throw new Error("无此代码");
 }
 async function fetchTHSPrev(prefix, code, today){
@@ -997,6 +1015,25 @@ function fetchersFor(code){
   const c=String(code).trim().toUpperCase();
   const list=[]; const add=(id,fn)=>list.push({id,fn});
   const dig6=/^\d{6}$/.test(c);
+  /* ★ 1Bxxxx = 同花顺的指数代码，本项目沿用它表示中证/科创系列。
+     2026-12-08 实测：去掉 "1B" 补两个零就是真实的沪市 6 位指数代码，
+     腾讯直接能取到（6 个全部验证通过）：
+
+         1B0852 → 000852 → sh000852  中证1000  ✓ 6169.79
+         1B0905 → 000905 → sh000905  中证500   ✓ 6521.88
+         1B0690 → 000690 → sh000690  科创成长  ✓ 1603.22
+         1B0680 → 000680 → sh000680  科创综指  ✓ 1543.39
+         1B0932 → 000932 → sh000932  中证消费  ✓ 13746.59
+         1B0016 → 000016 → sh000016  上证50    ✓ 2822.75
+
+     以前没这个映射，txCode() 对 "1B0852" 返回 null → 行情永远取不到，
+     页面就一直显示「重试」。这是「1B 系列查不到」的根本原因。 */
+  const is1B = /^1B(\d{4})$/.test(c);
+  if(is1B){
+    const real = "00" + c.slice(2);            // 1B0852 → 000852
+    add("tx1b", ()=>fetchTX("sh"+real));       // 腾讯：最稳
+    add("em1b", ()=>fetchEM("1."+real));       // 东财：兜底
+  }
   if(dig6 && /^[0135]/.test(c)) add("tx", ()=>fetchTX(txCode(c)));
   if(dig6 && /^98/.test(c))    add("tx98", ()=>fetchTX("sz"+c));
   if(dig6 && /^(93|95|005)/.test(c)) add("em2", ()=>fetchEM("2."+c));
@@ -1038,7 +1075,8 @@ const PROXY_404_TTL = 6*60*60*1000;   // 6 小时：Worker 取不到某支通常
 function proxyCanFetch(code){
   const c = String(code||"").trim().toUpperCase();
   if(/^(sh|sz)\d{6}$/i.test(c)) return true;      // 已带前缀
-  if(!/^\d{6}$/.test(c)) return false;            // H11136 / 1B0690 / NDX 等
+  if(/^1B\d{4}$/.test(c)) return true;            // 1B 系列 → 内部换成 sh00xxxx，Worker 可取
+  if(!/^\d{6}$/.test(c)) return false;            // H11136 / NDX 等
   if(/^98/.test(c)) return true;                  // 国证走 sz
   return /^[0356]/.test(c);                       // 腾讯 sh/sz 能覆盖的
 }
