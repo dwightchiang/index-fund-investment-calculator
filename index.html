@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08g";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08h";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1074,13 +1074,23 @@ const PROXY_404_TTL = 6*60*60*1000;   // 6 小时：Worker 取不到某支通常
        · 6 位、以 0/3/5/6 开头 → 腾讯 sh/sz  ✅
        · 98xxxx                → 腾讯 sz       ✅
        · 其它（93/95/H/1B/字母）→ 大概率 404   ✗ */
+/* Worker 能不能取到这个代码。
+   ★ 12-07 起初是「静态判死」——为了少发 404 请求。
+     但 12-08 把 Worker 改成走东财 stock/get 之后，它**已经能取 93xxxx/Hxxxxx**
+     （实测 931139/930598/931079/931247/H11059/H11136 全部拿到当天数据）。
+     旧逻辑把这些代码在**发请求前**就判死，导致页面永远显示「待填」——
+     即使 Worker 明明能取到。这是「这几个还是获取不到」的真正原因。
+   现在只排除 Worker 明确做不到的：字母代码（NDX/QQQ 等它在 tries 里没有）。
+   其余全部放行，让 Worker 自己回答（失败会记 proxyNotFound，6 小时后重试）。 */
 function proxyCanFetch(code){
   const c = String(code||"").trim().toUpperCase();
+  if(!c) return false;
   if(/^(sh|sz)\d{6}$/i.test(c)) return true;      // 已带前缀
-  if(/^1B\d{4}$/.test(c)) return true;            // 1B 系列 → 内部换成 sh00xxxx，Worker 可取
-  if(!/^\d{6}$/.test(c)) return false;            // H11136 / NDX 等
-  if(/^98/.test(c)) return true;                  // 国证走 sz
-  return /^[0356]/.test(c);                       // 腾讯 sh/sz 能覆盖的
+  if(/^1B\d{4}$/.test(c)) return true;            // 1B 系列
+  if(/^\d{6}$/.test(c)) return true;              // 所有 6 位数字（含 93/95/98/000）
+  if(/^H\d{5}$/.test(c)) return true;             // 华证 Hxxxxx（emSingle 拿得到）
+  if(/^HS/.test(c)) return true;                  // 港股指数
+  return false;                                   // 纯字母（NDX/QQQ）→ Worker 没有这条路
 }
 function proxyKnown404(key){
   if(!proxyCanFetch(key)) return true;            // 静态判死，不用等 404

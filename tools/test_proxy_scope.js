@@ -35,23 +35,28 @@ const yes = [
   ["1B0852", "1B 系列（内部换成 sh000852）"],
   ["sh000300", "已带前缀"],
   ["sz399006", "已带前缀"],
+  // ★ 12-08 起 Worker 走东财 stock/get，这些都能取到（实测全部成功）
+  ["931139", "中证 93xxxx（Worker 实测可取）"],
+  ["931068", "中证 93xxxx（Worker 实测可取）"],
+  ["930641", "中证 93xxxx（Worker 实测可取）"],
+  ["931071", "中证 93xxxx（Worker 实测可取）"],
+  ["931719", "中证 93xxxx（Worker 实测可取）"],
+  ["931079", "中证 93xxxx（Worker 实测可取）"],
+  ["930713", "中证 93xxxx"],
+  ["950090", "中证 95xxxx"],
+  ["932365", "中证 93xxxx"],
+  ["H11136", "华证 Hxxxxx（Worker 实测可取）"],
+  ["H11059", "华证 Hxxxxx（Worker 实测可取）"],
+  ["HSTECH", "港股指数"],
 ];
 for (const [c, note] of yes) {
   ok(`  ${c.padEnd(9)} → 可请求  (${note})`, can(c) === true);
 }
 
 const no = [
-  ["931139", "中证 93xxxx（实测 404）"],
-  ["931068", "中证 93xxxx（实测 404）"],
-  ["930641", "中证 93xxxx（实测 404）"],
-  ["931071", "中证 93xxxx（实测 404）"],
-  ["930713", "中证 93xxxx（实测 404）"],
-  ["950090", "中证 95xxxx"],
-  ["H11136", "华证 Hxxxxx（实测 404）"],
-  ["H11059", "华证 Hxxxxx（实测 404）"],
-  ["932365", "中证 93xxxx"],
-  ["NDX", "美股字母"],
-  ["HSTECH", "港股字母"],
+  ["NDX", "美股字母（Worker 没有这条路）"],
+  ["QQQ", "美股 ETF"],
+  ["KHCX", "美股字母"],
 ];
 for (const [c, note] of no) {
   ok(`  ${c.padEnd(9)} → 跳过    (${note})`, can(c) === false);
@@ -73,8 +78,10 @@ const PROXY_404_TTL = 6*60*60*1000;
 return { proxyKnown404, mark: k => { proxyNotFound[k] = Date.now(); } };
 `)();
 
-ok("★ H11136 静态跳过（不用等 404）", p404.proxyKnown404("H11136") === true);
-ok("★ 931139 静态跳过", p404.proxyKnown404("931139") === true);
+ok("★ H11136 现在会请求 Worker（东财单只实测可取）",
+   p404.proxyKnown404("H11136") === false);
+ok("★ 931139 现在会请求 Worker", p404.proxyKnown404("931139") === false);
+ok("★ 纯字母的 NDX 仍静态跳过", p404.proxyKnown404("NDX") === true);
 ok("★ 399997 允许请求", p404.proxyKnown404("399997") === false);
 p404.mark("399997");
 ok("★ 399997 真返回 404 后，也记住并跳过", p404.proxyKnown404("399997") === true);
