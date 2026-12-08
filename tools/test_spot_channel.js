@@ -82,22 +82,56 @@ ok("★ 预写值内部防回退（日期不能变旧）",
 // 行为验证
 const spotSrc = html.slice(html.indexOf("function spotQuote"),
                             html.indexOf("async function loadPercentiles"));
-const mkSpot = (SPOT) => new Function("SPOT", spotSrc + "\nreturn spotQuote;")(SPOT);
-const todayStr = (() => {
+
+function lastClosedTradingYmdDash(now){
+  const d = new Date(now || Date.now());
+  const hm = d.getHours()*100 + d.getMinutes();
+  const isWeekday = d.getDay()>=1 && d.getDay()<=5;
+  const iso = x => `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
+  if(isWeekday && hm >= 1610) return iso(d);
+  d.setDate(d.getDate()-1);
+  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
+  return iso(d);
+}
+function tradingNow(){
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  if(d.getDay()===0 || d.getDay()===6) return false;
+  const m = d.getHours()*60 + d.getMinutes();
+  return (m >= 570 && m <= 690) || (m >= 780 && m <= 900);
+}
+
+const mkSpot = (SPOT) => new Function("SPOT", "\nfunction lastClosedTradingYmdDash(now){\n  const d = new Date(now || Date.now());\n  const hm = d.getHours()*100 + d.getMinutes();\n  const isWeekday = d.getDay()>=1 && d.getDay()<=5;\n  const iso = x => x.getFullYear()+\"-\"+String(x.getMonth()+1).padStart(2,\"0\")+\"-\"+String(x.getDate()).padStart(2,\"0\");\n  if(isWeekday && hm >= 1610) return iso(d);\n  d.setDate(d.getDate()-1);\n  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);\n  return iso(d);\n}\nfunction tradingNow(){\n  const d = new Date();\n  if(d.getDay()===0 || d.getDay()===6) return false;\n  const m = d.getHours()*60 + d.getMinutes();\n  return (m >= 570 && m <= 690) || (m >= 780 && m <= 900);\n}\n" + spotSrc + "\nreturn spotQuote;")(SPOT);
+// ★ 用「最近已收盘交易日」而不是「今天」：
+//   凌晨跑测试时今天是 12-09，但 spot 数据是 12-08 的收盘值，
+//   新规则接受它。写死"今天"会在跨零点时误判。
+const closedStr = (() => {
+  const now = new Date();
+  const hm = now.getHours() * 100 + now.getMinutes();
+  const isWeekday = now.getDay() >= 1 && now.getDay() <= 5;
+  const inSession = isWeekday && ((hm >= 930 && hm <= 1130) || (hm >= 1300 && hm <= 1500));
+  const p = (x) => String(x).padStart(2, "0");
+  if (inSession) {
+    return `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}`;
+  }
+  const d = new Date(now);
+  if (!(isWeekday && hm >= 1610)) {
+    d.setDate(d.getDate() - 1);
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  }
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
 })();
 const SPOT_STUB = { items: {
-  "931139": { name:"CS消费50", date: todayStr, close:15573.8, pct:2.49 },
-  "H11136": { name:"中国互联网", date: todayStr, close:3156.96, pct:1.55 },
-  "000905": { name:"中证500", date: todayStr, close:6354.94, pct:-0.94 },
+  "931139": { name:"CS消费50", date: closedStr, close:15573.8, pct:2.49, src:"腾讯批量" },
+  "H11136": { name:"中国互联网", date: closedStr, close:3156.96, pct:1.55, src:"中证官网" },
+  "000905": { name:"中证500", date: closedStr, close:6354.94, pct:-0.94, src:"腾讯批量" },
 } };
 const spotQuote = mkSpot(SPOT_STUB);
 const q = spotQuote("931139");
 ok("★ spotQuote 返回完整报价", q && q.price > 0 && q.pct === 2.49, JSON.stringify(q));
-eq("  date 是 8 位的今天", q.date, todayStr.replace(/-/g, ""));
-ok("  src 标注来源（严格模式只接受当天，所以就是中证官网）",
-   q.src === "中证官网", q.src);
+eq("  date 是 8 位的收盘日", q.date, closedStr.replace(/-/g, ""));
+ok("  src 保留真实来源", q.src === "腾讯批量·预写", q.src);
+ok("  src 保留 spot.json 里的真实来源（腾讯批量/中证官网）",
+   q.src === "腾讯批量·预写" || q.src === "中证官网·预写", q.src);
 ok("★ 严格模式：不再输出 staleDay 字段（非当天直接返回 null）",
    q.staleDay === undefined, String(q.staleDay));
 // (price/prev-1) 必须算回原 pct

@@ -20,8 +20,8 @@ console.log("--- ① 接线 ---");
 ok("★ 有 cacheOk 函数", html.includes("const cacheOk = (c)=>{"));
 ok("★ 盘中 90 秒", /if\(inSession0\) return age < 90000;/.test(html));
 ok("★ 午休 10 分钟", /if\(isLunch\)\s+return age < 10\*60\*1000;/.test(html));
-ok("★ 收盘后：有日期时只认今天",
-   /if\(d8\) return d8 === todayYmd8;/.test(html));
+ok("★ 收盘后：认「最近已收盘交易日」（跨零点不作废）",
+   /if\(d8\) return d8 >= closedYmd8;/.test(html));
 ok("★ force 时跳过缓存", /if\(force\) return false;/.test(html));
 ok("★ 注释引用了用户原话", html.includes("收盘以后不会变动了"));
 
@@ -30,7 +30,7 @@ console.log("\n--- ② 缓存判定 ---");
 const src = slice("  const now0 = Date.now();", "  const todo=codes.filter");
 const judge = (opts) => {
   const { inSession, isLunch, quoteAgeMs, quoteDate, force, nowTime } = opts;
-  const F = new Function("inSession0", "isLunch", "force", "todayYmd8", "quotes", "c", "now0", `
+  const F = new Function("inSession0", "isLunch", "force", "todayYmd8", "closedYmd8", "quotes", "c", "now0", `
     const cacheOk = (c)=>{
       if(force) return false;
       const q = quotes[c];
@@ -39,13 +39,13 @@ const judge = (opts) => {
       if(inSession0) return age < 90000;
       if(isLunch)    return age < 10*60*1000;
       const d8 = String(q.date||"").replace(/[^\\d]/g,"");
-      if(d8) return d8 === todayYmd8;
+      if(d8) return d8 >= closedYmd8;
       return age < 2*3600*1000;
     };
     return cacheOk;
   `);
   const quotes = { X: { at: 1000000 - quoteAgeMs, date: quoteDate || "" } };
-  const fn = F(inSession, isLunch, force, "20261208", quotes, "X", 1000000);
+  const fn = F(inSession, isLunch, force, "20261208", "20261208", quotes, "X", 1000000);
   return fn("X");
 };
 

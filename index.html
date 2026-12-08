@@ -472,7 +472,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1953,32 +1953,47 @@ function spotQuote(code){
   const price = typeof it.close==="number" ? it.close : null;
   if(!(price>0)) return null;
   const d8 = String(it.date||"").replace(/-/g,"");
-  // ★★★ 严格模式：不是**今天**的数据，一律不返回（返回 null）。
-  //
-  //   为什么必须这样（2026-12-08 血的教训）：
-  //     中证官网的 index-perf 是**日线收盘接口**，当天数据要 15:00 之后才有。
-  //     白天跑出来的 spot.json，date 是**前一交易日**。
-  //     拿它当「当日跌幅」代入 (5 − 分位 + 当日跌幅)，方向可能完全相反：
-  //
-  //       中证白酒  spot(12-07) +4.25%  vs  真实(12-08) −1.46%
-  //         → 公式里一个减、一个加，金额差得离谱
-  //       中证新能  spot −0.82%          vs  真实 +1.15%
-  //       CS新能车  spot −0.86%          vs  真实 +1.40%
-  //
-  //   宁可让界面显示「待填」输入框（用户手填一次就懂了），
-  //   也绝不能用昨天的数字算出一笔看似正确的金额 —— 那是真金白银。
-  const t = new Date();
-  const today8 = ""+t.getFullYear()
-    + String(t.getMonth()+1).padStart(2,"0")
-    + String(t.getDate()).padStart(2,"0");
-  if(d8 !== today8) return null;      // 非当天 → 拒绝，交给输入框
+  /* ★★★ 日期校验（2026-12-09 修正）
+     规则：只接受「**最近一个已收盘交易日**」的数据，比它更旧才拒绝。
+
+     为什么不再要求「必须等于今天」：
+       0 点一过，「今天」就变成新的一天，而 spot.json 里存的还是
+       昨天收盘的数据 —— 于是 00:53 打开页面，所有指数全变「待填」，
+       明明数据就在文件里。用户截图就是这个情况。
+       （12-08 深夜改严格模式时只想到"别用旧数据算钱"，
+         没想到跨零点会把刚生成的当日数据也一起否掉。）
+
+     为什么仍然要拒绝更旧的数据：
+       中证官网 index-perf 是日线接口，盘中拿到的是**前一交易日**。
+       拿 12-07 的涨跌当 12-08 的当日跌幅，方向可能完全相反
+       （实测中证白酒 +4.25% vs 真实 −1.46%），会算错钱。
+       所以「最近一个已收盘交易日」是安全边界：
+         · 现在是 12-09 凌晨 → 最近已收盘交易日是 12-08 → 12-08 的数据可用 ✅
+         · 现在是 12-09 盘中 → 最近已收盘交易日是 12-08 → 12-08 不可用
+           （因为 12-09 已经开盘，需要的是 12-09 的涨跌）❌
+         · 现在是 12-09 收盘后 → 最近已收盘交易日是 12-09 → 12-09 可用 ✅
+    */
+  const closed8 = (()=>{
+    const iso = lastClosedTradingYmdDash();          // YYYY-MM-DD
+    return iso.replace(/-/g,"");
+  })();
+  // 盘中（交易时段）时，期望的是「今天」的涨跌，不接受昨天收盘的
+  const want8 = tradingNow() ? (()=>{
+    const t = new Date();
+    return ""+t.getFullYear()
+      + String(t.getMonth()+1).padStart(2,"0")
+      + String(t.getDate()).padStart(2,"0");
+  })() : closed8;
+  if(d8 !== want8) return null;      // 不是期望交易日 → 拒绝，交给输入框
   const prev = price / (1 + it.pct/100);
   if(!(prev>0)) return null;
   return {
     price, prev, pct: it.pct,
     date: d8,
-    src: "中证官网",
+    // 标注真实来源（spot.json 可能是腾讯批量、中证官网、或手动生成）
+    src: (it.src ? String(it.src) : "spot") + "·预写",
     spot: true,
+    spotDate: d8,                 // 这条数据是哪天的，界面上可以显示
   };
 }
 
@@ -5257,6 +5272,8 @@ async function refreshQuotes(scope, force){
     const d=new Date(), p=n=>String(n).padStart(2,"0");
     return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
   })();
+  // 最近一个「已收盘交易日」的 8 位日期（周五收盘后到周日都算周五）
+  const closedYmd8 = lastClosedTradingYmdDash().replace(/-/g,"");
   const inSession0 = tradingNow();
   // 午休：工作日 11:30-13:00
   const isLunch = (()=>{
@@ -5272,13 +5289,14 @@ async function refreshQuotes(scope, force){
     if(inSession0) return age < 90000;          // 盘中：90 秒
     if(isLunch)    return age < 10*60*1000;     // 午休：10 分钟
     // 收盘后 / 周末：
-    //   · 拿到的是「今天的收盘数据」→ 今天不会再变了，一直复用
-    //   · 拿到的是「旧日期的数据」    → 说明今天还没取到，必须重新请求
-    //     （否则收盘后永远拿着昨天的价，永远刷不出今天的）
+    //   · 拿到的是「最近已收盘交易日的数据」→ 不会再变了，一直复用
+    //     （★ 2026-12-09 修正：原来要求"必须等于今天"，
+    //       结果零点一过，昨天收盘的数据就全部失效、反复重请）
+    //   · 拿到的是「更旧的数据」→ 说明还没取到最新的，必须重新请求
     //   · 完全没日期（失败行 / 部分源不返回）→ 给 2 小时兜底，
     //     避免每轮都去撞一个注定失败的代码（实测会卡 43 秒）
     const d8 = String(q.date||"").replace(/[^\d]/g,"");
-    if(d8) return d8 === todayYmd8;
+    if(d8) return d8 >= closedYmd8;
     return age < 2*3600*1000;
   };
   const todo=codes.filter(c=>!NO_QUOTE.has(c) && !cacheOk(c));
