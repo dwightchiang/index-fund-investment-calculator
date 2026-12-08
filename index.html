@@ -472,7 +472,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08k";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08l";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1208,8 +1208,12 @@ function normQuote(j){
            src:(j.src||"代理")+"·代理" };
 }
 async function fetchViaProxyRaw(code){
-  // Worker 里东财偶尔要 5–10 秒（雪球 cookie 失败那步会拖时间），8 秒会误判超时
-  const r = await fetchWithTimeout(withCode(proxyUrl(), code), 20000);
+  /* ★ 超时从 20 秒放宽到 45 秒。
+     实测东财单只接口「时快时慢」，同一个代码：
+       980138 第 1 次 6.9 秒成功 / 第 2 次 53 秒超时 / 第 3 次 26 秒成功
+     Worker 内部现在是 2 轮 × 3 镜像、单次 5 秒，最坏约 30 秒。
+     页面只等 20 秒会把它判成失败 —— 用户看到「待填」，其实再多几秒就有数。 */
+  const r = await fetchWithTimeout(withCode(proxyUrl(), code), 45000);
   if(!r.ok) throw new Error("proxy-"+r.status);
   let j=null;
   try{ j = await r.json(); }catch(e){ throw new Error("proxy-返回的不是 JSON（地址可能填成了网页/自检页）"); }

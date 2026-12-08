@@ -261,7 +261,7 @@ async function ths(code) {
 /* 东财单只接口 stock/get —— 中证/华证系列的**实时**行情（Worker 里用）
  *
  * ★ 为什么用这个而不是 ulist：
- *     ulist（批量）在你本机被东财限流得很凶（RemoteDisconnected），
+ *     ulist（批量）被东财限流得很凶（RemoteDisconnected），
  *     但 **stock/get（单只）经常能过** —— 实测 931139/930598/931071
  *     都能拿到 f43(最新价) / f60(昨收) / f170(涨跌幅)。
  *   Worker 的出口 IP 和你的本地 IP 不同，因此在这里请求成功率更高。
@@ -276,48 +276,56 @@ async function ths(code) {
  * ★ f86 是**秒级 epoch**，不是日期字符串！
  *   直接 replace(/\D/g,"") 会得到 "17967185" 这种 8 位假日期
  *   → 页面显示 1796-71-85。必须转成 YYYYMMDD。
+ *
+ * ★★ 实测东财单只接口「时快时慢」，同一个代码：
+ *      980138 第 1 次 6.9 秒成功 / 第 2 次 53 秒超时 / 第 3 次 26 秒成功
+ *   所以这里做 **2 轮 × 3 镜像 = 最多 6 次尝试**，
+ *   单次 5 秒超时。总预算约 30 秒，成功一次就返回。
+ *   （页面等 30~40 秒，太短会误判为失败。）
  */
-
 async function emSingle(secid) {
   const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com",
                  "push2delay.eastmoney.com"];
-  for (const h of hosts) {
-    try {
-      const url = `https://${h}/api/qt/stock/get?secid=${secid}`
-        + `&fields=f43,f57,f58,f60,f169,f170,f86&fltt=2&invt=2`;
-      const txt = await (await fetchText(url, "https://quote.eastmoney.com/", null, 6000)).text();
-      const j = JSON.parse(txt.replace(/^[^(]*\(/, "").replace(/\)\s*;?\s*$/, ""));
-      const d = (j && j.data) || null;
-      if (!d) continue;
-      const price = +d.f43;
-      const prev = +d.f60;
-      if (!(price > 0)) continue;
-      // 涨跌幅：优先用字段，没有就用 price/prev 算
-      let pct = d.f170 == null ? null : +d.f170;
-      let p = prev;
-      if (pct == null || !isFinite(pct)) {
-        if (!(prev > 0)) continue;
-        pct = (price / prev - 1) * 100;
-      } else if (!(p > 0)) {
-        p = price / (1 + pct / 100);          // 反推，保证 (price/prev-1) 一致
+  // 两轮：第一轮按顺序试三个镜像；都失败再来一轮（东财经常"抖一下就好"）
+  for (let round = 0; round < 2; round++) {
+    for (const h of hosts) {
+      try {
+        const url = `https://${h}/api/qt/stock/get?secid=${secid}`
+          + `&fields=f43,f57,f58,f60,f169,f170,f86&fltt=2&invt=2`;
+        const txt = await (await fetchText(url, "https://quote.eastmoney.com/", null, 5000)).text();
+        const j = JSON.parse(txt.replace(/^[^(]*\(/, "").replace(/\)\s*;?\s*$/, ""));
+        const d = (j && j.data) || null;
+        if (!d) continue;
+        const price = +d.f43;
+        const prev = +d.f60;
+        if (!(price > 0)) continue;
+        // 涨跌幅：优先用字段，没有就用 price/prev 算
+        let pct = d.f170 == null ? null : +d.f170;
+        let p = prev;
+        if (pct == null || !isFinite(pct)) {
+          if (!(prev > 0)) continue;
+          pct = (price / prev - 1) * 100;
+        } else if (!(p > 0)) {
+          p = price / (1 + pct / 100);          // 反推，保证 (price/prev-1) 一致
+        }
+        if (!(p > 0) || !isFinite(pct)) continue;
+        // f86 是秒级 epoch，同时给两个字段：
+        //   date = YYYYMMDD（页面判断"是不是当天"用）
+        //   ts   = 秒级时间戳（页面判断"是不是缓存旧价"用，没有它只能显示
+        //          「无源时间戳」警告）
+        const tsSec = +d.f86 || 0;
+        return {
+          price,
+          prev: p,
+          pct,
+          date: tsToYmd(tsSec),
+          ts: tsSec > 1e12 ? Math.floor(tsSec / 1000) : tsSec,
+          src: round === 0 ? "东财单只" : "东财单只(重试)",
+          name: d.f58 || "",
+        };
+      } catch (e) {
+        /* 换镜像 / 换轮次 */
       }
-      if (!(p > 0) || !isFinite(pct)) continue;
-      // f86 是秒级 epoch，同时给两个字段：
-      //   date = YYYYMMDD（页面判断"是不是当天"用）
-      //   ts   = 秒级时间戳（页面判断"是不是缓存旧价"用，没有它只能显示
-      //          「无源时间戳」警告）
-      const tsSec = +d.f86 || 0;
-      return {
-        price,
-        prev: p,
-        pct,
-        date: tsToYmd(tsSec),
-        ts: tsSec > 1e12 ? Math.floor(tsSec / 1000) : tsSec,
-        src: "东财单只",
-        name: d.f58 || "",
-      };
-    } catch (e) {
-      /* 换镜像 */
     }
   }
   return null;
