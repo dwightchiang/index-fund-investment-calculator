@@ -88,8 +88,13 @@ if (ndx) {
   ok("★ PE 是有效数字", typeof ndx.pe === "number" && ndx.pe > 0, String(ndx.pe));
   ok("★ 分位是有效数字", typeof ndx.pe_pct === "number", String(ndx.pe_pct));
   ok("★ 数据日不早于 2026-12-04（上一交易日）", ndx.date >= "2026-12-04", ndx.date);
-  ok("★ generated_at 是今天（说明刚更新过）",
-     String(jc.generated_at || "").startsWith("2026-12-07"), String(jc.generated_at));
+  // 动态判断「今天」：写死日期会在换日后挂掉（这个测试已经因此挂过）
+  const today = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  })();
+  ok(`★ generated_at 是今天（${today}）`,
+     String(jc.generated_at || "").startsWith(today), String(jc.generated_at));
 }
 
 // ============ ④ 页面过期判定逻辑仍在 ============

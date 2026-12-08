@@ -1,17 +1,30 @@
 # -*- coding: utf-8 -*-
 """韭圈儿（jiucaishuo）指数估值分位抓取。
 
-数据来源：https://www.jiucaishuo.com/index/NDX.GI 页面背后的公开接口
-  GET https://ai2.jiucaishuo.com/api/index-valuation/detail?code=<CODE>
-返回近 10 年分位（header.percent / table[0].percent 为市盈率分位）。
+★ 两套口径（2026-12-08 实测，必须用下面这套）
+  韭圈儿页面里 PE/分位 有**两份**，刷新节奏不一样：
+
+    页面位置            接口                                    数据日
+    ────────────────────────────────────────────────────────────────
+    顶部标量条          /index-valuation/detail  header.value    2026-12-04
+    底部「估值走势」图   /index-valuation/history series[-1]      2026-12-07  ← 新
+
+  detail 的 header.percent 是**收盘后**才重算的快照，会慢 1~2 个交易日；
+  history 的 percentile 是**按最新收盘价实时算**的，series 里直接带当天
+  （close 2026-12-07 = 26454.18，与页面「今收」一致）。
+  实测同一天：detail PE 25.20 / 13.59%，history PE 25.21 / 13.67%。
+  → 定投要做的是「今天的估值贵不贵」，必须用 history。
+
+  所以：**history 优先**，拿不到才退回 detail，并在 src 里记下用的哪套。
 
 输出 data/jiucai.json：
 {
-  "generated_at": "2026-11-18 09:05:00",
-  "source": "韭圈儿 index-valuation/detail · 近十年分位",
+  "generated_at": "2026-12-08 08:50:00",
+  "source": "韭圈儿 index-valuation/history · 近十年分位",
   "items": {
-     "NDX.GI": {"name":"纳斯达克100", "pe":26.24, "pe_pct":18.86,
-                "pb":10.11, "pb_pct":96.67, "level":"低", "date":"2026-11-17"}
+     "NDX.GI": {"name":"纳斯达克100", "pe":25.21, "pe_pct":13.67,
+                "pb":9.8168, "pb_pct":93.38, "level":"低", "date":"2026-12-07",
+                "basis":"history"}
   }
 }
 """
@@ -21,6 +34,7 @@ import json
 import pathlib
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -67,49 +81,95 @@ def pick(table, name):
     return {}
 
 
-def fetch_one(code, name):
-    """取韭圈儿的分位。
+def from_history(code):
+    """走势图口径（优先）：PE/PB 的 latest + percentile，日期取 series 最后一条。"""
+    out = {}
+    for metric in ("pe", "pb"):
+        js = get_json(
+            f"/index-valuation/history?code={urllib.parse.quote(code)}"
+            f"&period=all&metric={metric}"
+        )
+        series = js.get("series") or []
+        last = series[-1] if series else {}
+        out[metric] = {
+            "latest": js.get("latest"),
+            "percentile": js.get("percentile"),
+            "avg": js.get("avg"),
+            "date": last.get("date") or "",
+            "close": last.get("close"),
+            "n": len(series),
+        }
+    return out
 
-    注意 detail 接口里有两套值，刷新时间可能不一样：
-      · header.value / header.percent   ← 页面顶部 id-metric-bar（更新快，约 10:00）
-      · table[市盈率].latest / .percent  ← 页面底部 id-status-desc（慢一拍）
-    两套值在「当天刚更新」的那段时间会不一致。这里优先用 header（新），
-    但如果 header 为空才退回 table；同时把两份都记下来便于排查。
+
+def fetch_one(code, name):
+    """取韭圈儿的分位。history 优先，detail 兜底。
+
+    为什么要 history（见文件头注释）：
+      detail.header 是收盘后重算的快照，慢 1~2 个交易日；
+      history.percentile 跟着最新收盘价实时算，series 里有当天。
+    定投要判断「今天贵不贵」，所以用 history。
     """
+    h_pe = h_pb = {}
+    hist_err = None
+    try:
+        h = from_history(code)
+        h_pe, h_pb = h["pe"], h["pb"]
+    except Exception as exc:                          # noqa: BLE001
+        hist_err = exc
+        print(f"  ⚠️ {name}: history 取不到（{exc}），退回 detail")
+
+    # detail：既做兜底，也用来补 name / level / status_text 这些展示字段
     js = get_json(f"/index-valuation/detail?code={urllib.parse.quote(code)}")
     header = js.get("header") or {}
     table = js.get("table") or []
     pe_row = pick(table, "市盈率")
     pb_row = pick(table, "市净率")
 
-    h_pe = header.get("value")
-    h_pct = header.get("percent")
-    t_pe = pe_row.get("latest")
-    t_pct = pe_row.get("percent")
+    d_pe, d_pct = header.get("value"), header.get("percent")
+    d_pb, d_pb_pct = pb_row.get("latest"), pb_row.get("percent")
+    d_date = js.get("update_time") or ""
 
-    # header 是「顶部那份」，更新更快；只有它缺失时才用 table
-    pe = h_pe if h_pe is not None else t_pe
-    pe_pct = h_pct if h_pct is not None else t_pct
+    # history 有值就用它（更新），否则退 detail
+    use_hist = h_pe.get("latest") is not None
+    pe = h_pe.get("latest") if use_hist else d_pe
+    pe_pct = h_pe.get("percentile") if use_hist else d_pct
+    pb = h_pb.get("latest") if h_pb.get("latest") is not None else d_pb
+    pb_pct = h_pb.get("percentile") if h_pb.get("percentile") is not None else d_pb_pct
+    date = (h_pe.get("date") if use_hist else d_date) or ""
+    basis = "history" if use_hist else "detail"
 
     item = {
         "name": header.get("name") or name,
         "pe": pe,
-        "pe_pct": pe_pct,
-        "pe_avg": pe_row.get("avg"),
-        "pb": pb_row.get("latest"),
-        "pb_pct": pb_row.get("percent"),
+        "pe_pct": round(pe_pct, 2) if isinstance(pe_pct, (int, float)) else pe_pct,
+        "pe_avg": h_pe.get("avg") or pe_row.get("avg"),
+        "pb": pb,
+        "pb_pct": round(pb_pct, 2) if isinstance(pb_pct, (int, float)) else pb_pct,
         "level": header.get("level_desc") or header.get("level") or "",
         "metric": js.get("metric") or "pe",
-        "date": js.get("update_time") or "",
+        "date": date,
+        "basis": basis,                     # 用的是哪套口径，方便排查
+        "close": h_pe.get("close"),         # history 最后一条的收盘价（对账用）
         "status_text": js.get("status_text") or "",
-        # 两份原始值都留着，万一以后发现口径不同好对照
+        # 两套原始值都留着，口径差异一眼可见
         "src": {
-            "header": {"pe": h_pe, "pct": h_pct},
-            "table": {"pe": t_pe, "pct": t_pct},
+            "history": {
+                "pe": h_pe.get("latest"), "pe_pct": h_pe.get("percentile"),
+                "pb": h_pb.get("latest"), "pb_pct": h_pb.get("percentile"),
+                "date": h_pe.get("date"), "close": h_pe.get("close"),
+                "err": str(hist_err) if hist_err else None,
+            },
+            "detail": {
+                "pe": d_pe, "pe_pct": d_pct,
+                "pb": d_pb, "pb_pct": d_pb_pct, "date": d_date,
+            },
         },
     }
-    if h_pct is not None and t_pct is not None and abs(h_pct - t_pct) > 0.01:
-        print(f"  ⚠️ {name}: header={h_pct}% 与 table={t_pct}% 不一致，采用 header（更新更快）")
+    if use_hist and d_pct is not None and isinstance(pe_pct, (int, float)):
+        if abs(pe_pct - d_pct) > 0.01 or date != d_date:
+            print(f"  ℹ️ {name}: 用 history（{date} PE={pe} 分位={item['pe_pct']}%），"
+                  f"detail 是 {d_date}（PE={d_pe} 分位={d_pct}%）")
     if item["pe_pct"] is None:
         raise RuntimeError(f"{code} 没拿到 PE 分位：{js}")
     return item
