@@ -61,6 +61,32 @@ ok("★ 缺 f60 → 反推 prev", r4 && Math.abs(r4.prev - 100) < 0.01, r4 ? Str
 ok("无效 JSON → null", parse('x({"data":null})') === null);
 ok("价格为 0 → null", parse('x({"data":{"f43":0,"f60":100}})') === null);
 
+// ★ 时间戳转换：f86 是秒级 epoch，不能直接切片
+console.log("\n--- tsToYmd ---");
+const tsToYmd = new Function(`
+function tsToYmd(sec) {
+  const n = +sec;
+  if (!n || !isFinite(n)) return "";
+  const ms = n > 1e12 ? n : n * 1000;
+  const d = new Date(ms + 8 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  return \`\${y}\${m}\${dd}\`;
+}
+return tsToYmd;`)();
+
+ok("★ 秒级 epoch 1796718523 → 20261208",
+   tsToYmd(1796718523) === "20261208", tsToYmd(1796718523));
+ok("★ 不会再产出 17967185 这种假日期",
+   tsToYmd(1796718523) !== "17967185");
+ok("毫秒级也能处理", tsToYmd(1796718523000) === "20261208");
+ok("空值 → 空串", tsToYmd(null) === "");
+ok("★ 源码用的是 tsToYmd(d.f86)",
+   src.includes("date: tsToYmd(d.f86)"));
+ok("★ 源码不再直接切 f86 的字符串",
+   !/String\(d\.f86 \|\| ""\)\.replace/.test(src));
+
 // 源码层面
 console.log("\n--- 源码 ---");
 ok("★ worker 没有 csindex 函数定义", !/async function csindex/.test(src));

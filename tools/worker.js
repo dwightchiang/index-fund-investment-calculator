@@ -250,8 +250,24 @@ async function ths(code) {
  *     用它算盘中涨跌 = 拿昨天的数据当今天 → 定投金额会算错（实际踩过）。
  *     csindex() 已删除，不要再加回来。
  *
- * 字段：f43=最新价 f58=名称 f60=昨收 f169=涨跌额 f170=涨跌幅 f86=时间
+ * 字段：f43=最新价 f58=名称 f60=昨收 f169=涨跌额 f170=涨跌幅 f86=时间戳(秒)
+ *
+ * ★ f86 是**秒级 epoch**，不是日期字符串！
+ *   直接 replace(/\D/g,"") 会得到 "17967185" 这种 8 位假日期
+ *   → 页面显示 1796-71-85。必须转成 YYYYMMDD。
  */
+function tsToYmd(sec) {
+  const n = +sec;
+  if (!n || !isFinite(n)) return "";
+  // 秒级 epoch（东财 f86 实测 1796718523）→ 转北京时间 YYYYMMDD
+  const ms = n > 1e12 ? n : n * 1000;
+  const d = new Date(ms + 8 * 3600 * 1000);       // 转成北京时间再看
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}${m}${dd}`;
+}
+
 async function emSingle(secid) {
   const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com",
                  "push2delay.eastmoney.com"];
@@ -280,7 +296,7 @@ async function emSingle(secid) {
         price,
         prev: p,
         pct,
-        date: String(d.f86 || "").replace(/[^\d]/g, "").slice(0, 8),
+        date: tsToYmd(d.f86),               // ★ 秒级时间戳 → YYYYMMDD
         src: "东财单只",
         name: d.f58 || "",
       };
