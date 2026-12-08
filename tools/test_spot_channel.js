@@ -64,8 +64,9 @@ ok("★ 有 loadSpot", html.includes("async function loadSpot"));
 ok("★ 有 spotQuote 兜底", html.includes("function spotQuote"));
 ok("★ 启动时加载", /loadSpot\(\)\.then/.test(html));
 ok("★ 每 10 分钟重读（对齐 Actions 的 */10）", /10\*60\*1000/.test(html));
-ok("★ 在代理之前用（比旧价可信）",
-   html.indexOf("const sp = spotQuote(key);") < html.indexOf("// 1) 本地代理"));
+// ★ 严格模式后：spot 排在实时源**之后**，只做最后兜底
+ok("★ spot 排在实时源之后（不抢直连/代理的活）",
+   html.indexOf("const sp = spotQuote(key);") > html.indexOf("// 2) 自建代理"));
 ok("★ prev 反推保证 (price/prev-1) 一致",
    html.includes("const prev = price / (1 + it.pct/100)"));
 
@@ -79,28 +80,34 @@ ok("★ 预写值内部防回退（日期不能变旧）",
    /if\(isSpot && cur\.date && sp\.date && sp\.date < cur\.date\) return;/.test(html));
 
 // 行为验证
-const spotFn = new Function(`
-const SPOT = { items: { "931139": { name:"CS消费50", date:"2026-12-07", close:15573.8, pct:2.49 },
-                       "H11136": { name:"中国互联网", date:"2026-12-07", close:3156.96, pct:1.55 },
-                       "000905": { name:"中证500", date:"2026-12-07", close:6354.94, pct:-0.94 } } };
-${html.slice(html.indexOf("function spotQuote"), html.indexOf("async function loadPercentiles"))}
-return { spotQuote };
-`)();
-const q = spotFn.spotQuote("931139");
+const spotSrc = html.slice(html.indexOf("function spotQuote"),
+                            html.indexOf("async function loadPercentiles"));
+const mkSpot = (SPOT) => new Function("SPOT", spotSrc + "\nreturn spotQuote;")(SPOT);
+const todayStr = (() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+})();
+const SPOT_STUB = { items: {
+  "931139": { name:"CS消费50", date: todayStr, close:15573.8, pct:2.49 },
+  "H11136": { name:"中国互联网", date: todayStr, close:3156.96, pct:1.55 },
+  "000905": { name:"中证500", date: todayStr, close:6354.94, pct:-0.94 },
+} };
+const spotQuote = mkSpot(SPOT_STUB);
+const q = spotQuote("931139");
 ok("★ spotQuote 返回完整报价", q && q.price > 0 && q.pct === 2.49, JSON.stringify(q));
-eq("  date 转成 8 位", q.date, "20261207");
-ok("  src 标注来源且区分是否当天",
-   q.src === "中证官网·昨收" || q.src === "中证官网", q.src);
-ok("★ 非当天数据要标 staleDay（盘中中证官网只给昨收）",
-   q.staleDay === true, "staleDay=" + q.staleDay);
+eq("  date 是 8 位的今天", q.date, todayStr.replace(/-/g, ""));
+ok("  src 标注来源（严格模式只接受当天，所以就是中证官网）",
+   q.src === "中证官网", q.src);
+ok("★ 严格模式：不再输出 staleDay 字段（非当天直接返回 null）",
+   q.staleDay === undefined, String(q.staleDay));
 // (price/prev-1) 必须算回原 pct
 const back = (q.price / q.prev - 1) * 100;
 ok("★ (price/prev-1) 算回来等于原 pct", Math.abs(back - 2.49) < 0.001, back.toFixed(4));
 // 负涨跌也要对
-const q2 = spotFn.spotQuote("000905");
+const q2 = spotQuote("000905");
 const back2 = (q2.price / q2.prev - 1) * 100;
 ok("★ 负涨跌也自洽", Math.abs(back2 - (-0.94)) < 0.001, back2.toFixed(4));
-ok("不存在的代码返回 null", spotFn.spotQuote("999999") === null);
+ok("不存在的代码返回 null", spotQuote("999999") === null);
 
 // ============ B. Worker 通道 ============
 console.log("\n--- B. Worker 加 csindex ---");

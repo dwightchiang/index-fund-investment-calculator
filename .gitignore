@@ -30,3 +30,6 @@ _probe*.py
 _probe*.json
 _peek*.js
 .tmp_msg.txt
+
+# ¡Ÿ ±ÃΩ≤‚Ω≈±æ
+_*.py

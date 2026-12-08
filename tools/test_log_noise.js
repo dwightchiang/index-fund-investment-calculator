@@ -116,7 +116,7 @@ ok("★ 过期后重新尝试", ths.thsKnown404("886042") === false);
 console.log("\n--- ④ 旧 bug（proxy-404 永远不计数）---");
 // 以前：else if(m && !m.startsWith("proxy-")) → proxy-404 被排除
 // 现在：proxy-404 单独分支，网络错误才计数
-const proxySection = slice("// 2) 自建代理（Cloudflare Worker）", "// 3) 实在取不到");
+const proxySection = slice("// 2) 自建代理（Cloudflare Worker）", "// 4) 预写的当日涨跌");
 ok("★ proxy-404 有独立分支",
    proxySection.includes('m==="proxy-404"'), proxySection.slice(0, 400));
 ok("★ 网络失败才累加 streak（注释写明）",

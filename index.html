@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1261,17 +1261,6 @@ async function fetchQuote(code, force){
     if(r && r.price>0) return r;
   }catch(e){ /* 直连没拿到 → 走代理 */ }
 
-  // 2) ★ 预写的中证系涨跌（data/spot.json）
-  //    93xxxx / Hxxxxx 这批直连永远拿不到（CORS + 各源都不收录），
-  //    由 Actions 每 5 分钟预写。它是**真实数据**，所以排在代理之前、
-  //    代理旧价之前 —— 比"上次的价"和"滞后 N 分"都更可信。
-  {
-    const sp = spotQuote(key);
-    if(sp && sp.price>0){
-      delete failCache[key];
-      return sp;
-    }
-  }
   // 1) 本地代理（serve.py，本机/局域网时最快最稳）
   if(API_OK !== false){
     try{
@@ -1304,7 +1293,18 @@ async function fetchQuote(code, force){
       }
     }
   }
-  // 3) 实在取不到：如果代理给过旧价，就显示这个旧价并标出滞后多少分钟（好过「无行情」）
+  // 4) 预写的当日涨跌（data/spot.json）—— 只接受**当天**的数据
+  //    这是最后一道「真实数据」：spotQuote() 内部已经拒绝非当天的，
+  //    所以这里能返回的一定是今天的（通常只有收盘后 15:10 那次才有）。
+  //    排在实时源（直连/本地代理/Worker）之后，绝不抢它们的活。
+  {
+    const sp = spotQuote(key);
+    if(sp && sp.price>0){
+      delete failCache[key];
+      return sp;
+    }
+  }
+  // 5) 实在取不到：如果代理给过旧价，就显示这个旧价并标出滞后多少分钟（好过「无行情」）
   const old=staleQuotes[key];
   if(old){
     const mins=Math.max(1, Math.round(ageSecs(old.ts, old.srvNow)/60));
@@ -1847,23 +1847,33 @@ function spotQuote(code){
   if(!it || typeof it.pct!=="number" || !isFinite(it.pct)) return null;
   const price = typeof it.close==="number" ? it.close : null;
   if(!(price>0)) return null;
-  const prev = price / (1 + it.pct/100);
-  if(!(prev>0)) return null;
   const d8 = String(it.date||"").replace(/-/g,"");
-  // ★ 日期要不要算"今天"：中证官网**盘中不给当天数据**，
-  //   白天跑出来的文件其实是**昨收**的涨跌。
-  //   用昨天的涨跌代入 (5−分位+当日跌幅) 会算错，所以标出来，
-  //   让界面显示成"昨收"而不是当成实时涨跌。
+  // ★★★ 严格模式：不是**今天**的数据，一律不返回（返回 null）。
+  //
+  //   为什么必须这样（2026-12-08 血的教训）：
+  //     中证官网的 index-perf 是**日线收盘接口**，当天数据要 15:00 之后才有。
+  //     白天跑出来的 spot.json，date 是**前一交易日**。
+  //     拿它当「当日跌幅」代入 (5 − 分位 + 当日跌幅)，方向可能完全相反：
+  //
+  //       中证白酒  spot(12-07) +4.25%  vs  真实(12-08) −1.46%
+  //         → 公式里一个减、一个加，金额差得离谱
+  //       中证新能  spot −0.82%          vs  真实 +1.15%
+  //       CS新能车  spot −0.86%          vs  真实 +1.40%
+  //
+  //   宁可让界面显示「待填」输入框（用户手填一次就懂了），
+  //   也绝不能用昨天的数字算出一笔看似正确的金额 —— 那是真金白银。
   const t = new Date();
   const today8 = ""+t.getFullYear()
     + String(t.getMonth()+1).padStart(2,"0")
     + String(t.getDate()).padStart(2,"0");
+  if(d8 !== today8) return null;      // 非当天 → 拒绝，交给输入框
+  const prev = price / (1 + it.pct/100);
+  if(!(prev>0)) return null;
   return {
     price, prev, pct: it.pct,
     date: d8,
-    src: d8===today8 ? "中证官网" : "中证官网·昨收",
+    src: "中证官网",
     spot: true,
-    staleDay: d8!==today8,     // true = 不是当天的（盘中常见）
   };
 }
 
