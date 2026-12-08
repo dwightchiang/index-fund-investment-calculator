@@ -472,7 +472,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08l";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08m";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5164,8 +5164,54 @@ async function refreshQuotes(scope, force){
         ? [...new Set([...state.list1,...state.list2].map(x=>x.code))]
         : allCodes();          // 默认（priority）= 定投全部 + 回撤，要紧的排前面
   codes.filter(c=>NO_QUOTE.has(c)).forEach(c=>{ quotes[c]={err:"无行情", at:Date.now()}; });
-  // 90 秒内取过的直接复用（失败也复用，避免每轮都去撞取不到的代码）
-  const todo=codes.filter(c=>!NO_QUOTE.has(c) && !(quotes[c] && quotes[c].at && Date.now()-quotes[c].at<90000));
+  /* ★ ★ 缓存时长按「是否收盘」区分（2026-12-08 用户指出）
+     用户原话：
+       「这种数据，收盘以后不会变动了，为什么不缓存一个数据，
+         反而不断重复请求呢？只有盘中才需要实时更新」
+
+     完全正确。收盘后（及午休、周末）价格是固定的，
+     每 90 秒重新请求一遍既慢、又把东财限流撞得更狠 ——
+     实际表现就是「收盘后反而一堆待填」。
+
+     现在：
+       交易时段（09:30-11:30 / 13:00-15:00）→ 90 秒
+       午休（11:30-13:00）                  → 10 分钟（价格确实不动）
+       收盘后 / 周末                        → 到下一个开盘前都复用
+                                              （quotes[c].date === 今天有数据就行）
+
+     判断依据用「缓存里那条行情的日期是不是今天」：
+       如果今天已经有收盘价了，那它今天不会再变 → 直接复用；
+       只有在「还没有今天的数据」时才继续请求。 */
+  const now0 = Date.now();
+  const todayYmd8 = (()=>{
+    const d=new Date(), p=n=>String(n).padStart(2,"0");
+    return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+  })();
+  const inSession0 = tradingNow();
+  // 午休：工作日 11:30-13:00
+  const isLunch = (()=>{
+    const d=new Date(), hm=d.getHours()*100+d.getMinutes();
+    return d.getDay()>=1 && d.getDay()<=5 && hm>=1130 && hm<1300;
+  })();
+  const cacheMs = inSession0 ? 90000 : (isLunch ? 10*60*1000 : 0);
+  const cacheOk = (c)=>{
+    if(force) return false;                     // ★ force（手动点刷新）→ 全部重新取
+    const q = quotes[c];
+    if(!q || !q.at) return false;
+    const age = now0 - q.at;
+    if(inSession0) return age < 90000;          // 盘中：90 秒
+    if(isLunch)    return age < 10*60*1000;     // 午休：10 分钟
+    // 收盘后 / 周末：
+    //   · 拿到的是「今天的收盘数据」→ 今天不会再变了，一直复用
+    //   · 拿到的是「旧日期的数据」    → 说明今天还没取到，必须重新请求
+    //     （否则收盘后永远拿着昨天的价，永远刷不出今天的）
+    //   · 完全没日期（失败行 / 部分源不返回）→ 给 2 小时兜底，
+    //     避免每轮都去撞一个注定失败的代码（实测会卡 43 秒）
+    const d8 = String(q.date||"").replace(/[^\d]/g,"");
+    if(d8) return d8 === todayYmd8;
+    return age < 2*3600*1000;
+  };
+  const todo=codes.filter(c=>!NO_QUOTE.has(c) && !cacheOk(c));
   $("#status").textContent = todo.length ? `刷新 0/${todo.length}` : "用缓存";
 
   let done=0, batchNow=0;
