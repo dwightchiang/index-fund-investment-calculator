@@ -350,7 +350,11 @@ ok("★ 回撤数据版本变了会丢缓存", html.includes("DD_VER_KEY") && ht
 ok("★ 预置 37 个指数仍读本地 data/drawdowns.json（不依赖接口）",
    html.includes('"data/drawdowns.json"'));
 ok("★ 现算只用腾讯（ACAO:*），不碰 csindex/雪球（浏览器会跨域失败）",
-   !/csindex\.com\.cn|stock\.xueqiu/.test(html));
+   // 只检查「有没有真的发起请求」，注释里提到这些域名不算（数据源说明需要提到）
+   !/fetchWithTimeout\(\s*["'`]https:\/\/www\.csindex\.com\.cn/.test(html)
+   && !/fetchWithTimeout\(\s*["'`]https:\/\/stock\.xueqiu\.com/.test(html)
+   && !/https:\/\/www\.csindex\.com\.cn\/csindex-home\/perf/.test(
+        html.slice(html.indexOf("async function ensureDd"), html.indexOf("function loadDdLiveCache"))));
 ok("★ 现算结果落本地缓存，下次打开立刻有",
    html.includes("DD_LIVE_CACHE") && html.includes("loadDdLiveCache"));
 ok("回撤小字不参与 calcRow（calcRow 里没有 ddOn/DD）",

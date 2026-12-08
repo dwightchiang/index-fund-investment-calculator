@@ -833,6 +833,80 @@ PE > 25           → 不投，¥0
 浏览器直连蛋卷会被 CORS 拦，所以必须走「先落 JSON、页面读同源文件」，
 本地模式用 `tools/serve.py` 起服务，托管模式用 GitHub Action 定时生成。
 
+## 中证系指数的当日涨跌（data/spot.json）
+
+> 2026-12-08 新增。解决「93xxxx / Hxxxxx 一直显示无行情」这个老问题。
+
+### 为什么这批代码取不到
+
+`93xxxx`（中证系列）/ `Hxxxxx`（华证系列）在浏览器里**永远拿不到实时行情**，
+每个源都实测过：
+
+| 源 | 结果 |
+|---|---|
+| 腾讯 `qt.gtimg.cn` | ❌ 空（不收录中证系列） |
+| 新浪 `hq.sinajs.cn` `s_sh931139` | ❌ 空 |
+| 东财 `push2.eastmoney.com` | ❌ `RemoteDisconnected`（本地 IP 常被限流，重试 3 次仍失败） |
+| 同花顺 `d.10jqka.com.cn` `zs_931139` | ❌ 404（实测这批全无） |
+| **中证官网** `index-perf` | ✅ **有完整数据**，但 `ACAO` 只允许 `csindex.com.cn` 自己 → **浏览器被 CORS 拦死** |
+
+所以这不是"行情源顺序变了"，是**结构性问题**：数据存在，但浏览器拿不到。
+
+### 两条通道（都做了）
+
+#### A. Actions 预写 `data/spot.json`（主力，不需要你做任何事）
+
+```
+tools/fetch_spot.py  →  data/spot.json
+.github/workflows/update-spot.yml  每个交易日 09:25–15:10 每 5 分钟
+```
+
+产出结构：
+
+```json
+{"generated_at":"2026-12-08 12:50:44",
+ "source":"csindex index-perf · 当日收盘/涨跌",
+ "items":{"931139":{"name":"CS消费50","date":"2026-12-07",
+                    "close":15573.8,"change":379.13,"pct":2.49}}}
+```
+
+页面 `loadSpot()` 读它，`spotQuote(code)` 转成标准报价：
+
+```js
+prev = close / (1 + pct/100)     // 反推昨收，保证 (price/prev-1) 算回来一致
+```
+
+**⚠️ 重要：中证官网盘中不提供当天数据**，白天跑出来的 `date` 是**前一交易日**。
+所以 `spotQuote()` 会比对今天日期，不是当天就标 `staleDay:true`、
+`src` 写成 `"中证官网·昨收"` —— 界面上能看出来这不是实时涨跌。
+**收盘后（15:10 那次）才是当天准确值。**
+
+#### B. Worker 加 `csindex()`（实时补充，需要你部署）
+
+`tools/worker.js` 新增 `csindex()`，把中证/华证系列的取数顺序改成：
+
+```
+csindex(c)  →  em("2."+c)  →  xq(c)  →  em("1."+c)  →  ths(c)
+   ↑ 新增，排第一
+```
+
+Worker 是服务端，**不受 CORS 限制**，所以能直接拿中证官网的实时数据。
+
+> **部署方式**：我改好了 `tools/worker.js`，但推到 Cloudflare 需要你的账号。
+> 到 Cloudflare Dashboard → Workers → 对应 worker → Quick Edit，
+> 把 `tools/worker.js` 全文粘进去，保存即可。
+> 部署后 `/dbg?code=931139` 应该能看到 `src: "中证官网"`。
+
+### 两条通道的分工
+
+| | 实时性 | 需要你操作 | 覆盖 |
+|---|---|---|---|
+| A. spot.json | 最多滞后 5 分钟（cron 最小粒度） | 不需要 | 28 个（93/95/6位/H） |
+| B. Worker | 实时 | 需要部署一次 | 同上，且更快 |
+
+页面里 `spotQuote` 排在代理之前、旧价兜底之前 —— 因为它是**真实数据**，
+比"上次的价"和"滞后 N 分"更可信。
+
 ---
 
 ## 估值数据来源调研（2026-11-09 实测）

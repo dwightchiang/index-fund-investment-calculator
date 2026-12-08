@@ -237,6 +237,50 @@ async function ths(code) {
   return null;
 }
 
+/* 中证官网日线（93xxxx / 95xxxx / 000xxx / Hxxxxx）
+ *
+ * ★ 为什么必须放在 Worker 里：中证官网的 ACAO 是
+ *     Access-Control-Allow-Origin: https://www.csindex.com.cn
+ *   浏览器从 GitHub Pages 直连会被 CORS 拦死。Worker 是服务端，没有这个限制。
+ *   这是唯一能实时拿到中证系列当日涨跌的通道（东财在本机常被限流、
+ *   腾讯/新浪/同花顺都不收录中证系列）。
+ *
+ * 返回格式和别的源保持一致：{price, prev, pct, date, src}。
+ *   price = 最新收盘（或盘中最新价，官网盘中也会更新 changePct）
+ *   prev  = price / (1 + pct/100)  反推，保证外部按 (price/prev-1) 算回来一致
+ */
+async function csindex(code) {
+  const now = new Date();
+  const end = now.toISOString().slice(0, 10).replace(/-/g, "");
+  const beg = new Date(now.getTime() - 12 * 86400000)
+    .toISOString().slice(0, 10).replace(/-/g, "");
+  const url = `https://www.csindex.com.cn/csindex-home/perf/index-perf`
+    + `?indexCode=${code}&startDate=${beg}&endDate=${end}`;
+  const txt = await (await fetchText(url, "https://www.csindex.com.cn/", null, 8000)).text();
+  const j = JSON.parse(txt);
+  const arr = (j && j.data) || [];
+  // 过滤占位行（19900101）和没有 close 的行
+  const rows = arr.filter((x) => x && x.close != null
+    && String(x.tradeDate || "") !== ""
+    && String(x.tradeDate) !== "19900101");
+  if (!rows.length) return null;
+  const x = rows[rows.length - 1];
+  const price = +x.close;
+  const pct = x.changePct == null ? null : +x.changePct;
+  if (!(price > 0) || pct == null || !isFinite(pct)) return null;
+  const prev = price / (1 + pct / 100);
+  if (!(prev > 0)) return null;
+  const d = String(x.tradeDate);
+  return {
+    price,
+    prev,
+    pct,
+    date: d,
+    src: "中证官网",
+    name: x.indexNameCn || "",
+  };
+}
+
 async function resolve(code) {
   const c = String(code || "").trim().toUpperCase();
   const tries = [];
@@ -248,9 +292,9 @@ async function resolve(code) {
     if (/^[0135]/.test(c)) tries.push(() => tx((c[0] === "0" || c[0] === "5" ? "sh" : "sz") + c));
     if (/^98/.test(c)) tries.push(() => tx("sz" + c));
   }
-  // 中证/华证：东财优先（CF 上一般 1–3 秒），雪球必须作为兜底——
-  // 之前东财全挂时直接 404，其实雪球能拿到
+  // 中证/华证：★ 中证官网优先（唯一稳的），东财/雪球兜底
   if (csi || huazheng) {
+    tries.push(() => csindex(c));
     tries.push(() => em("2." + c));
     tries.push(() => xq(c));
     tries.push(() => em("1." + c));      // 部分中证指数在沪市 1.

@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1261,6 +1261,17 @@ async function fetchQuote(code, force){
     if(r && r.price>0) return r;
   }catch(e){ /* 直连没拿到 → 走代理 */ }
 
+  // 2) ★ 预写的中证系涨跌（data/spot.json）
+  //    93xxxx / Hxxxxx 这批直连永远拿不到（CORS + 各源都不收录），
+  //    由 Actions 每 5 分钟预写。它是**真实数据**，所以排在代理之前、
+  //    代理旧价之前 —— 比"上次的价"和"滞后 N 分"都更可信。
+  {
+    const sp = spotQuote(key);
+    if(sp && sp.price>0){
+      delete failCache[key];
+      return sp;
+    }
+  }
   // 1) 本地代理（serve.py，本机/局域网时最快最稳）
   if(API_OK !== false){
     try{
@@ -1792,6 +1803,70 @@ function markJcTime(){
         : `　<span style="color:var(--amber)">⚠ 还没更新到前一交易日</span>`)
     + pulledTxt;
 }
+/* ---------- 中证系指数的「当日涨跌」预写数据（data/spot.json） ----------
+   ★ 为什么需要：93xxxx / Hxxxxx 这批在浏览器里**永远拿不到实时行情**——
+       腾讯 qt.gtimg.cn   → 空（不收录中证系列）
+       新浪 s_sh931139    → 空
+       东财 push2         → RemoteDisconnected（本地 IP 被限流）
+       同花顺 zs_931139   → 404
+       中证官网           → 有数据，但 ACAO 只允许 csindex.com.cn 自己，
+                            浏览器直连被 CORS 拦死
+     所以由 Actions（出口 IP 不受限）每 5 分钟把当日涨跌写进 data/spot.json，
+     页面只读。这条路径和 data/drawdowns.json / percentiles.json 是同一套思路。
+   ★ 数据滞后：cron 最小 5 分钟粒度，所以最多慢 5 分钟。收盘后是准确值。 */
+const SPOT_CACHE = "dca-spot-cache";
+let SPOT = { generated_at:"", items:{} };
+async function loadSpot(force){
+  if(!force){
+    try{
+      const c=JSON.parse(localStorage.getItem(SPOT_CACHE)||"null");
+      if(c && c.at && Date.now()-c.at < 3*60*1000 && c.data && c.data.items){
+        SPOT=c.data; return Object.keys(SPOT.items).length>0;
+      }
+    }catch(e){}
+  }
+  try{
+    const r=await fetchWithTimeout("data/spot.json?_="+Date.now(), 12000);
+    if(r.ok){
+      const j=await r.json();
+      if(j && j.items && Object.keys(j.items).length){
+        SPOT=j;
+        try{ localStorage.setItem(SPOT_CACHE, JSON.stringify({at:Date.now(), data:j})); }catch(e){}
+        return true;
+      }
+    }
+  }catch(e){}
+  return Object.keys(SPOT.items||{}).length>0;
+}
+/* 从 SPOT 里给某个代码取「兜底报价」。
+   注意 spot.json 只有收盘价和涨跌幅（没有昨收），所以用
+   prev = close / (1 + pct/100) 反推，让 (price/prev-1) 算回来一致。 */
+function spotQuote(code){
+  const c=String(code||"").trim().toUpperCase();
+  const it=(SPOT.items||{})[c];
+  if(!it || typeof it.pct!=="number" || !isFinite(it.pct)) return null;
+  const price = typeof it.close==="number" ? it.close : null;
+  if(!(price>0)) return null;
+  const prev = price / (1 + it.pct/100);
+  if(!(prev>0)) return null;
+  const d8 = String(it.date||"").replace(/-/g,"");
+  // ★ 日期要不要算"今天"：中证官网**盘中不给当天数据**，
+  //   白天跑出来的文件其实是**昨收**的涨跌。
+  //   用昨天的涨跌代入 (5−分位+当日跌幅) 会算错，所以标出来，
+  //   让界面显示成"昨收"而不是当成实时涨跌。
+  const t = new Date();
+  const today8 = ""+t.getFullYear()
+    + String(t.getMonth()+1).padStart(2,"0")
+    + String(t.getDate()).padStart(2,"0");
+  return {
+    price, prev, pct: it.pct,
+    date: d8,
+    src: d8===today8 ? "中证官网" : "中证官网·昨收",
+    spot: true,
+    staleDay: d8!==today8,     // true = 不是当天的（盘中常见）
+  };
+}
+
 async function loadPercentiles(force){
   if(!force){
     try{
@@ -5986,6 +6061,37 @@ Promise.all([loadPercentiles(), loadJiucai(), loadBaifenwei()]).then(()=>{
   cleanupPollutedLast();
   render();
 });
+/* 中证系指数的预写涨跌（data/spot.json）：Actions 每 5 分钟更新。
+   读完立刻用上 —— 这批代码直连永远拿不到，全靠它。 */
+loadSpot().then(ok=>{
+  if(ok && Object.keys(SPOT.items||{}).length){
+    // 对「还没有行情」的中证系代码，直接用预写值填上
+    [...state.list1, ...state.list2, ...state.list3].forEach(it=>{
+      if(!it || !it.code) return;
+      if(quotes[it.code] && !quotes[it.code].err) return;   // 已有真行情，不动
+      const sp = spotQuote(it.code);
+      if(sp) putQuote(it.code, sp);
+    });
+    render();
+  }
+});
+// spot.json 每 5 分钟重读（和 Actions 的 cron 节奏对齐）
+setInterval(async ()=>{
+  const ok = await loadSpot(true).catch(()=>false);
+  if(!ok) return;
+  let n = 0;
+  [...state.list1, ...state.list2, ...state.list3].forEach(it=>{
+    if(!it || !it.code) return;
+    const sp = spotQuote(it.code);
+    if(!sp) return;
+    const cur = quotes[it.code];
+    // 只在「原来没行情」或「预写值更新」时覆盖
+    if(!cur || cur.err || cur.spot || (sp.date && sp.date >= (cur.date||""))){
+      putQuote(it.code, sp); n++;
+    }
+  });
+  if(n) render();
+}, 5*60*1000);
 // 盘中每 10 分钟重读一次百分位文件（Action 会在盘中更新），
 // 这样不用手动刷新也能拿到当天的百分位。
 setInterval(async ()=>{

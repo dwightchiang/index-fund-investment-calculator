@@ -1,0 +1,109 @@
+// 中证系（93xxxx/Hxxxxx）涨跌的两条通道
+//   A. Actions 预写 data/spot.json，页面读文件
+//   B. Worker 加 csindex()，服务端绕过 CORS
+const fs = require("fs");
+
+let bad = 0, pass = 0;
+const ok = (n, c, e) => { c ? pass++ : bad++;
+  console.log(`${c ? "✓" : "✗"} ${n}` + (c || !e ? "" : `\n    ${e}`)); };
+const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
+  s ? pass++ : bad++;
+  console.log(`${s ? "✓" : "✗"} ${n}` + (s ? "" : `\n    got=${JSON.stringify(g)}\n    want=${JSON.stringify(w)}`)); };
+
+// ============ A. spot.json 通道 ============
+console.log("--- A. Actions 预写 spot.json ---");
+const py = fs.readFileSync("tools/fetch_spot.py", "utf8");
+ok("★ 脚本存在且用中证官网", py.includes("csindex-home/perf/index-perf"));
+ok("★ 带正确 Referer（否则 403）", py.includes('"Referer": "https://www.csindex.com.cn/"'));
+ok("★ 过滤 19900101 占位行", py.includes('"19900101"'));
+ok("★ 读用户清单（新加的指数也能覆盖）", py.includes("user-state.json"));
+ok("★ 只收中证官网能查的（93/95/6位/H）",
+   py.includes("CSINDEX_RE") && py.includes("^(93|95)"));
+ok("★ 全失败不写文件（保留旧数据）", py.includes("放弃写入（保留旧文件）"));
+
+ok("★ 有 workflow", fs.existsSync(".github/workflows/update-spot.yml"));
+const wf = fs.readFileSync(".github/workflows/update-spot.yml", "utf8");
+ok("★ 每 5 分钟粒度（cron 里有多个分钟位）",
+   /cron: "[0-9,]+ 1 \* \* 1-5"/.test(wf));
+ok("★ 覆盖交易时段（UTC 1-7 点）", /cron: ".*7 \* \* 1-5"/.test(wf));
+ok("★ 有 push 重试（盘中频繁提交会撞车）", wf.includes("git push && break"));
+
+// 数据文件
+console.log("\n--- A. 生成的数据 ---");
+ok("★ data/spot.json 已生成", fs.existsSync("data/spot.json"));
+if (fs.existsSync("data/spot.json")) {
+  const spot = JSON.parse(fs.readFileSync("data/spot.json", "utf8"));
+  const items = spot.items || {};
+  const n = Object.keys(items).length;
+  console.log(`  ${n} 个指数，generated_at=${spot.generated_at}`);
+  ok("★ 有 93xxxx 系列", Object.keys(items).some((c) => /^93/.test(c)));
+  ok("★ 有 Hxxxxx 系列", Object.keys(items).some((c) => /^H\d{5}$/.test(c)));
+  // 逐个校验字段完整
+  let broken = [];
+  for (const [c, v] of Object.entries(items)) {
+    if (typeof v.pct !== "number" || !isFinite(v.pct)) broken.push(c + ":pct");
+    if (!(typeof v.close === "number" && v.close > 0)) broken.push(c + ":close");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date || "")) broken.push(c + ":date");
+  }
+  ok("★ 所有条目字段完整（pct/close/date）", broken.length === 0, broken.slice(0, 5).join(", "));
+  // 抽验已知值
+  const c931139 = items["931139"];
+  if (c931139) {
+    eq("  931139 CS消费50 名称", c931139.name, "CS消费50");
+    ok("  931139 pct 合理（-20~20）", Math.abs(c931139.pct) < 20, String(c931139.pct));
+  }
+  const h11136 = items["H11136"];
+  if (h11136) eq("  H11136 中国互联网 名称", h11136.name, "中国互联网");
+}
+
+// 页面接入
+console.log("\n--- A. 页面读 spot ---");
+const html = fs.readFileSync("index.html", "utf8");
+ok("★ 有 loadSpot", html.includes("async function loadSpot"));
+ok("★ 有 spotQuote 兜底", html.includes("function spotQuote"));
+ok("★ 启动时加载", /loadSpot\(\)\.then/.test(html));
+ok("★ 每 5 分钟重读", /5\*60\*1000/.test(html));
+ok("★ 在代理之前用（比旧价可信）",
+   html.indexOf("const sp = spotQuote(key);") < html.indexOf("// 1) 本地代理"));
+ok("★ prev 反推保证 (price/prev-1) 一致",
+   html.includes("const prev = price / (1 + it.pct/100)"));
+
+// 行为验证
+const spotFn = new Function(`
+const SPOT = { items: { "931139": { name:"CS消费50", date:"2026-12-07", close:15573.8, pct:2.49 },
+                       "H11136": { name:"中国互联网", date:"2026-12-07", close:3156.96, pct:1.55 },
+                       "000905": { name:"中证500", date:"2026-12-07", close:6354.94, pct:-0.94 } } };
+${html.slice(html.indexOf("function spotQuote"), html.indexOf("async function loadPercentiles"))}
+return { spotQuote };
+`)();
+const q = spotFn.spotQuote("931139");
+ok("★ spotQuote 返回完整报价", q && q.price > 0 && q.pct === 2.49, JSON.stringify(q));
+eq("  date 转成 8 位", q.date, "20261207");
+ok("  src 标注来源且区分是否当天",
+   q.src === "中证官网·昨收" || q.src === "中证官网", q.src);
+ok("★ 非当天数据要标 staleDay（盘中中证官网只给昨收）",
+   q.staleDay === true, "staleDay=" + q.staleDay);
+// (price/prev-1) 必须算回原 pct
+const back = (q.price / q.prev - 1) * 100;
+ok("★ (price/prev-1) 算回来等于原 pct", Math.abs(back - 2.49) < 0.001, back.toFixed(4));
+// 负涨跌也要对
+const q2 = spotFn.spotQuote("000905");
+const back2 = (q2.price / q2.prev - 1) * 100;
+ok("★ 负涨跌也自洽", Math.abs(back2 - (-0.94)) < 0.001, back2.toFixed(4));
+ok("不存在的代码返回 null", spotFn.spotQuote("999999") === null);
+
+// ============ B. Worker 通道 ============
+console.log("\n--- B. Worker 加 csindex ---");
+const wkj = fs.readFileSync("tools/worker.js", "utf8");
+ok("★ worker.js 有 csindex 函数", wkj.includes("async function csindex"));
+ok("★ 用中证官网 + Referer",
+   wkj.includes("csindex-home/perf/index-perf") && wkj.includes("csindex.com.cn/"));
+ok("★ 中证/华证优先走 csindex",
+   /if \(csi \|\| huazheng\) \{\s*\n\s*tries\.push\(\(\) => csindex\(c\)\);/.test(wkj));
+ok("★ 仍保留东财/雪球兜底",
+   wkj.indexOf("csindex(c)") < wkj.indexOf('xq(c)', wkj.indexOf("csindex(c)")));
+ok("★ 过滤 19900101 占位行", wkj.includes('"19900101"'));
+ok("★ 反推 prev（保持外部口径一致）", wkj.includes("price / (1 + pct / 100)"));
+
+console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
+process.exit(bad ? 1 : 0);

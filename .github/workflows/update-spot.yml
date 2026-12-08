@@ -1,0 +1,72 @@
+name: update-spot
+
+# 中证/华证系列指数（93xxxx / 95xxxx / Hxxxxx）的「当日涨跌」预写。
+#
+# ★ 为什么必须由 Actions 做：
+#   这批代码在浏览器里**永远取不到实时行情**——
+#     腾讯 qt.gtimg.cn   → 空（不收录中证系列）
+#     新浪 s_sh931139    → 空
+#     东财 push2         → RemoteDisconnected（本地 IP 常被限流）
+#     同花顺 zs_931139   → 404
+#     中证官网           → 有数据，但 ACAO 只允许 csindex.com.cn 自己，
+#                          浏览器直连被 CORS 拦死
+#   Actions 的出口 IP 不受限流，能正常访问中证官网。
+#
+# 每 5 分钟跑一次（GitHub cron 的最小粒度），所以页面最多滞后 5 分钟。
+# 收盘后（15:00 之后）那次跑出来的就是当天准确值。
+
+on:
+  schedule:
+    # A股交易时段：09:30-11:30 / 13:00-15:00（北京）
+    # UTC = 北京 - 8h → 01:30-03:30 / 05:00-07:00
+    # 多留一点边（01:25 起、07:05 止），覆盖开盘尾盘
+    - cron: "25,30,35,40,45,50,55 1 * * 1-5"
+    - cron: "0,5,10,15,20,25 2 * * 1-5"
+    - cron: "30,35,40,45,50,55 2 * * 1-5"
+    - cron: "0,5,10,15,20,25,30,35,40,45,50,55 3 * * 1-5"
+    - cron: "0,5,10,15,20,25,30,35,40,45,50,55 4 * * 1-5"
+    - cron: "0,5,10,15,20,25,30,35,40,45,50,55 5 * * 1-5"
+    - cron: "0,5,10,15,20,25,30,35,40,45,50,55 6 * * 1-5"
+    - cron: "0,5 7 * * 1-5"
+    # 收盘后补一次（15:10 北京 = 07:10 UTC），确保拿到最终值
+    - cron: "10 7 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+# 连跑时不要互相顶掉：后一次等前一次结束
+concurrency:
+  group: update-spot
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 拉取中证系当日涨跌
+        run: python tools/fetch_spot.py
+
+      - name: 提交
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/spot.json
+          if git diff --staged --quiet; then
+            echo "数据没变化，不提交"
+            exit 0
+          fi
+          git commit -m "chore: 更新中证系当日涨跌 $(date -u +'%Y-%m-%d %H:%M')"
+          # 盘中每 5 分钟一次，push 可能撞车 → 重试几次
+          for i in 1 2 3; do
+            git push && break
+            echo "push 失败，第 $i 次重试……"
+            git pull --rebase --autostash
+            sleep 5
+          done
