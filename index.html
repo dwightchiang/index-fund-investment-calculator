@@ -458,7 +458,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-08h";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-08i";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3715,10 +3715,20 @@ function renderSec1(){
     const pctTxt = chg.pct===null?"—":(chg.pct>=0?"+":"")+chg.pct.toFixed(2)+"%";
     const cls = chg.pct>0?"up":chg.pct<0?"dn":"flat";
     const q = hasQuote(it);
-    // 行情滞后标记：超过 2 分钟没更新 → 在涨跌后面标出来（1B0690 那种看不到的滞后要靠这个暴露）
+    /* 行情滞后标记：**只在交易时段**才提示「N分钟前」。
+       ★ 非交易时段（收盘后 / 午休 / 周末）价格本来就停在最后一次收盘，
+         这时候标黄「·4时前」会让人以为数据坏了 —— 实际是对的。
+         之前的逻辑不管时段，只要 >120 秒就标黄，收盘后满屏都是黄色 
+         警告（用户实测 20:16 看到「+1.06% ·4时前」）。
+       现在：交易时段才提示；收盘后只在超过「一个交易日」时才提醒。 */
     const qAge = jc ? null : quoteAgeSec(it.code);
-    const lagTxt = (qAge!==null && qAge > 120)
-      ? `<span style="font-size:10px;color:var(--amber)"> ·${qAge<3600?Math.round(qAge/60)+"分":Math.round(qAge/3600)+"时"}前</span>`
+    const inSession = tradingNow();
+    const lagLimit = inSession ? 120 : 20*3600;      // 收盘后放宽到 20 小时
+    const lagTxt = (qAge!==null && qAge > lagLimit)
+      ? `<span style="font-size:10px;color:var(--amber)"> ·${
+          qAge<3600 ? Math.round(qAge/60)+"分"
+          : qAge<86400 ? Math.round(qAge/3600)+"时"
+          : Math.round(qAge/86400)+"天"}前</span>`
       : "";
     // 韭圈儿行（纳指100）那一格：
     //   · PE 阶梯算法 → 主显「校正后的 PE」，下面小字带上档位系数（×50 / ×75 …）

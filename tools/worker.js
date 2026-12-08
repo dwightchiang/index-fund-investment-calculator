@@ -175,6 +175,22 @@ function emDead(h) { return EM_DEAD[h] && EM_DEAD[h] > Date.now(); }
 function emMarkDead(h) { EM_DEAD[h] = Date.now() + EM_DEAD_MS; }
 function emRevive(h) { delete EM_DEAD[h]; }
 
+/* 秒级/毫秒级 epoch → YYYYMMDD（北京时间）。
+ * ★ 东财的 f86 / f124 都是**秒级时间戳**，不是 "20261208" 这种日期串。
+ *   直接 String(...).replace(/\D/g,"").slice(0,8) 会把 epoch 前 8 位
+ *   当成日期，得到 "17967185" → 页面显示 1796-71-85。
+ */
+function tsToYmd(sec) {
+  const n = +sec;
+  if (!n || !isFinite(n)) return "";
+  const ms = n > 1e12 ? n : n * 1000;
+  const d = new Date(ms + 8 * 3600 * 1000);       // 转成北京时间再看
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}${m}${dd}`;
+}
+
 async function em(secid, force) {
   const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com", "push2delay.eastmoney.com"];
   let lastErr = null;
@@ -191,9 +207,14 @@ async function em(secid, force) {
       const it = ((js.data || {}).diff || [])[0];
       if (!it || !(it.f2 > 0)) { lastErr = h + " 无数据"; continue; }
       emRevive(h);                    // 成功一次就解除该镜像的冷却
+      // ★ f124 是「该行情的时间戳」（秒级 epoch）。
+      //   以前 date 硬编码成 ""，页面判断「不是当天」就把数据丢掉了
+      //   → 980138 明明取到了价格，却还是显示「待填」。
+      const tsSec = it.f124 ? +it.f124 : 0;
       return {
-        price: +it.f2, prev: +(it.f18 || 0), pct: +(it.f3 || 0), date: "",
-        ts: it.f124 ? +it.f124 : 0,
+        price: +it.f2, prev: +(it.f18 || 0), pct: +(it.f3 || 0),
+        date: tsToYmd(tsSec),         // 从时间戳推出 YYYYMMDD
+        ts: tsSec > 1e12 ? Math.floor(tsSec / 1000) : tsSec,
         src: h === "push2delay.eastmoney.com" ? "东财(延迟)" : "东财",
       };
     } catch (e) {
@@ -256,17 +277,6 @@ async function ths(code) {
  *   直接 replace(/\D/g,"") 会得到 "17967185" 这种 8 位假日期
  *   → 页面显示 1796-71-85。必须转成 YYYYMMDD。
  */
-function tsToYmd(sec) {
-  const n = +sec;
-  if (!n || !isFinite(n)) return "";
-  // 秒级 epoch（东财 f86 实测 1796718523）→ 转北京时间 YYYYMMDD
-  const ms = n > 1e12 ? n : n * 1000;
-  const d = new Date(ms + 8 * 3600 * 1000);       // 转成北京时间再看
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}${m}${dd}`;
-}
 
 async function emSingle(secid) {
   const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com",
@@ -333,10 +343,18 @@ async function resolve(code) {
     tries.push(() => xq(c));
     tries.push(() => em("1." + c));      // 部分中证指数在沪市 1.
   } else if (dig6 && c.startsWith("98")) {
-    // 国证 98xxxx：雪球没有（CSI980138 实测为空），只能靠东财深市 0.
-    // 东财镜像可能都被冷却，这里用「强制重试」绕过一次冷却，避免整段返回 404
-    tries.push(() => em("0." + c, true));
-    tries.push(() => em("2." + c, true));
+    /* 国证 98xxxx：雪球没有（CSI980138 实测为空），只能靠东财深市 0.
+     *
+     * ★ 这里原来用 em("0."+c, true) 的「强制重试」绕过冷却，
+     *   结果每次都硬等到底：实测 980138 单次 6~36 秒，还经常超时。
+     *   页面 30 秒就放弃了 → 用户看到「待填」。
+     *   现在：先试 emSingle（单只接口，快），再走 em 但**不强制重试**，
+     *   让冷却生效 —— 快速失败好过卡住页面。
+     */
+    tries.push(() => emSingle("0." + c));
+    tries.push(() => emSingle("2." + c));
+    tries.push(() => em("0." + c));
+    tries.push(() => em("2." + c));
   } else if (c.startsWith("HS")) {
     tries.push(() => xq(c));
     tries.push(() => em("100." + c));
