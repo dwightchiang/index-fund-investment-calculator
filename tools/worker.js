@@ -292,11 +292,17 @@ async function emSingle(secid) {
         p = price / (1 + pct / 100);          // 反推，保证 (price/prev-1) 一致
       }
       if (!(p > 0) || !isFinite(pct)) continue;
+      // f86 是秒级 epoch，同时给两个字段：
+      //   date = YYYYMMDD（页面判断"是不是当天"用）
+      //   ts   = 秒级时间戳（页面判断"是不是缓存旧价"用，没有它只能显示
+      //          「无源时间戳」警告）
+      const tsSec = +d.f86 || 0;
       return {
         price,
         prev: p,
         pct,
-        date: tsToYmd(d.f86),               // ★ 秒级时间戳 → YYYYMMDD
+        date: tsToYmd(tsSec),
+        ts: tsSec > 1e12 ? Math.floor(tsSec / 1000) : tsSec,
         src: "东财单只",
         name: d.f58 || "",
       };

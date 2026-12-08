@@ -34,13 +34,13 @@ const judge = (code) => {
   const c = String(code).toUpperCase();
   const is1B = /^1B\d{4}$/.test(c);
   const is88 = /^88\d{4}$/.test(c);
-  const is6 = /^(39\d{4}|0[0-6]\d{4})$/.test(c) && !/^(93|95|98)/.test(c);
+  const is6 = /^\d{6}$/.test(c);
   return { is1B, is88, is6 };
 };
 ok("★ 页面里的三条判断都存在",
    /const is1B = \/\^1B\\d\{4\}\$\/\.test\(c\)/.test(html) &&
    /const is88 = \/\^88\\d\{4\}\$\/\.test\(c\)/.test(html) &&
-   /const is6 = \/\^\(39\\d\{4\}\|0\[0-6\]\\d\{4\}\)\$\/\.test\(c\)/.test(html));
+   /const is6 = \/\^\\d\{6\}\$\/\.test\(c\);/.test(html));
 
 const SHOULD_TRY = [
   ["1B0905", "1B 系列（实测 OK 6521.88）"],
@@ -49,6 +49,9 @@ const SHOULD_TRY = [
   ["1B0016", "1B 系列（实测 OK 2822.75）"],
   ["1B0852", "1B 系列（实测 404，但值得试一次）"],
   ["888888", "6 位数字（部分可用，失败会进黑名单）"],
+  ["931139", "中证 93xxxx（多 404，但保留尝试）"],
+  ["950090", "中证 95xxxx"],
+  ["980138", "国证 98xxxx"],
   ["399006", "6 位数字（实测 OK 2346.22）"],
   ["886042", "88 板块（走 bk_）"],
 ];
@@ -58,11 +61,8 @@ for (const [c, note] of SHOULD_TRY) {
 }
 
 const SHOULD_SKIP = [
-  ["931139", "中证 93xxxx（实测全 404）"],
-  ["931068", "中证 93xxxx"],
-  ["950090", "中证 95xxxx"],
   ["H11136", "华证 Hxxxxx（实测 404）"],
-  ["980138", "国证 98xxxx（实测 404）"],
+  ["H11059", "华证 Hxxxxx（实测 404）"],
   ["NDX", "美股字母"],
   ["QQQ", "美股字母"],
 ];
@@ -96,10 +96,16 @@ const loadScriptStub = async (u) => { calls.push(u); throw new Error("404"); };
 const fetchTHS = F(THS_404, (c) => !!THS_404[c], loadScriptStub, {}, Date);
 
 (async () => {
-  // 93xxxx 应该零请求
+  // Hxxxxx 仍然零请求（字母前缀，实测全 404）
+  calls.length = 0;
+  try { await fetchTHS("H11136"); } catch (e) {}
+  ok("★ H11136 → 零请求（字母前缀直接跳过）", calls.length === 0, "calls=" + calls.length);
+
+  // 93xxxx 现在会尝试（东财熔断时的兜底），失败进黑名单
   calls.length = 0;
   try { await fetchTHS("931139"); } catch (e) {}
-  ok("★ 931139 → 零请求（直接跳过）", calls.length === 0, "calls=" + calls.length);
+  ok("★ 931139 → 会尝试（不再被白名单挡死）", calls.length >= 1, "calls=" + calls.length);
+  ok("★ 且失败后进黑名单（不会反复刷）", THS_404["931139"] !== undefined);
 
   // 1B0905 应该发一次 zs_ 请求
   calls.length = 0;

@@ -82,8 +82,8 @@ ok("★ 不会再产出 17967185 这种假日期",
    tsToYmd(1796718523) !== "17967185");
 ok("毫秒级也能处理", tsToYmd(1796718523000) === "20261208");
 ok("空值 → 空串", tsToYmd(null) === "");
-ok("★ 源码用的是 tsToYmd(d.f86)",
-   src.includes("date: tsToYmd(d.f86)"));
+ok("★ 源码用的是 tsToYmd(tsSec)",
+   src.includes("date: tsToYmd(tsSec)"));
 ok("★ 源码不再直接切 f86 的字符串",
    !/String\(d\.f86 \|\| ""\)\.replace/.test(src));
 
