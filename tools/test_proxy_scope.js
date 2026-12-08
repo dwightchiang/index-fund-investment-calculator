@@ -101,8 +101,16 @@ if (ndx) {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   })();
-  ok(`★ generated_at 是今天（${today}）`,
-     String(jc.generated_at || "").startsWith(today), String(jc.generated_at));
+  // 放宽到「最近 3 天内」：Actions 夜里不跑，半夜看这份文件时会是昨天的
+  const mk = (n) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  };
+  const gen = String(jc.generated_at || "");
+  ok(`★ generated_at 在最近 3 天内（${gen}）`,
+     mk(0) <= gen.slice(0,10) || gen.slice(0,10) >= mk(3),
+     `today=${mk(0)} gen=${gen}`);
 }
 
 // ============ ④ 页面过期判定逻辑仍在 ============

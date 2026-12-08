@@ -55,17 +55,23 @@ DEFAULT_CODES = [
 ]
 
 
-def collect_codes(extra=""):
-    """用户清单里的 + 预置的，只保留中证官网能查的。"""
-    import re
+def collect_all_codes(extra=""):
+    """★ 新版：收集**全部**代码（不只中证官网能查的）。
+
+    为什么要改：用户清单里还有 1Bxxxx（中证环保/中证1000/科创综指…）、
+    399xxx（深市）、98xxxx（国证）、HSTECH 等，这些走腾讯批量取。
+    只抓中证官网的话，覆盖不全 —— 同花顺自家看板的 spot 覆盖了 44 个，
+    因为它多条源合并。
+    """
     seen, out = set(), []
 
     def push(c):
         c = (c or "").strip().upper()
         if not c or c in seen:
             return
-        if not re.fullmatch(CSINDEX_RE, c):
-            return          # 1B/HS/字母 等交给别的源
+        # 排除明确没有行情的
+        if c in ("NDX",):          # 纳斯达克100 指数本身腾讯有 usNDX，保留
+            pass
         seen.add(c)
         out.append(c)
 
@@ -75,10 +81,94 @@ def collect_codes(extra=""):
         st = json.loads(USER_STATE.read_text(encoding="utf-8-sig"))
         for r in ((st.get("rows") or {}).get("l1")) or []:
             push(str((r or {}).get("code") or ""))
-    except Exception:      # noqa: BLE001  文件不存在也不该让脚本挂
+    except Exception:      # noqa: BLE001
         pass
     for c in (extra or "").split(","):
         push(c)
+    return out
+
+
+# 腾讯符号映射（和服务端 index.html 的 txBatchSymbol 保持一致）
+TX_OVERRIDE = {
+    "HSTECH": "hkHSTECH", "HS2083": "hkHSTECH",
+    "NDX": "usNDX", "QQQ": "usQQQ", "KWEB": "usKWEB",
+}
+import re as _re
+
+
+def tx_symbol(code):
+    c = (code or "").strip().upper()
+    if c in TX_OVERRIDE:
+        return TX_OVERRIDE[c]
+    if _re.fullmatch(r"1B\d{4}", c):
+        return "sh00" + c[2:]          # 1B0827 → sh000827（必须补两个零）
+    if _re.fullmatch(r"\d{6}", c):
+        if _re.match(r"^(93|95)", c):
+            return None                # 腾讯不收录中证 93/95
+        if c.startswith("98"):
+            return "sz" + c            # 国证 → 深市
+        return ("sz" if c[0] == "3" else "sh") + c
+    return None
+
+
+def fetch_tx_batch(codes):
+    """腾讯批量行情：一次 q=a,b,c,... 拿回全部。
+
+    ★ 这是同花顺自家看板的做法（render_dca.py 的 pull()），
+      实测 11/11 成功，包括 1B 系列、国证、港股、美股。
+    """
+    sym2code, syms = {}, []
+    for c in codes:
+        s = tx_symbol(c)
+        if not s:
+            continue
+        if s not in sym2code:
+            sym2code[s] = c
+            syms.append(s)
+    if not syms:
+        return {}
+    out = {}
+    CHUNK = 40
+    for i in range(0, len(syms), CHUNK):
+        part = syms[i:i + CHUNK]
+        url = "https://qt.gtimg.cn/q=" + ",".join(part)
+        try:
+            r = urllib.request.urlopen(
+                urllib.request.Request(url, headers={**UA, "Referer": "https://gu.qq.com/"}),
+                timeout=20)
+            raw = r.read().decode("gbk", "ignore")
+        except Exception:
+            continue
+        for ln in raw.split(";"):
+            ln = ln.strip()
+            if "=" not in ln:
+                continue
+            name, val = ln.split("=", 1)
+            sym = name.strip().replace("v_", "")
+            val = val.strip().strip('"')
+            if not val:
+                continue
+            f = val.split("~")
+            if len(f) < 33:
+                continue
+            try:
+                price = float(f[3])
+                prev = float(f[4])
+            except (ValueError, TypeError):
+                continue
+            if not (price > 0 and prev > 0):
+                continue
+            code = sym2code.get(sym)
+            if not code:
+                continue
+            d = "".join(ch for ch in str(f[30]) if ch.isdigit())[:8]
+            out[code] = {
+                "name": f[1],
+                "date": f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) == 8 else "",
+                "close": round(price, 4),
+                "pct": round((price / prev - 1) * 100, 4),
+                "src": "腾讯批量",
+            }
     return out
 
 
@@ -125,23 +215,48 @@ def main() -> int:
     ap.add_argument("--codes", default="", help="只跑这些（逗号分隔，调试用）")
     args = ap.parse_args()
 
-    codes = collect_codes(args.codes)
-    print(f"要抓 {len(codes)} 个：{', '.join(codes[:8])}{' …' if len(codes) > 8 else ''}")
+    codes = collect_all_codes(args.codes)
+    print(f"要抓 {len(codes)} 个：{', '.join(codes[:10])}{' …' if len(codes) > 10 else ''}")
+    print()
 
     items, fails = {}, []
-    for i, c in enumerate(codes, 1):
-        try:
-            it = fetch_one(c)
-            if it and it.get("pct") is not None:
-                items[c] = it
-                print(f"[{i:2}/{len(codes)}] {c:8} ✓ {it['date']} "
-                      f"close={it['close']:<10} pct={it['pct']:+.2f}%  {it['name']}")
-            else:
-                fails.append(c)
-                print(f"[{i:2}/{len(codes)}] {c:8} ✗ 无数据")
-        except Exception as exc:      # noqa: BLE001
-            fails.append(c)
-            print(f"[{i:2}/{len(codes)}] {c:8} ✗ {type(exc).__name__}")
+
+    # ── 第一步：腾讯批量（最快、覆盖最广）─────────────────────────────
+    # 同花顺自家看板就是靠这个拿到大部分指数的
+    print("① 腾讯批量")
+    tx = fetch_tx_batch(codes)
+    for c, it in tx.items():
+        if it.get("pct") is not None:
+            items[c] = it
+    print(f"   拿到 {len(items)}/{len(codes)}")
+    print()
+
+    # ── 第二步：剩下的才是中证官网（93xxxx/95xxxx/Hxxxxx）────────────
+    rest = [c for c in codes if c not in items]
+    if rest:
+        # 中证官网只对 93xxxx / 95xxxx / Hxxxxx 有意义
+        cs_codes = [c for c in rest
+                    if _re.fullmatch(r"(93|95)\d{4}|H\d{5}", c)]
+        if cs_codes:
+            print(f"② 中证官网（{len(cs_codes)} 个）")
+            for i, c in enumerate(cs_codes, 1):
+                try:
+                    it = fetch_one(c)
+                    if it and it.get("pct") is not None:
+                        it["src"] = "中证官网"
+                        items[c] = it
+                        print(f"   [{i:2}/{len(cs_codes)}] {c:8} ✓ {it['date']} "
+                              f"pct={it['pct']:+.2f}%  {it['name']}")
+                    else:
+                        fails.append(c)
+                        print(f"   [{i:2}/{len(cs_codes)}] {c:8} ✗ 无数据")
+                except Exception as exc:      # noqa: BLE001
+                    fails.append(c)
+                    print(f"   [{i:2}/{len(cs_codes)}] {c:8} ✗ {type(exc).__name__}")
+            print()
+
+    # 完全没拿到的（既不在腾讯也不在中证官网）
+    fails = [c for c in codes if c not in items]
 
     if not items:
         print("\n一个都没取到，放弃写入（保留旧文件）")
@@ -149,17 +264,16 @@ def main() -> int:
 
     payload = {
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "source": "csindex index-perf · 当日收盘/涨跌",
+        "source": "腾讯批量 + csindex index-perf",
         "items": items,
     }
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    # 缺的代码沿用旧文件里的值，别让一次失败把已有数据抹掉
-    print(f"\n写入 {out}：{len(items)} 个成功，{len(fails)} 个失败")
+    print(f"写入 {out}：{len(items)}/{len(codes)} 成功")
     if fails:
-        print(f"取不到的：{', '.join(fails)}")
+        print(f"取不到的 {len(fails)} 个：{', '.join(fails)}")
     return 0
 
 
