@@ -497,7 +497,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09k";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -900,6 +900,7 @@ async function fetchTXBatch(codes){
         price, prev,
         pct: (price/prev-1)*100,
         date: ymd8(f[30]),
+        ts: txTs(f[30]),          // ★ 精确时间，供 2 分钟新鲜度判断
         src: "腾讯·批量",
       };
     });
@@ -915,6 +916,18 @@ function ymd8(v){
   const digits = String(v||"").replace(/[^\d]/g, "");
   return digits.length >= 8 ? digits.slice(0,8) : "";
 }
+/* ★ 2026-12-09：腾讯 f[30] 是 "20261209150503"（年月日时分秒），
+   转成秒级时间戳，供"2 分钟新鲜度"判断用。
+   只有日期（8 位）时返回 0 —— 表示"没有精确时间"。 */
+function txTs(v){
+  const d = String(v||"").replace(/[^\d]/g, "");
+  if(d.length < 14) return 0;
+  const [y, mo, da, h, mi, s] = [
+    +d.slice(0,4), +d.slice(4,6), +d.slice(6,8),
+    +d.slice(8,10), +d.slice(10,12), +d.slice(12,14)];
+  const t = new Date(y, mo-1, da, h, mi, s).getTime();
+  return isFinite(t) && t > 0 ? Math.floor(t/1000) : 0;
+}
 async function fetchTX(code){
   const key="v_"+code; window[key]=undefined;
   await loadScript("https://qt.gtimg.cn/q="+code+"&_="+Date.now(), 8000, "gbk");
@@ -922,7 +935,7 @@ async function fetchTX(code){
   if(typeof s!=="string") throw new Error("腾讯无此代码");
   const f=s.split("~"), price=+f[3], prev=+f[4];
   if(!(price>0)||!(prev>0)) throw new Error("腾讯无报价");
-  return { price, prev, pct:(price/prev-1)*100, date:ymd8(f[30]), src:"腾讯" };
+  return { price, prev, pct:(price/prev-1)*100, date:ymd8(f[30]), ts:txTs(f[30]), src:"腾讯" };
 }
 /* 东方财富 ulist：secid 形如 2.931139 / 100.HSIII / 105.KWEB，支持 cb= JSONP
    多个镜像轮着试，某个被墙/限流还能命中别的 */
@@ -1008,7 +1021,7 @@ async function fetchEM(secid){
     const p = x => String(x).padStart(2, "0");
     d8 = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
   }
-  return { price:+it.f2, prev, pct, date:d8, src:"东财", name:it.f14?String(it.f14).trim():"" };
+  return { price:+it.f2, prev, pct, date:d8, ts:+it.f124||0, src:"东财", name:it.f14?String(it.f14).trim():"" };
 }
 
 /* ---------- 查中文名称 ----------
@@ -2070,18 +2083,39 @@ function needFreshQuote(now){
 }
 /* 一条报价在定投窗口里够不够新鲜。
    返回 { ok, why } —— why 用于日志和界面提示。 */
+/* 一条报价够不够新鲜。
+   ★★★ 2026-12-09 重大修正（连续两天定投失败的根因）：
+     原来只要 `ts`（源返回的秒级时间戳）缺失，就直接判定"不新鲜"。
+     但实测所有实时源**都不返回 ts**：
+        腾讯 qt.gtimg.cn/q=   → 只有 f[30]="20261209150503" 这样的日期时间串
+        东财 push2 ulist      → 只有 f124
+        同花顺 zs_xxx         → 只有日期
+     于是盘中所有数据都被判成"无时间戳" → 满屏待填。
+     这是我自己引入的回归（commit 20f4bd1），把"严格要求"做成了"永远失败"。
+
+     正确做法：
+       ① 有 ts（源给的时间戳）→ 用它算新鲜度，最准
+       ② 没有 ts，但有 at（**我们拿到数据的时刻**）→ 用 at，
+          这才是"多久之前取到的"，比源时间戳更贴近需求
+       ③ 两者都没有 → 才算"无法确认"
+*/
 function dcaFresh(q, now){
   const t = now || Date.now();
   if(!q || q.err) return { ok:false, why:"无行情" };
-  const tsMs = +q.ts || 0;
-  if(!tsMs){
-    // 只有日期、没有精确时间戳 → 无法证明是"刚刚"拿的
+  let stamp = +q.ts || 0;
+  if(stamp > 0 && stamp < 1e11) stamp *= 1000;     // 秒 → 毫秒
+  if(!stamp) stamp = +q.at || 0;                    // ★ 退回「取到的时刻」
+  if(!stamp){
     return { ok:false, why:"无时间戳（无法确认≤2分钟）" };
   }
-  const age = t - tsMs;
+  const age = t - stamp;
   if(age > DCA_WINDOW.maxAgeMs){
-    const m = Math.round(age/60000);
+    const m = Math.max(1, Math.round(age/60000));
     return { ok:false, why:`行情已 ${m} 分钟（超过 2 分钟）` };
+  }
+  if(age < -60000){
+    // 时间戳在未来超过 1 分钟 → 数据有问题，不采信
+    return { ok:false, why:"时间戳异常（在未来）" };
   }
   return { ok:true, why:"" };
 }

@@ -49,9 +49,12 @@ ok("★ 2分钟整 → 不新鲜（超时）", !D.dcaFresh(mk(120e3 + 1), NOW).o
 ok("★ 3 分钟前 → 不新鲜", !D.dcaFresh(mk(180e3), NOW).ok);
 ok("★ 30 分钟前 → 不新鲜", !D.dcaFresh(mk(30*60e3), NOW).ok);
 
-const noTs = D.dcaFresh(mk(0, 0), NOW);
-ok("★ 没有时间戳 → 不新鲜（无法证明≤2分钟）", !noTs.ok, JSON.stringify(noTs));
-ok("  原因说明含「无时间戳」", /无时间戳/.test(noTs.why), noTs.why);
+// ★ 2026-12-09 修正：没有 ts 时退回 at（取到的时刻）
+const noTs = D.dcaFresh({ price:100, pct:-0.36, at: NOW }, NOW);
+ok("★ 没有 ts 但有 at（刚取）→ 新鲜", noTs.ok, JSON.stringify(noTs));
+const noBoth = D.dcaFresh({ price:100, pct:-0.36 }, NOW);
+ok("★ ts 和 at 都没有 → 不新鲜", !noBoth.ok, JSON.stringify(noBoth));
+ok("  原因说明含「无时间戳」", /无时间戳/.test(noBoth.why), noBoth.why);
 
 const many = D.dcaFresh(mk(5*60e3), NOW);
 ok("★ 不新鲜时说明多久", /5 分钟/.test(many.why), many.why);

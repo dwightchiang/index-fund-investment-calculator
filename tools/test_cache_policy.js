@@ -67,7 +67,14 @@ ok("★ 盘中 30 秒前 → 新鲜", M52.dcaFresh(fresh(30e3)).ok);
 ok("★ 盘中 90 秒前 → 新鲜", M52.dcaFresh(fresh(90e3)).ok);
 ok("★ 盘中 2分01秒前 → 不新鲜", !M52.dcaFresh(fresh(121e3)).ok);
 ok("★ 盘中 10 分钟前 → 不新鲜", !M52.dcaFresh(fresh(10*60e3)).ok);
-ok("★ 盘中无时间戳 → 不新鲜", !M52.dcaFresh(fresh(0, 0)).ok);
+// ★ 2026-12-09 修正：源不返回 ts 时，用「取到的时刻 at」判断，
+//   不能因为没有 ts 就一律判过期（那样所有实时源都会被误杀）
+ok("★ 盘中无 ts 但有 at（刚取的）→ 新鲜",
+   M52.dcaFresh({ price:100, pct:-0.36, at: T, ts: 0 }).ok);
+ok("★ 盘中无 ts 且 at 是 5 分钟前 → 不新鲜",
+   !M52.dcaFresh({ price:100, pct:-0.36, at: T-5*60e3, ts: 0 }).ok);
+ok("★ 两者都没有 → 才判不新鲜",
+   !M52.dcaFresh({ price:100, pct:-0.36 }, T).ok);
 ok("★ 盘中无行情 → 不新鲜", !M52.dcaFresh(null).ok);
 
 console.log("\n--- ③ 盘后：用最后一次收盘值即可（缓存省请求）---");
