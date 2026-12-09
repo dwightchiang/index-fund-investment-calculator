@@ -404,13 +404,17 @@
 
 <!-- ★ 粘贴导入：把同花顺/OCR 出来的「名称 + 涨跌%」一键导入 -->
 <dialog id="dlgPaste">
-  <h3 style="margin:0 0 4px;font-size:15px">粘贴导入涨跌</h3>
+  <h3 style="margin:0 0 4px;font-size:15px">导入涨跌</h3>
   <p style="margin:0 0 8px;font-size:12px;color:var(--dim);line-height:1.6">
-    把同花顺（或任意 OCR 结果）整段粘进来，自动识别「名称 + 涨跌%」，<br>
-    按名称匹配清单里的指数。识别不到的行会列在下面。
+    <b>方式一</b>：直接选同花顺截图，自动 OCR 识别（需 Worker 配置 OCR 密钥）<br>
+    <b>方式二</b>：把文字粘贴到下面（手机「提取文字」或任意 OCR 结果都行）
   </p>
-  <textarea id="pasteBox" spellcheck="false" placeholder="例如：&#10;中证环保 1327.38 -0.62%&#10;工业有色 2907.65 -0.61%&#10;CS稀金属 -1.16%&#10;中证现金流 -0.71%"
-    style="width:100%;height:26vh;min-height:150px;background:#0b1220;color:var(--fg);
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <button class="mini" id="pastePickImg" style="flex:1">📷 选截图识别</button>
+    <input type="file" id="pasteFile" accept="image/*" style="display:none">
+  </div>
+  <textarea id="pasteBox" spellcheck="false" placeholder="或者直接把文字粘贴到这里：&#10;中证环保 1327.38 -0.62%&#10;工业有色 2907.65 -0.61%&#10;CS稀金属 -1.16%"
+    style="width:100%;height:24vh;min-height:130px;background:#0b1220;color:var(--fg);
            border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;
            line-height:1.6;resize:vertical;-webkit-user-select:text;user-select:text"></textarea>
   <div id="pasteHint" style="font-size:12px;color:var(--dim);margin:8px 0;line-height:1.6"></div>
@@ -519,7 +523,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09L";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09N";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1300,10 +1304,15 @@ function emMarkOk(){
   emCool = EM_COOL_BASE;          // 成功一次就复位，恢复正常节奏
 }
 
-function fetchWithTimeout(url, ms=8000){
+function fetchWithTimeout(url, ms=8000, opts){
   const ctl = new AbortController();
   const t = setTimeout(()=>ctl.abort(), ms);
-  return fetch(url, {cache:"no-store", signal:ctl.signal}).finally(()=>clearTimeout(t));
+  /* ★ opts 用于 POST（OCR 上传图片）。合并进 fetch 选项里，
+     仍然强制 cache:"no-store" 和 signal。 */
+  const init = Object.assign({ cache:"no-store", signal:ctl.signal }, opts || {});
+  init.cache = "no-store";
+  init.signal = ctl.signal;
+  return fetch(url, init).finally(()=>clearTimeout(t));
 }
 function proxyBase(){
   let p=(state.proxy||"").trim().replace(/\s+/g,"");
@@ -7003,7 +7012,144 @@ if($("#logCopy")) $("#logCopy").onclick = async ()=>{
 };
 if($("#logClose")) $("#logClose").onclick = ()=>dlgLog.close();
 
-/* ---------- 粘贴导入对话框的事件 ---------- */
+/* ---------- 免费兜底 OCR：浏览器本地 Tesseract.js ----------
+   用户要求（2026-12-09）：「留一个免费的 ocr api 兜底吧」
+
+   为什么需要兜底：腾讯云 OCR 要在 Worker 里配密钥，配之前/配额用完时就没法用。
+   Tesseract.js 是纯本地 WASM 引擎，**不需要任何 Key、不需要网络（首次下载模型后）**，
+   代价是中文识别准确率低一些、首次加载慢（约 3-8MB 模型）。
+
+   策略：
+     ① 先试 Worker 的腾讯云 OCR（准、快、需要密钥）
+     ② 腾讯云不可用（NO_KEY / 配额 / 网络）→ 自动降级到本地 Tesseract
+     ③ 两边都失败 → 提示改用「粘贴文字」，那条路永远可用
+*/
+let _tessWorker = null;
+async function loadTesseract(){
+  if(window.Tesseract) return window.Tesseract;
+  await new Promise((res, rej)=>{
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    s.onload = ()=>res();
+    s.onerror = ()=>rej(new Error("Tesseract 加载失败（可能是网络/被墙）"));
+    document.head.appendChild(s);
+  });
+  if(!window.Tesseract) throw new Error("Tesseract 未就绪");
+  return window.Tesseract;
+}
+async function ocrLocal(file, onStatus){
+  const T = await loadTesseract();
+  if(!_tessWorker){
+    onStatus && onStatus("首次使用，正在下载识别模型（约 3-8MB）…");
+    _tessWorker = await T.createWorker("chi_sim+eng", 1, {
+      logger: m=>{
+        if(onStatus && m && m.status){
+          const pct = m.progress ? Math.round(m.progress*100) : 0;
+          onStatus(`本地识别中… ${m.status} ${pct}%`);
+        }
+      },
+    });
+  }
+  onStatus && onStatus("本地识别中…");
+  const { data } = await _tessWorker.recognize(file);
+  return String((data && data.text) || "");
+}
+
+/* 统一入口：先云端，失败降级本地 */
+async function ocrImageSmart(file, onStatus){
+  let cloudErr = null;
+  try{
+    const base = proxyBase();
+    if(base){
+      const t = await ocrImageViaWorker(file);
+      if(t && t.trim()) return { text: t, via: "腾讯云 OCR" };
+    }else{
+      cloudErr = new Error("未配置代理地址");
+    }
+  }catch(e){ cloudErr = e; }
+  // 降级到本地
+  onStatus && onStatus(`云端识别不可用（${cloudErr ? cloudErr.message.split("\n")[0] : "未配置"}），改用本地识别…`);
+  const t = await ocrLocal(file, onStatus);
+  return { text: t, via: "本地 Tesseract" };
+}
+
+async function ocrImageViaWorker(file){
+  // ① 压缩：手机截图常常 3-5MB，腾讯云上限 7MB，压到长边 1600 足够识别
+  const dataUrl = await new Promise((res, rej)=>{
+    const fr = new FileReader();
+    fr.onload = ()=>res(fr.result);
+    fr.onerror = ()=>rej(new Error("读文件失败"));
+    fr.readAsDataURL(file);
+  });
+  const img = await new Promise((res, rej)=>{
+    const im = new Image();
+    im.onload = ()=>res(im);
+    im.onerror = ()=>rej(new Error("图片解析失败"));
+    im.src = dataUrl;
+  });
+  const MAX = 1600;
+  let { width:w, height:h } = img;
+  if(Math.max(w,h) > MAX){
+    const k = MAX / Math.max(w,h);
+    w = Math.round(w*k); h = Math.round(h*k);
+  }
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  cv.getContext("2d").drawImage(img, 0, 0, w, h);
+  // 用 jpeg 0.85，通常 200-400KB
+  const b64 = cv.toDataURL("image/jpeg", 0.85).replace(/^data:[^,]*,/, "");
+
+  // ② 调 Worker
+  const base = proxyBase();
+  if(!base) throw new Error("还没配置代理地址（设置页填 Worker 地址）");
+  const r = await fetchWithTimeout(base + "/ocr", 45000, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image: b64 }),
+  });
+  let j;
+  try{ j = await r.json(); }catch(e){ throw new Error("OCR 返回不是 JSON"); }
+  if(!j.ok){
+    if(j.code === "NO_KEY"){
+      throw new Error("Worker 还没配置 OCR 密钥。\n"
+        + "去 Cloudflare → 你的 Worker → Settings → Variables，\n"
+        + "添加 TENCENT_SECRET_ID 和 TENCENT_SECRET_KEY 两个变量。\n"
+        + "（现在可以先用下面的粘贴方式导入）");
+    }
+    throw new Error(j.error || "OCR 失败");
+  }
+  return (j.lines || []).join("\n");
+}
+if($("#pastePickImg")) $("#pastePickImg").onclick = ()=>{
+  const f = $("#pasteFile");
+  if(f) f.click();
+};
+if($("#pasteFile")) $("#pasteFile").addEventListener("change", async ()=>{
+  const f = $("#pasteFile").files && $("#pasteFile").files[0];
+  if(!f) return;
+  const hint = $("#pasteHint");
+  const setHint = (t, color)=>{
+    hint.textContent = t;
+    hint.style.color = color || "var(--dim)";
+  };
+  setHint("正在识别图片…", "var(--amber)");
+  $("#pastePickImg").disabled = true;
+  try{
+    const r = await ocrImageSmart(f, (msg)=>setHint(msg, "var(--amber)"));
+    const text = r.text || "";
+    if(!text.trim()) throw new Error("图里没识别到文字");
+    $("#pasteBox").value = text;
+    $("#pasteBox").dispatchEvent(new Event("input"));   // 触发预览
+    setHint(`识别完成（${r.via}）· 请核对下面的匹配结果`, "var(--dim)");
+  }catch(e){
+    setHint("识别失败：" + (e.message || e)
+      + "\n可以改用下面的「粘贴文字」方式，那条路永远可用。", "#f87171");
+  }finally{
+    $("#pastePickImg").disabled = false;
+    $("#pasteFile").value = "";                        // 允许重复选同一张
+  }
+});
+
 const dlgPaste = $("#dlgPaste");
 if($("#btnPaste")) $("#btnPaste").onclick = ()=>{
   if($("#pasteBox")) $("#pasteBox").value = "";

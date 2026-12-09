@@ -384,9 +384,87 @@ async function resolve(code) {
   return null;
 }
 
+/* =============== 腾讯云 OCR（通用印刷体识别）===============
+   用 TC3-HMAC-SHA256 签名调 /ocr 接口，返回每行文字。
+   ImageBase64 直接传 base64（不超 7MB）。
+
+   密钥只从 Worker 环境变量读，**绝不写在这里**。
+*/
+async function sha256hex(msg) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msg));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function hmac(key, msg) {
+  const k = typeof key === "string" ? new TextEncoder().encode(key) : key;
+  const c = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" },
+                                          false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", c, new TextEncoder().encode(msg)));
+}
+async function tencentOcr(imageBase64, secretId, secretKey) {
+  const host = "ocr.tencentcloudapi.com";
+  const service = "ocr";
+  const action = "GeneralBasicOCR";
+  const version = "2018-11-19";
+  const region = "ap-guangzhou";
+  const payload = JSON.stringify({ ImageBase64: imageBase64 });
+
+  // ① 时间戳（秒）与日期（UTC）
+  const now = Math.floor(Date.now() / 1000);
+  const date = new Date(now * 1000).toISOString().slice(0, 10);
+
+  // ② 拼接规范请求串
+  const ct = "application/json; charset=utf-8";
+  const canonicalHeaders = `content-type:${ct}\nhost:${host}\n`;
+  const signedHeaders = "content-type;host";
+  const hashedPayload = await sha256hex(payload);
+  const canonicalRequest = ["POST", "/", "", canonicalHeaders, signedHeaders,
+                            hashedPayload].join("\n");
+
+  // ③ 拼接待签名字符串
+  const algorithm = "TC3-HMAC-SHA256";
+  const credentialScope = `${date}/${service}/tc3_request`;
+  const stringToSign = [algorithm, now, credentialScope,
+                        await sha256hex(canonicalRequest)].join("\n");
+
+  // ④ 计算签名
+  const kDate = await hmac("TC3" + secretKey, date);
+  const kService = await hmac(kDate, service);
+  const kSigning = await hmac(kService, "tc3_request");
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    await crypto.subtle.importKey("raw", kSigning, { name: "HMAC", hash: "SHA-256" },
+                                  false, ["sign"]),
+    new TextEncoder().encode(stringToSign));
+  const signature = [...new Uint8Array(sigBuf)].map(b => b.toString(16).padStart(2, "0")).join("");
+
+  // ⑤ Authorization
+  const authorization = `${algorithm} Credential=${secretId}/${credentialScope}, `
+    + `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const resp = await fetch(`https://${host}/`, {
+    method: "POST",
+    headers: {
+      "Authorization": authorization,
+      "Content-Type": ct,
+      "Host": host,
+      "X-TC-Action": action,
+      "X-TC-Version": version,
+      "X-TC-Timestamp": String(now),
+      "X-TC-Region": region,
+    },
+    body: payload,
+  });
+  const txt = await resp.text();
+  let j;
+  try { j = JSON.parse(txt); } catch (e) { throw new Error("OCR 返回不是 JSON: " + txt.slice(0, 120)); }
+  const r = j.Response || {};
+  if (r.Error) throw new Error(`${r.Error.Code}: ${r.Error.Message}`);
+  const dets = r.TextDetections || [];
+  return dets.map(d => String(d.DetectedText || "")).filter(Boolean);
+}
+
 export default {
-  async fetch(request) {
-    const url = new URL(request.url);
+  async fetch(request, env) {    const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";   // 容忍结尾斜杠
     const cors = {
       "Access-Control-Allow-Origin": "*",
@@ -395,6 +473,48 @@ export default {
       "CDN-Cache-Control": "no-store",
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+
+    /* ---------- OCR：把截图上的「指数名 + 涨跌%」识别成文字 ----------
+       为什么放在 Worker 而不是浏览器：
+         ① 腾讯云 OCR 的 SecretId/SecretKey 绝不能出现在前端代码里
+            （仓库是公开的，页面任何人都能看到）
+         ② 浏览器直连腾讯云有 CORS 限制
+         → 密钥存在 Cloudflare 的 Worker 环境变量里（加密存储，不进仓库）
+
+       需要在 Cloudflare 后台设置两个环境变量（Settings → Variables）：
+           TENCENT_SECRET_ID
+           TENCENT_SECRET_KEY
+       没设置时返回 503，页面会提示"OCR 未配置"，不影响其它功能。
+
+       请求：POST /ocr   body = { image: "<base64，不带 data: 前缀>" }
+       返回：{ ok:true, lines:[...] } 或 { ok:false, error:"..." }
+    */
+    if (path === "/ocr") {
+      if (request.method !== "POST") {
+        return new Response(JSON.stringify({ ok: false, error: "请用 POST" }),
+          { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+      }
+      const sid = env && env.TENCENT_SECRET_ID;
+      const skey = env && env.TENCENT_SECRET_KEY;
+      if (!sid || !skey) {
+        return new Response(JSON.stringify({
+          ok: false, code: "NO_KEY",
+          error: "Worker 未配置 TENCENT_SECRET_ID / TENCENT_SECRET_KEY",
+        }), { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+      }
+      try {
+        const body = await request.json();
+        const img = String((body && body.image) || "").replace(/^data:[^,]*,/, "");
+        if (!img) throw new Error("没有图片数据");
+        const lines = await tencentOcr(img, sid, skey);
+        return new Response(JSON.stringify({ ok: true, lines }), {
+          headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e) }),
+          { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+      }
+    }
 
     // 根路径给一个自检页，避免“打开是空白/报错”的困惑
     if (path === "/") {

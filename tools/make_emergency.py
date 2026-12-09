@@ -72,8 +72,24 @@ def pick(table, code):
 # ── ① 用户清单 ───────────────────────────────────────────────
 st = load_json(BASE / "data" / "user-state.json") or {}
 raw_rows = ((st.get("rows") or {}).get("l1")) or []
-ROSTER = []
+# ★★★ 按 state.order 排序（用户自己拖出来的顺序）
+#     l1 是存储顺序，order 才是页面上看到的顺序 —— 不按它排，
+#     应急版的顺序会和线上页面不一致（用户 21:13 反馈过）。
+#     补：l1 里没出现在 order 中的，按 l1 原顺序追加到末尾。
+ORDER = [str(x).upper() for x in (st.get("order") or [])]
+_by_code = {}
 for r in raw_rows:
+    c = str(r.get("code") or "").strip().upper()
+    if c and c not in _by_code:
+        _by_code[c] = r
+_sorted = []
+for c in ORDER:
+    if c in _by_code:
+        _sorted.append(_by_code.pop(c))
+_sorted.extend(_by_code.values())      # order 里没有的补在后面
+
+ROSTER = []
+for r in _sorted:
     if r.get("del"):
         continue                        # 已删除的不要
     code = str(r.get("code") or "").strip().upper()
@@ -149,6 +165,40 @@ for code, v in raw_q.items():
         if alt not in QUOTES:
             QUOTES[alt] = QUOTES[c]
 
+
+def tx_code(code):
+    """对齐页面的 txCode()：0→sh / 3→sz / 1→sz / 5→sh。"""
+    c = str(code or "").strip().upper()
+    if not c:
+        return None
+    if re.match(r"^(SH|SZ|HK|US)", c):
+        return c.lower()
+    if re.fullmatch(r"\d{6}", c):
+        if c[0] == "0":
+            pre = "sh"
+        elif c[0] in "13":
+            pre = "sz"
+        elif c[0] == "5":
+            pre = "sh"
+        else:
+            pre = "sh"
+        return pre + c
+    return None
+
+
+# ★★★ 关键：页面的 effPct 是按 `it.code` 或 `txCode(it.code)` 查 AUTO.items 的。
+#     只注入裸代码的话，1B0932（中证消费）这种要找 "sh000932" 就找不到分位。
+#     所以两种 key 都要写进去。
+PCT_EXPANDED = {}
+for k, v in PCT.items():
+    PCT_EXPANDED[k] = v
+    tc = tx_code(k)
+    if tc and tc.upper() not in PCT_EXPANDED:
+        PCT_EXPANDED[tc.upper()] = v
+# 反向：sh000932 → 000932 也要有
+for k in list(PCT.keys()):
+    pass
+
 DATE = eq.get("date") or ""
 SOURCE = eq.get("source") or "截图"
 
@@ -181,7 +231,7 @@ const EMERGENCY = true;
 const EMERGENCY_DATE = {json.dumps(DATE, ensure_ascii=False)};
 const EMERGENCY_SOURCE = {json.dumps(SOURCE, ensure_ascii=False)};
 const EMERGENCY_ROSTER = {json.dumps(ROSTER, ensure_ascii=False)};
-const EMERGENCY_PCT = {json.dumps(PCT, ensure_ascii=False)};
+const EMERGENCY_PCT = {json.dumps(PCT_EXPANDED, ensure_ascii=False)};
 const EMERGENCY_QUOTES = {json.dumps(QUOTES, ensure_ascii=False)};
 """
 
