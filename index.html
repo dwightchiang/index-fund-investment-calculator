@@ -472,7 +472,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1977,16 +1977,44 @@ function spotQuote(code){
     const iso = lastClosedTradingYmdDash();          // YYYY-MM-DD
     return iso.replace(/-/g,"");
   })();
-  /* 盘中（**这个代码所属市场**在交易）时，期望的是「今天」的涨跌。
-     ★ 不能只看 A 股：A 股收盘后港股还在交易、晚上美股才开盘，
-       那时候 A 股指数可以用昨收，但港股/美股指数必须用当天实时值。 */
+  /* ★★★ 期望日期：只要「今天这个市场已经开过盘」，就必须用今天的数据。
+     （2026-12-09 修正：原来用 marketTrading()——"此刻是否在交易"，
+       结果 11:30 早盘收盘、午休、收盘后这些"开过盘但此刻不在交易"的时段，
+       都被判成"非交易"，于是期望日期退回成上一交易日，
+       页面反而接受了昨天的数据、拒绝了今天早盘的数据。用户实测到的正是这个。）
+
+     正确判据应该是「**今天是否已经有过行情**」：
+       · 今天该市场开过盘（哪怕现在午休/已收盘）→ 要今天的数据
+       · 今天该市场还没开盘（凌晨、周末）        → 用最近已收盘交易日
+
+     各市场「今天开过盘」的界定（北京时间）：
+       A股  09:30 之后（开盘集合竞价 09:15 起就算，保守用 09:30）
+       港股 09:30 之后（与 A 股基本同步）
+       美股 21:30 之后（美东 09:30；凌晨时段算前一天的延续，见下） */
   const codeMkt = (()=>{
     const u = String(code||"").trim().toUpperCase();
     if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
     if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
     return "A";
   })();
-  const want8 = marketTrading(codeMkt) ? (()=>{
+  /* 该市场「今天是否已经开过盘」 */
+  const marketOpenedToday = (mkt, now)=>{
+    const d = now || new Date();
+    const hm = d.getHours()*60 + d.getMinutes();
+    const wd = d.getDay();
+    if(mkt === "A" || mkt === "HK"){
+      // 工作日 09:30 之后（含午休、收盘后）都算"开过盘"
+      return wd>=1 && wd<=5 && hm >= 570;
+    }
+    if(mkt === "US"){
+      // 21:30 之后当天开过盘；凌晨 00:00-06:00 是"前一天晚上"那场，也算开过
+      if(hm >= 1290) return wd>=1 && wd<=5;
+      if(hm < 360)   return wd>=2 && wd<=6;      // 周二~周六的凌晨
+      return false;
+    }
+    return false;
+  };
+  const want8 = marketOpenedToday(codeMkt) ? (()=>{
     const t = new Date();
     return ""+t.getFullYear()
       + String(t.getMonth()+1).padStart(2,"0")
@@ -3902,12 +3930,21 @@ function renderSec1(){
           (()=>{                                        // 往日基准：小字显示「基准 ¥N / 两日 ¥M」
             const s = snapRowOf(it.code);
             if(!s) return "";
-            const base = Math.round((s.amt||0)*100)/100;
-            const cur = Math.round((r.amount||0)*100)/100;
+            const baseRaw = Math.round((s.amt||0)*100)/100;
+            const curRaw  = Math.round((r.amount||0)*100)/100;
             if(r.tag==="na" || r.min===null) return "";
-            const both = Math.round((base+cur)*100)/100;
-            return `<div class="snapHint" title="${s2md(snapBaseDate())} 基准 ¥${base}，两日合计 ¥${both}">`
-                 + `基准¥${base}·两日¥${both}</div>`;
+            /* ★ 负值按 0 计（2026-12-09 用户要求）
+               「昨天未投的金额如果为负数，今天只能当做 0 计算进去」
+               负金额的意思是「按公式算出来是负的，即不该投」，
+               把它当负债累加进两日合计没有意义。所以：
+                 · 显示时保留原值（让你看到昨天算出的是 -¥6）
+                 · 合计时按 max(0, x) 累加 */
+            const baseAdd = Math.max(0, baseRaw);
+            const curAdd  = Math.max(0, curRaw);
+            const both = Math.round((baseAdd+curAdd)*100)/100;
+            const negNote = (baseRaw < 0 || curRaw < 0) ? "（负值按 0 计）" : "";
+            return `<div class="snapHint" title="${s2md(snapBaseDate())} 基准 ¥${baseRaw}，今日 ¥${curRaw}，两日合计 ¥${both}${negNote}">`
+                 + `基准¥${baseRaw}·两日¥${both}</div>`;
           })()
         }</div>
         <div class="ops">
@@ -4354,11 +4391,17 @@ function renderSnapTotals(todayTotal){
   }
   box.style.display = "";
   const md = b.date.slice(5);
-  const sum = Math.round((b.total + todayTotal)*100)/100;
+  /* ★ 负值按 0 计：昨日/今日的合计里如果有负数（公式算出"不该投"），
+     累加时按 0 处理，不把"负投入"抵掉正投入。
+     显示时仍保留原值，让你能看出昨天算出来是负的。 */
+  const bAdd = Math.max(0, b.total);
+  const tAdd = Math.max(0, todayTotal);
+  const sum = Math.round((bAdd + tAdd)*100)/100;
+  const negNote = (b.total < 0 || todayTotal < 0) ? "（负值按 0 计）" : "";
   box.innerHTML =
     `<span class="histLab">基准 ${md}</span>`
     + `<span class="histSum">¥${b.total} + 今日 ¥${Math.round(todayTotal*100)/100} `
-    + `= <b>¥${sum}</b></span>`
+    + `= <b>¥${sum}</b>${negNote}</span>`
     + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
     + ` <button class="mini histBtn" data-snap="clear" title="清除">×</button>`;
 }
@@ -5348,6 +5391,22 @@ async function refreshQuotes(scope, force){
   };
   // 该市场此刻是否在交易
   const mktLive = (c)=> marketTrading(mktOf(c));
+  /* ★ 该市场「今天是否已经开过盘」（午休/收盘后都算开过）。
+     缓存判断要用这个而不是 mktLive —— 否则 11:30 午休时
+     live=false，就会认为「昨天的数据还有效」，一直不刷新今天早盘的数。 */
+  const mktOpened = (c)=>{
+    const d = new Date();
+    const hm = d.getHours()*60 + d.getMinutes();
+    const wd = d.getDay();
+    const mk = mktOf(c);
+    if(mk === "A" || mk === "HK") return wd>=1 && wd<=5 && hm >= 570;
+    if(mk === "US"){
+      if(hm >= 1290) return wd>=1 && wd<=5;
+      if(hm < 360)   return wd>=2 && wd<=6;
+      return false;
+    }
+    return false;
+  };
   // 是否有任何市场在交易（决定整轮要不要刷新）
   const inSession0 = anyMarketTrading();
   // A股午休：工作日 11:30-13:00
@@ -5360,17 +5419,22 @@ async function refreshQuotes(scope, force){
     const q = quotes[c];
     if(!q || !q.at) return false;
     const age = now0 - q.at;
-    const live = mktLive(c);
-    // ① 这个代码所属市场正在交易 → 90 秒刷新（保证实时）
-    if(live) return age < 90000;
-    // ② A股午休时，A股代码 10 分钟刷一次（价格确实不动，但别等太久）
-    if(isLunch && mktOf(c)==="A") return age < 10*60*1000;
-    // ③ 该市场已收盘：
-    //    · 拿到的是「最近已收盘交易日的数据」→ 不会再变了，一直复用
-    //    · 拿到的是「更旧的数据」→ 说明还没取到最新的，必须重新请求
-    //    · 完全没日期（失败行 / 部分源不返回）→ 2 小时兜底，
-    //      避免每轮都去撞一个注定失败的代码（实测会卡 43 秒）
+    if(mktLive(c)) return age < 90000;          // ① 正在交易 → 90 秒
+    if(isLunch && mktOf(c)==="A") return age < 10*60*1000;   // ② A股午休
+    /* ③ 不在交易，但**今天已经开过盘** →
+         必须拿到「今天」的数据才算有效。拿着昨天的（d8 < 今天）要重新请求。
+         （2026-12-09 修正：原来用 d8 >= closedYmd8，而午休时
+           closedYmd8 还是昨天，于是昨天数据被判有效，页面一直不刷新。） */
     const d8 = String(q.date||"").replace(/[^\d]/g,"");
+    if(mktOpened(c)){
+      const t = new Date();
+      const today8 = ""+t.getFullYear()
+        + String(t.getMonth()+1).padStart(2,"0")
+        + String(t.getDate()).padStart(2,"0");
+      if(d8) return d8 >= today8;
+      return age < 2*3600*1000;
+    }
+    // ④ 今天还没开盘（凌晨/周末）→ 用最近已收盘交易日的数据即可
     if(d8) return d8 >= closedYmd8;
     return age < 2*3600*1000;
   };

@@ -105,21 +105,22 @@ const mkSpot = (SPOT) => new Function("SPOT", MARKET_SRC + CLOSED_SRC + "\nfunct
 // ★ 用「最近已收盘交易日」而不是「今天」：
 //   凌晨跑测试时今天是 12-09，但 spot 数据是 12-08 的收盘值，
 //   新规则接受它。写死"今天"会在跨零点时误判。
+/* ★ 期望日期按「今天是否开过盘」算，与 index.html 的 marketOpenedToday 一致：
+     工作日 09:30 之后（含午休、收盘后）→ 用今天
+     否则（凌晨/周末）                  → 最近已收盘交易日
+   注意：这里必须和页面同源，否则测试会在午休时段误判。 */
 const closedStr = (() => {
   const now = new Date();
-  const hm = now.getHours() * 100 + now.getMinutes();
-  const isWeekday = now.getDay() >= 1 && now.getDay() <= 5;
-  const inSession = isWeekday && ((hm >= 930 && hm <= 1130) || (hm >= 1300 && hm <= 1500));
+  const hm = now.getHours() * 60 + now.getMinutes();
+  const wd = now.getDay();
   const p = (x) => String(x).padStart(2, "0");
-  if (inSession) {
-    return `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}`;
-  }
+  const iso = (d) => `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  // 工作日 09:30 之后 → 今天开过盘
+  if (wd >= 1 && wd <= 5 && hm >= 570) return iso(now);
   const d = new Date(now);
-  if (!(isWeekday && hm >= 1610)) {
-    d.setDate(d.getDate() - 1);
-    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
-  }
-  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  d.setDate(d.getDate() - 1);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  return iso(d);
 })();
 const SPOT_STUB = { items: {
   "931139": { name:"CS消费50", date: closedStr, close:15573.8, pct:2.49, src:"腾讯批量" },

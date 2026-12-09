@@ -18,7 +18,9 @@ const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
 // ============ ① 源码接线 ============
 console.log("--- ① 接线 ---");
 ok("★ 有 cacheOk 函数", html.includes("const cacheOk = (c)=>{"));
-ok("★ 该市场交易中 → 90 秒", /if\(live\) return age < 90000;/.test(html));
+ok("★ 该市场交易中 → 90 秒", /if\(mktLive\(c\)\) return age < 90000;/.test(html));
+ok("★ 开过盘但不在交易 → 必须拿到今天的数据",
+   /if\(mktOpened\(c\)\)\{/.test(html));
 ok("★ A股午休 → 10 分钟", /if\(isLunch && mktOf\(c\)==="A"\) return age < 10\*60\*1000;/.test(html));
 ok("★ 收盘后：认「最近已收盘交易日」（跨零点不作废）",
    /if\(d8\) return d8 >= closedYmd8;/.test(html));

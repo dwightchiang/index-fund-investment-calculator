@@ -63,18 +63,21 @@ eq("★ 周一 20:00 → 全部收盘 → false",
 eq("★ 周一 23:00 → 美股开 → true",
    M.anyMarketTrading(at(1, 23, 0)), true);
 eq("周一 10:00 → A股开 → true", M.anyMarketTrading(at(1, 10, 0)), true);
-eq("tradingNow 是 anyMarketTrading 的别名",
-   M.tradingNow(at(1, 23, 0)), M.anyMarketTrading(at(1, 23, 0)));
+// tradingNow() 不接受参数（内部用真实时间），所以只能验证它在同一时刻与
+// anyMarketTrading() 结果一致 —— 不能传自定义时间比。
+eq("tradingNow 与 anyMarketTrading 一致（此刻）",
+   M.tradingNow(), M.anyMarketTrading());
 
 console.log("\n--- ⑤ 源码接线 ---");
 ok("★ 有 MARKET_HOURS 三市场配置",
    /A:\s*\[\[570, 690\], \[780, 900\]\]/.test(html) &&
    /HK:\s*\[\[570, 720\], \[780, 960\]\]/.test(html) &&
    /US:\s*\[\[1290, 1440\], \[0, 360\]\]/.test(html));
-ok("★ cacheOk 按代码所属市场判断", html.includes("const live = mktLive(c);"));
+ok("★ cacheOk 按代码所属市场判断", html.includes("if(mktLive(c)) return age < 90000;"));
+ok("★ 有 mktOpened（今天是否开过盘）", html.includes("const mktOpened = (c)=>"));
 ok("★ 有 mktOf 识别市场", html.includes("const mktOf = (c)=>{"));
-ok("★ spotQuote 也按市场判断 want8",
-   /const want8 = marketTrading\(codeMkt\) \?/.test(html));
+ok("★ spotQuote 用 marketOpenedToday 判断 want8",
+   /const want8 = marketOpenedToday\(codeMkt\) \?/.test(html));
 ok("★ 注释写明了港股/美股收盘时间不同",
    html.includes("港股还在交易") && html.includes("美股更是晚上才开盘"));
 ok("★ 注释写了夏令时处理", html.includes("夏令时"));
