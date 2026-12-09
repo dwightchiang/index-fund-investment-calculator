@@ -523,7 +523,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09Q";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1227,7 +1227,12 @@ const lastGood = {};    // 每个代码最近一次成功取到的报价（3 天
    记下来 1 小时内不再重复问，避免每轮刷新都打一次 404 刷控制台。
    ★ 和 proxyDownUntil（整个代理挂了）是两回事，不能混。 */
 const proxyNotFound = {};
-const PROXY_404_TTL = 6*60*60*1000;   // 6 小时：Worker 取不到某支通常一整天都取不到
+const PROXY_404_TTL = 6*60*60*1000;   // 6 小时：Worker 明确说"没有"才算数
+/* 超时计数（与 404 分开）。
+   2026-12-10 新增：实测 980138 / H11136 通过 Worker 能取到当天数据，
+   只是首次要 12–30 秒。超时不能当成"没有"，否则一次慢请求就
+   把这个代码拉黑 6 小时 —— 这就是"上周行、这周不行"的根因。 */
+const proxySlow = {};
 /* Worker 能不能取到这个代码 —— 静态判断，省掉整个 404 往返。
    ★ 实测（2026-12-07）：
        399997  → 200（走腾讯 sh/sz）
@@ -1464,11 +1469,22 @@ async function fetchQuote(code, force){
       if(m==="proxy-stale"){
         proxyDownUntil = Date.now()+120000;
       }else if(m==="proxy-404"){
-        /* ★ 404 是「Worker 取不到这个代码」，不是「Worker 挂了」：
-             不能因此拉黑整个代理（别的代码还要用）。
-             但要记下「这个代码代理也取不到」，避免每轮刷新都去打一次 404。
-             这里用 failCache 记录（已有逻辑会跳过），并用 60 秒半衰。 */
+        /* ★ 404 = 「Worker 明确说这个代码没有」，才值得记 6 小时。
+           2026-12-10 修正：**超时不能算 404**。
+           实测 980138 / H11136 通过 Worker 是能取到的（date=今天、pct 正确），
+           只是第一次要 12–30 秒。如果超时也记 proxyNotFound（6 小时），
+           那么一次慢请求就会让这个代码半天不再尝试 ——
+           这正是「上周行、这周不行」的直接原因。 */
         proxyNotFound[key] = Date.now();
+      }else if(/timeout|abort|timed out/i.test(m)){
+        /* 超时 → 只是"这次慢了"，不要长期拉黑。
+           用 failCache 让它本轮跳过，但下一轮（90 秒/60 秒后）还会重试。 */
+        proxySlow[key] = (proxySlow[key] || 0) + 1;
+        // 连续超时 3 次才进入短暂冷却（5 分钟），避免一直卡 45 秒
+        if(proxySlow[key] >= 3){
+          proxyNotFound[key] = Date.now() - PROXY_404_TTL + 5*60*1000;  // 只剩 5 分钟
+          proxySlow[key] = 0;
+        }
       }else if(m && !m.startsWith("proxy-")){
         // 网络层失败（超时/连不上）→ 才算代理整体故障
         proxyFailStreak++;
