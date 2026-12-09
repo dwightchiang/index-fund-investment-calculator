@@ -1,0 +1,427 @@
+{
+ "date": "2026-12-09",
+ "total": 68.1,
+ "near": -64.5,
+ "rows": [
+  {
+   "name": "纳斯达克100",
+   "code": "NDX",
+   "pct": 13.67,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无涨跌"
+  },
+  {
+   "name": "中证白酒",
+   "code": "399997",
+   "pct": 8.08,
+   "chg": -0.38,
+   "score": -2.7,
+   "amt": -27.0,
+   "tag": "near",
+   "why": ""
+  },
+  {
+   "name": "CS消费50",
+   "code": "931139",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证消费",
+   "code": "1B0932",
+   "pct": 8.8,
+   "chg": -0.05,
+   "score": -3.75,
+   "amt": -37.5,
+   "tag": "near",
+   "why": ""
+  },
+  {
+   "name": "消费龙头",
+   "code": "931068",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证中药",
+   "code": "930641",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证红利",
+   "code": "000922",
+   "pct": 59.44,
+   "chg": -0.26,
+   "score": -54.18,
+   "amt": -541.8,
+   "tag": "off",
+   "why": ""
+  },
+  {
+   "name": "中国互联网",
+   "code": "H11136",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证医疗",
+   "code": "399989",
+   "pct": 10.68,
+   "chg": -1.6,
+   "score": -4.08,
+   "amt": -40.8,
+   "tag": "off",
+   "why": ""
+  },
+  {
+   "name": "CNIFCF",
+   "code": "980092",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "300价值",
+   "code": "000919",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证生科",
+   "code": "930743",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "CS创新药",
+   "code": "931152",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "50AH优选",
+   "code": "950090",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "证券公司",
+   "code": "399975",
+   "pct": 0.72,
+   "chg": -0.78,
+   "score": 5.06,
+   "amt": 50.6,
+   "tag": "hit",
+   "why": ""
+  },
+  {
+   "name": "中证全指",
+   "code": "000985",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证500",
+   "code": "1B0905",
+   "pct": 59.48,
+   "chg": -1.21,
+   "score": -53.27,
+   "amt": -532.7,
+   "tag": "off",
+   "why": ""
+  },
+  {
+   "name": "创成长",
+   "code": "399296",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "科创成长",
+   "code": "1B0690",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "创业板指",
+   "code": "399006",
+   "pct": 4.48,
+   "chg": -1.23,
+   "score": 1.75,
+   "amt": 17.5,
+   "tag": "hit",
+   "why": ""
+  },
+  {
+   "name": "创业板50",
+   "code": "399673",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "创价值",
+   "code": "399295",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "CS新能车",
+   "code": "399976",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "人工智能",
+   "code": "931071",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "动漫游戏",
+   "code": "930901",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "细分化工",
+   "code": "000813",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "5G通信",
+   "code": "931079",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证新能",
+   "code": "399808",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "CS电池",
+   "code": "931719",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证信创",
+   "code": "931247",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "存储芯片",
+   "code": "980138",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "科创综指",
+   "code": "1B0680",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证1000",
+   "code": "1B0852",
+   "pct": 11.08,
+   "chg": -0.89,
+   "score": -5.19,
+   "amt": -51.9,
+   "tag": "off",
+   "why": ""
+  },
+  {
+   "name": "云计算",
+   "code": "930851",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "中证现金流",
+   "code": "932365",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "稀土产业",
+   "code": "930598",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "CS稀金属",
+   "code": "930632",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "工业有色",
+   "code": "H11059",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无分位"
+  },
+  {
+   "name": "恒生科技",
+   "code": "HSTECH",
+   "pct": 1.3,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无涨跌"
+  },
+  {
+   "name": "中证环保",
+   "code": "000827",
+   "pct": 4.24,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无涨跌"
+  },
+  {
+   "name": "国证算力",
+   "code": "399363",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无涨跌"
+  },
+  {
+   "name": "CS人工智",
+   "code": "930713",
+   "pct": null,
+   "chg": null,
+   "score": null,
+   "amt": null,
+   "tag": "na",
+   "why": "无涨跌"
+  }
+ ]
+}

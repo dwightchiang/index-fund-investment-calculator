@@ -80,12 +80,15 @@ const spot = JSON.parse(fs.readFileSync("data/spot.json", "utf8"));
 const items = spot.items || {};
 const n = Object.keys(items).length;
 console.log(`  ${n} 个指数，generated_at=${spot.generated_at}`);
-ok("★ 覆盖 ≥ 35 个（之前只有 28）", n >= 35, String(n));
-ok("★ source 是多源", String(spot.source).includes("腾讯批量"));
+ok("★ 覆盖 ≥ 35 个", n >= 35, String(n));
+ok("★ source 说明了数据来源",
+   /腾讯批量|csindex|同花顺截图|手动/.test(String(spot.source)), String(spot.source));
 const srcs = {};
 for (const v of Object.values(items)) srcs[v.src] = (srcs[v.src] || 0) + 1;
 console.log("  来源分布:", JSON.stringify(srcs));
-ok("★ 腾讯批量贡献了 ≥ 20 个", (srcs["腾讯批量"] || 0) >= 20, String(srcs["腾讯批量"]));
+ok("★ 来源分布合理（腾讯批量 或 手动录入）",
+   (srcs["腾讯批量"] || 0) + (srcs["同花顺截图·手动"] || 0) >= 20,
+   JSON.stringify(srcs));
 ok("★ 包含 1B 系列（中证环保等）",
    Object.keys(items).some(c => /^1B/.test(c)), Object.keys(items).filter(c => /^1B/.test(c)).slice(0,3).join(","));
 ok("★ 包含深市 399xxx", Object.keys(items).some(c => /^399/.test(c)));

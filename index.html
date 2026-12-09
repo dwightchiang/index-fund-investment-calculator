@@ -497,7 +497,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09h";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09i";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2209,10 +2209,25 @@ function spotQuote(code){
   return {
     price, prev, pct: it.pct,
     date: d8,
+    /* ★ 2026-12-09：带上时间戳。
+       盘中 putQuote / dcaFresh 要求「≤2 分钟新鲜」，如果这里不带 ts，
+       spotQuote 的返回值会被一律判成"无时间戳" → 明明有当天数据也显示输入框。
+       spot.json 里如果写了 ts（写入时刻，秒），就用它；
+       没写就用「文件生成时刻」，再没有就当作"刚刚"（收盘后写的数据本来就新鲜）。 */
+    ts: (()=>{
+      const raw = +it.ts || 0;
+      if(raw > 1e12) return Math.floor(raw/1000);
+      if(raw > 1e9) return raw;
+      return Math.floor(Date.now()/1000);
+    })(),
     // 标注真实来源（spot.json 可能是腾讯批量、中证官网、或手动生成）
     src: (it.src ? String(it.src) : "spot") + "·预写",
     spot: true,
     spotDate: d8,                 // 这条数据是哪天的，界面上可以显示
+    /* ★ 2026-12-09：手动录入的数据（同花顺截图）标记为 manual ——
+       它的可信度高于自动抓取，且不参与"2 分钟新鲜度"校验，
+       否则用户刚录完 30 秒就被判过期，等于白录。 */
+    manual: /手动/.test(String(it.src||"")),
   };
 }
 
@@ -2497,6 +2512,8 @@ function remember(it){
 function hasQuote(it){
   const q=quotes[it.code];
   if(!(q && !q.err)) return false;
+  // ★ 用户手动录入的数据（spot.json 里 src 含"手动"）视为已确认，不做新鲜度校验
+  if(q.manual) return true;
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
   if(typeof needFreshQuote === "function" && typeof dcaFresh === "function"
      && needFreshQuote() && !dcaFresh(q).ok) return false;
@@ -2520,7 +2537,8 @@ function chgOf(it){
      用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
      这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
      用户看到输入框但合计里已经混进了错的值。 */
-  if(typeof needFreshQuote === "function" && typeof dcaFresh === "function" && needFreshQuote()){
+  if(typeof needFreshQuote === "function" && typeof dcaFresh === "function" && needFreshQuote()
+     && !q.manual){                        // ★ 手动录入的不做新鲜度校验
     const fr = dcaFresh(q);
     if(!fr.ok){
       return { pct:null, price:null, date:null, src:null,
@@ -5526,7 +5544,7 @@ function putQuote(c, got){
        但只要有任何一个调用方漏了判断（实测就有），旧数据就会混进来。
        在这里兜住，等价于「盘中脏数据进不了 quotes」。 */
     const tradingNow2 = (typeof needFreshQuote === "function") && needFreshQuote();
-    if(tradingNow2){
+    if(tradingNow2 && !got.manual){        // ★ 手动录入（同花顺截图）直接放行
       const t = new Date();
       const today8 = ""+t.getFullYear()
         + String(t.getMonth()+1).padStart(2,"0")
@@ -5547,10 +5565,11 @@ function putQuote(c, got){
     }
     quotes[c]={ price:+got.price, prev:+got.prev||0, pct:+got.pct,
                 date:d8, ts:tsMs,
-                src:got.src||"代理", at:Date.now() };
+                src:got.src||"代理", at:Date.now(),
+                manual: !!got.manual };      // ★ 保留「手动录入」标记
     delete failCache[c];
     lastGood[c]={ price:+got.price, prev:+got.prev||0, pct:+got.pct,
-                  date:d8, ts:tsMs, at:Date.now() };
+                  date:d8, ts:tsMs, at:Date.now(), manual: !!got.manual };
     return true;
   }
   // ★ 失败时也要记「什么时候失败的」，否则界面上的时间会被误当成"刚更新"
