@@ -497,7 +497,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09i";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2108,8 +2108,26 @@ async function loadSpot(force){
   if(!force){
     try{
       const c=JSON.parse(localStorage.getItem(SPOT_CACHE)||"null");
-      if(c && c.at && Date.now()-c.at < 10*60*1000 && c.data && c.data.items){
-        SPOT=c.data; return Object.keys(SPOT.items).length>0;
+      /* ★★★ 2026-12-09 事故修复：缓存必须带「文件指纹」。
+         原来无条件缓存 10 分钟 —— 我 14:50 更新了 spot.json，
+         用户 15:00 打开页面仍然读 localStorage 里的旧数据，
+         导致「数据都给你了，页面还是待填」。
+         现在把 generated_at 一起存进去；和线上不一致就立刻重读。 */
+      if(c && c.at && Date.now()-c.at < 10*60*1000 && c.data && c.data.items
+         && c.data.generated_at === c.gen){
+        SPOT=c.data;
+        // 后台静默核对一次线上是否更新了（不阻塞首屏）
+        fetchWithTimeout("data/spot.json?_="+Date.now(), 8000).then(async r=>{
+          if(!r.ok) return;
+          const j = await r.json().catch(()=>null);
+          if(!j || !j.items) return;
+          if(j.generated_at && j.generated_at !== c.gen){
+            SPOT = j;
+            try{ localStorage.setItem(SPOT_CACHE, JSON.stringify({at:Date.now(), gen:j.generated_at, data:j})); }catch(e){}
+            render();
+          }
+        }).catch(()=>{});
+        return Object.keys(SPOT.items).length>0;
       }
     }catch(e){}
   }
@@ -2119,7 +2137,7 @@ async function loadSpot(force){
       const j=await r.json();
       if(j && j.items && Object.keys(j.items).length){
         SPOT=j;
-        try{ localStorage.setItem(SPOT_CACHE, JSON.stringify({at:Date.now(), data:j})); }catch(e){}
+        try{ localStorage.setItem(SPOT_CACHE, JSON.stringify({at:Date.now(), gen:j.generated_at, data:j})); }catch(e){}
         return true;
       }
     }
