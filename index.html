@@ -497,7 +497,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09g";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09h";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2037,12 +2037,36 @@ function fetchLogText(limit, mode){
      其它时段 → 保持原有规则（宽松）
 */
 const DCA_WINDOW = { startHm: 1440, endHm: 1500, maxAgeMs: 2*60*1000 };
+/* ★★★ 什么时候要求「≤2 分钟的新鲜行情」？
+   （2026-12-09 按用户澄清重构）
+
+   用户原话：
+     「我让加缓存的目的是为了减少请求，以防 ip 被封，
+       所以非交易时间可以在盘后查询一次进行缓存，
+       但是盘中不要用任何缓存的数据，
+       没有 2 分钟内的新鲜数据，就直接显示输入框」
+
+   所以规则只有两条：
+     ★ 盘中有市场在交易 → **完全不用缓存**，必须 ≤2 分钟的新鲜数据，
+       拿不到就显示输入框（哪怕算不出金额，也不能用错的）
+     盘后（收盘后 / 深夜 / 周末 / 午休全休）→ 用最后一次收盘数据就行，
+       这时候价格本来就不动，缓存就是为了省请求、防封 IP
+
+   14:40-15:00 属于盘中的一部分（A股还在交易），自然适用第一条。
+*/
 function inDcaWindow(now){
   const d = now || new Date();
   const wd = d.getDay();
   if(wd === 0 || wd === 6) return false;         // 周末没有定投
   const hm = d.getHours()*100 + d.getMinutes();
   return hm >= DCA_WINDOW.startHm && hm < DCA_WINDOW.endHm;
+}
+/* 此刻是否「盘中有市场在交易」—— 需要新鲜数据、禁用缓存 */
+function needFreshQuote(now){
+  const t = now || new Date();
+  if(typeof anyMarketTrading === "function") return anyMarketTrading(t);
+  if(typeof tradingNow === "function") return tradingNow();
+  return false;
 }
 /* 一条报价在定投窗口里够不够新鲜。
    返回 { ok, why } —— why 用于日志和界面提示。 */
@@ -2466,15 +2490,16 @@ function remember(it){
   if(pe!==null||pb!==null) state.last[it.code]={pe,pb};
 }
 /* 这个指数能不能显示「自动算出的涨跌」，还是要让用户手填。
-   ★ 2026-12-09 新增：14:40-15:00（定投窗口）里，行情必须 ≤2 分钟新鲜，
-     否则一律显示输入框 —— 用户要求「拿不到 2 分钟以内的就展示输入框」。
-     其它时段保持原规则（有数据就显示）。 */
+   ★ 2026-12-09：**只要有市场在交易**，行情就必须 ≤2 分钟新鲜，
+     否则显示输入框。用户实测 13:47（A股交易中）H11136 过了 2 分钟
+     还显示 +1.50% 的旧值 —— 那是不对的。
+     收盘后/深夜/周末不要求新鲜（价格本来就不动）。 */
 function hasQuote(it){
   const q=quotes[it.code];
   if(!(q && !q.err)) return false;
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
-  if(typeof inDcaWindow === "function" && typeof dcaFresh === "function"
-     && inDcaWindow() && !dcaFresh(q).ok) return false;
+  if(typeof needFreshQuote === "function" && typeof dcaFresh === "function"
+     && needFreshQuote() && !dcaFresh(q).ok) return false;
   return true;
 }
 /* 在定投窗口里被判"不够新鲜"时，给出具体原因（给界面/日志用） */
@@ -2482,7 +2507,7 @@ function quoteStaleWhy(it){
   const q = quotes[it.code];
   if(!q) return "";
   if(q.err) return q.err;
-  if(!inDcaWindow()) return "";
+  if(!needFreshQuote()) return "";
   const r = dcaFresh(q);
   return r.ok ? "" : r.why;
 }
@@ -2495,7 +2520,7 @@ function chgOf(it){
      用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
      这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
      用户看到输入框但合计里已经混进了错的值。 */
-  if(typeof inDcaWindow === "function" && typeof dcaFresh === "function" && inDcaWindow()){
+  if(typeof needFreshQuote === "function" && typeof dcaFresh === "function" && needFreshQuote()){
     const fr = dcaFresh(q);
     if(!fr.ok){
       return { pct:null, price:null, date:null, src:null,
@@ -5487,12 +5512,45 @@ function putQuote(c, got){
     const isDateOnly = rawTs===undefined || rawTs===null || rawTs===""
                     || /^\d{8}$/.test(String(rawTs)) || /^\d{4}-\d{2}-\d{2}$/.test(String(rawTs));
     const tsMs = isDateOnly ? 0 : qTs(rawTs);
+    const d8 = String(got.date||"").replace(/-/g,"");
+    /* ★★★ 统一入口的最后一道闸门（2026-12-09）
+       「宁愿不显示，也不能拿错误的数据来计算定投金额」
+
+       规则（按用户澄清的意图）：
+         · **盘中**（有市场在交易）→ 数据必须是「今天」的，
+           否则拒收 → 界面走输入框。盘中绝不用缓存/旧数据。
+         · **盘后**（收盘/深夜/周末）→ 允许用最后一次收盘数据，
+           这是为了省请求、防封 IP —— 价格本来就不动了。
+
+       为什么要在这里再拦一次：fetchQuote / spotQuote 各自有条件，
+       但只要有任何一个调用方漏了判断（实测就有），旧数据就会混进来。
+       在这里兜住，等价于「盘中脏数据进不了 quotes」。 */
+    const tradingNow2 = (typeof needFreshQuote === "function") && needFreshQuote();
+    if(tradingNow2){
+      const t = new Date();
+      const today8 = ""+t.getFullYear()
+        + String(t.getMonth()+1).padStart(2,"0")
+        + String(t.getDate()).padStart(2,"0");
+      if(d8 && d8 !== today8){
+        fetchLogAdd({ code:c, ok:false, src:got.src||"", ms:0,
+                      err:`拒收：盘中拿到 ${d8}（非今天 ${today8}）` });
+        quotes[c]={ err:`盘中数据不是今天的（${d8}）`, at:Date.now(), ts:0 };
+        return false;
+      }
+      if(!d8){
+        // 盘中却没有日期 → 无法确认是不是今天 → 不收
+        fetchLogAdd({ code:c, ok:false, src:got.src||"", ms:0,
+                      err:"拒收：盘中无日期，无法确认是今天" });
+        quotes[c]={ err:"无日期，无法确认是今天", at:Date.now(), ts:0 };
+        return false;
+      }
+    }
     quotes[c]={ price:+got.price, prev:+got.prev||0, pct:+got.pct,
-                date:String(got.date||"").replace(/-/g,""), ts:tsMs,
+                date:d8, ts:tsMs,
                 src:got.src||"代理", at:Date.now() };
     delete failCache[c];
     lastGood[c]={ price:+got.price, prev:+got.prev||0, pct:+got.pct,
-                  date:String(got.date||"").replace(/-/g,""), ts:tsMs, at:Date.now() };
+                  date:d8, ts:tsMs, at:Date.now() };
     return true;
   }
   // ★ 失败时也要记「什么时候失败的」，否则界面上的时间会被误当成"刚更新"
@@ -5612,7 +5670,7 @@ async function refreshQuotes(scope, force){
        用户要求「超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」，
        以及「后台可以继续尝试，查到了就显示」。
        所以这里先于所有其它规则生效 —— 2 分钟一到就必须去重取。 */
-    if(inDcaWindow()) return dcaFresh(q).ok;
+    if(needFreshQuote()) return dcaFresh(q).ok;
     const age = now0 - q.at;
     if(mktLive(c)) return age < 90000;          // ① 正在交易 → 90 秒
     if(isLunch && mktOf(c)==="A") return age < 10*60*1000;   // ② A股午休
@@ -5759,7 +5817,7 @@ setInterval(()=>{ if(autoOn && tradingNow()) refreshQuotes("priority"); }, AUTO_
 
    每 45 秒一次（比 2 分钟窗口短得多），只针对缺新行情的，不打扰已有的。 */
 setInterval(()=>{
-  if(!autoOn || !inDcaWindow()) return;
+  if(!autoOn || !needFreshQuote()) return;
   if(!document.visibilityState || document.visibilityState !== "visible") return;
   // 找出「此刻没有 ≤2 分钟新鲜行情」的指数
   const need = [];

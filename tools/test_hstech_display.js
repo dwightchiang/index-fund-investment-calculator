@@ -68,7 +68,7 @@ const TODAY = (() => {
 vm.runInContext(`
   BFW = { updated:"x", items:{ HSTECH:{ name:"恒生科技", code:"HSTECH", date:"${TODAY}",
       pe_pct:1.5, pb_pct:0.3, ps_pct:0.1, min_pct:0.1, min_which:"PS", point:3469.14 } } };
-  quotes = { HSTECH:{ pct:-1.38, price:3469.14, date:"20261204", src:"腾讯" } };
+  quotes = { HSTECH:{ pct:-1.38, price:3469.14, date:"20261204", ts: Date.now(), src:"腾讯" } };
   // 造一行恒生科技（测试环境里启动迁移已经跑过，不会自动追加）
   state.list1 = state.list1.filter(x => !["HS2083","HSTECH"].includes(String(x.code).toUpperCase()));
   if(Array.isArray(state.order)) state.order = state.order.filter(c => !["HS2083","HSTECH"].includes(c));

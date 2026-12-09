@@ -69,7 +69,7 @@ setTimeout(() => {
       state.yw = true;
       const it = { id:"t1", name:"中证现金流", code:"932365", min:"0", unit:10, mpct:"-1.16" };
       // 让 chgOf 返回 -1.16（跌 1.16%）
-      quotes["932365"] = { price:100, prev:101.176, pct:-1.16, date:"20261123" };
+      quotes["932365"] = { price:100, prev:101.176, pct:-1.16, date:"20261123", ts:Date.now() };
       return calc1(it);
     })()
   `, sandbox);
@@ -83,7 +83,7 @@ setTimeout(() => {
     (function(){
       state.yw = false;
       const it = { id:"t2", name:"中证现金流", code:"932365", min:"0", unit:10, mpct:"-1.16" };
-      quotes["932365"] = { price:100, prev:101.176, pct:-1.16, date:"20261123" };
+      quotes["932365"] = { price:100, prev:101.176, pct:-1.16, date:"20261123", ts:Date.now() };
       return calc1(it);
     })()
   `, sandbox);
@@ -114,7 +114,7 @@ setTimeout(() => {
     (function(){
       state.yw = true;
       const it = { id:"t3", name:"x", code:"932365", min:"0", unit:10 };
-      quotes["932365"] = { price:100, prev:98.85, pct:1.16, date:"20261123" };
+      quotes["932365"] = { price:100, prev:98.85, pct:1.16, date:"20261123", ts:Date.now() };
       return calc1(it);
     })()
   `, sandbox);

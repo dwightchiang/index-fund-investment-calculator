@@ -85,7 +85,13 @@ try {
 setTimeout(() => {
   // 再手点几下关键路径：写入一条行情、重画、算一条
   try {
-    sandbox.putQuote("399673", { price: 2453.47, prev: 2565.98, pct: -4, date: "20261107", src: "腾讯" });
+    /* ★ 2026-12-09：putQuote 现在会校验日期 ——
+       盘中必须用今天的、盘后允许最后一次收盘值。
+       这里跑测试的时间不确定，所以用「今天」并带上新鲜时间戳。 */
+    const _d = new Date(), _p = x => String(x).padStart(2, "0");
+    const _today8 = `${_d.getFullYear()}${_p(_d.getMonth()+1)}${_p(_d.getDate())}`;
+    sandbox.putQuote("399673", { price: 2453.47, prev: 2565.98, pct: -4,
+                                 date: _today8, ts: Date.now(), src: "腾讯" });
     sandbox.render();
     const r = sandbox.calc1({ id: "t1", code: "399673", name: "创业板50", min: 5.6, unit: 10 });
     if (r.tag !== "near" || r.amount !== 34) {

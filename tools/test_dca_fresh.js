@@ -16,8 +16,9 @@ function slice(a, b) {
 }
 
 // ============ 取出真实实现 ============
-const src = slice("const DCA_WINDOW", "/* ---------- 中证系指数的「当日涨跌」预写数据");
-const D = new Function(src + "\nreturn { DCA_WINDOW, inDcaWindow, dcaFresh };")();
+const { MARKET_SRC, CLOSED_SRC } = require("./_deps.js");
+const src = MARKET_SRC + CLOSED_SRC + slice("const DCA_WINDOW", "/* ---------- 中证系指数的「当日涨跌」预写数据");
+const D = new Function(src + "\nreturn { DCA_WINDOW, inDcaWindow, needFreshQuote, dcaFresh, anyMarketTrading };")();
 
 console.log("--- ① 窗口判定 ---");
 function at(hh, mm, wd) {
@@ -62,16 +63,16 @@ eq("★ 阈值就是 2 分钟", D.DCA_WINDOW.maxAgeMs, 2 * 60 * 1000);
 
 // ============ ③ 接线：显示层 + 计算层 + 重试 ============
 console.log("\n--- ③ 接线 ---");
-ok("★ hasQuote 会检查窗口新鲜度",
-   /function hasQuote\(it\)\{[\s\S]{0,260}inDcaWindow\(\) && !dcaFresh/.test(html));
+ok("★ hasQuote 会检查新鲜度",
+   /function hasQuote\(it\)\{[\s\S]{0,300}needFreshQuote\(\) && !dcaFresh/.test(html));
 ok("★ ★ chgOf 也会检查（计算层不能漏）",
-   /function chgOf\(it\)\{[\s\S]{0,700}inDcaWindow\(\)/.test(html));
+   /function chgOf\(it\)\{[\s\S]{0,800}needFreshQuote\(\)/.test(html));
 ok("★ chgOf 拦截时返回 pct:null（不进合计）",
    /err:fr\.why, staleQuote:true/.test(html));
-ok("★ cacheOk 在窗口里强制重取",
-   /if\(inDcaWindow\(\)\) return dcaFresh\(q\)\.ok;/.test(html));
-ok("★ 有定投窗口专用重试循环",
-   /if\(!autoOn \|\| !inDcaWindow\(\)\) return;/.test(html));
+ok("★ cacheOk 在需要新鲜时强制重取",
+   /if\(needFreshQuote\(\)\) return dcaFresh\(q\)\.ok;/.test(html));
+ok("★ 有新鲜度专用重试循环",
+   /if\(!autoOn \|\| !needFreshQuote\(\)\) return;/.test(html));
 ok("★ 重试只挑缺新鲜行情的",
    /if\(!dcaFresh\(q\)\.ok\) need\.push\(it\.code\)/.test(html));
 ok("★ 重试间隔 45 秒（远小于 2 分钟）",
@@ -79,6 +80,20 @@ ok("★ 重试间隔 45 秒（远小于 2 分钟）",
 ok("★ 页面不可见时跳过重试",
    /document\.visibilityState !== "visible"/.test(html));
 ok("★ 有 quoteStaleWhy 供界面提示", html.includes("function quoteStaleWhy"));
+
+
+console.log("\n--- ④ 交易时段也要求新鲜（2026-12-09 第二次修正）---");
+eq("★ 13:47（A股交易中，不在定投窗口）→ 要求新鲜", D.needFreshQuote(at(13,47)), true);
+eq("★ 10:00（A股交易中）→ 要求新鲜", D.needFreshQuote(at(10,0)), true);
+eq("★ 14:50（定投窗口+A股交易）→ 要求新鲜", D.needFreshQuote(at(14,50)), true);
+eq("★ 20:00（A股收盘，美股未开）→ 不要求新鲜", D.needFreshQuote(at(20,0)), false);
+eq("★ 02:00（美股交易中）→ 要求新鲜", D.needFreshQuote(at(2,0,4)), true);
+eq("★ 周六 10:00 → 不要求新鲜", D.needFreshQuote(at(10,0,6)), false);
+// 11:45 时 A 股午休、但港股还在交易（港股午休 12:00 才开始）→ 要求新鲜
+eq("★ 11:45（A股午休但港股仍交易）→ 要求新鲜", D.needFreshQuote(at(11,45)), true);
+// 12:30 两个市场都午休 → 不要求
+eq("★ 12:30（A股+港股都午休）→ 不要求新鲜", D.needFreshQuote(at(12,30)), false);
+eq("★ 15:30（A股收盘后，港股还在交易）→ 要求新鲜", D.needFreshQuote(at(15,30)), true);
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);
