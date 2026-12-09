@@ -497,7 +497,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09f";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09g";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2020,6 +2020,48 @@ function fetchLogText(limit, mode){
   }).join("\n");
 }
 
+/* ---------- 定投窗口（14:40-15:00）的严格新鲜度 ----------
+   ★★ 用户要求（2026-12-09）：
+     「任何指数，14:40-15:00 之间没有获取到 2 分钟以内的数据的，就展示输入框」
+
+   为什么这个窗口特别严格：
+     14:40-15:00 是当日定投的决策时段。这时候拿到的必须是**刚刚的价格**，
+     否则算出来的金额是错的。收盘前的 20 分钟里，1.5% 的误差就能让
+     建议金额差几十块。
+
+   规则：
+     14:40-15:00（A股交易日）
+       · 有精确时间戳且 ≤ 2 分钟 → 正常显示
+       · 只有日期没有时间戳     → **不认**（无法证明是刚拿的）→ 输入框
+       · 时间戳超过 2 分钟      → 输入框
+     其它时段 → 保持原有规则（宽松）
+*/
+const DCA_WINDOW = { startHm: 1440, endHm: 1500, maxAgeMs: 2*60*1000 };
+function inDcaWindow(now){
+  const d = now || new Date();
+  const wd = d.getDay();
+  if(wd === 0 || wd === 6) return false;         // 周末没有定投
+  const hm = d.getHours()*100 + d.getMinutes();
+  return hm >= DCA_WINDOW.startHm && hm < DCA_WINDOW.endHm;
+}
+/* 一条报价在定投窗口里够不够新鲜。
+   返回 { ok, why } —— why 用于日志和界面提示。 */
+function dcaFresh(q, now){
+  const t = now || Date.now();
+  if(!q || q.err) return { ok:false, why:"无行情" };
+  const tsMs = +q.ts || 0;
+  if(!tsMs){
+    // 只有日期、没有精确时间戳 → 无法证明是"刚刚"拿的
+    return { ok:false, why:"无时间戳（无法确认≤2分钟）" };
+  }
+  const age = t - tsMs;
+  if(age > DCA_WINDOW.maxAgeMs){
+    const m = Math.round(age/60000);
+    return { ok:false, why:`行情已 ${m} 分钟（超过 2 分钟）` };
+  }
+  return { ok:true, why:"" };
+}
+
 /* ---------- 中证系指数的「当日涨跌」预写数据（data/spot.json） ----------
    ★★ 定位已降级：只在**收盘后**作为兜底，盘中不作为涨跌来源。
 
@@ -2423,12 +2465,43 @@ function remember(it){
   const {pe,pb}=effPct(it);
   if(pe!==null||pb!==null) state.last[it.code]={pe,pb};
 }
-function hasQuote(it){ const q=quotes[it.code]; return !!(q && !q.err); }
+/* 这个指数能不能显示「自动算出的涨跌」，还是要让用户手填。
+   ★ 2026-12-09 新增：14:40-15:00（定投窗口）里，行情必须 ≤2 分钟新鲜，
+     否则一律显示输入框 —— 用户要求「拿不到 2 分钟以内的就展示输入框」。
+     其它时段保持原规则（有数据就显示）。 */
+function hasQuote(it){
+  const q=quotes[it.code];
+  if(!(q && !q.err)) return false;
+  // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
+  if(typeof inDcaWindow === "function" && typeof dcaFresh === "function"
+     && inDcaWindow() && !dcaFresh(q).ok) return false;
+  return true;
+}
+/* 在定投窗口里被判"不够新鲜"时，给出具体原因（给界面/日志用） */
+function quoteStaleWhy(it){
+  const q = quotes[it.code];
+  if(!q) return "";
+  if(q.err) return q.err;
+  if(!inDcaWindow()) return "";
+  const r = dcaFresh(q);
+  return r.ok ? "" : r.why;
+}
 function chgOf(it){
   const q=quotes[it.code]||{};
   const m=num(it.mpct);
   if(m!==null) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
   if(q.err||q.pct===undefined) return { pct:null, price:null, date:null, src:null, err:q.err||"无行情" };
+  /* ★★★ 定投窗口（14:40-15:00）里，超过 2 分钟的行情**不参与计算**。
+     用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
+     这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
+     用户看到输入框但合计里已经混进了错的值。 */
+  if(typeof inDcaWindow === "function" && typeof dcaFresh === "function" && inDcaWindow()){
+    const fr = dcaFresh(q);
+    if(!fr.ok){
+      return { pct:null, price:null, date:null, src:null,
+               err:fr.why, staleQuote:true };
+    }
+  }
   return { pct:q.pct, price:q.price, date:q.date, src:q.src, manual:false };
 }
 
@@ -5535,6 +5608,11 @@ async function refreshQuotes(scope, force){
     if(force) return false;                     // ★ force（手动点刷新）→ 全部重新取
     const q = quotes[c];
     if(!q || !q.at) return false;
+    /* ★★★ 定投窗口（14:40-15:00）：只认 ≤2 分钟的行情，其余一律重新请求。
+       用户要求「超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」，
+       以及「后台可以继续尝试，查到了就显示」。
+       所以这里先于所有其它规则生效 —— 2 分钟一到就必须去重取。 */
+    if(inDcaWindow()) return dcaFresh(q).ok;
     const age = now0 - q.at;
     if(mktLive(c)) return age < 90000;          // ① 正在交易 → 90 秒
     if(isLunch && mktOf(c)==="A") return age < 10*60*1000;   // ② A股午休
@@ -5671,6 +5749,30 @@ async function refreshQuotes(scope, force){
   setTimeLabels();
 }
 setInterval(()=>{ if(autoOn && tradingNow()) refreshQuotes("priority"); }, AUTO_MS);
+/* ★★★ 定投窗口（14:40-15:00）的专用重试
+   用户要求：「后台可以继续尝试，查到了就显示，没查到就显示输入框」
+
+   这个时段数据要求 ≤2 分钟新鲜，而默认自动刷新是 60 秒一次 ——
+   对大部分指数够用，但对那些**单次请求要 20-40 秒**的慢源（93xxxx / Hxxxxx
+   走 Worker 的东财单只），一轮下来行情可能已经超过 2 分钟。
+   所以窗口内单独加一条更密的循环，只重试「没有新鲜行情」的代码。
+
+   每 45 秒一次（比 2 分钟窗口短得多），只针对缺新行情的，不打扰已有的。 */
+setInterval(()=>{
+  if(!autoOn || !inDcaWindow()) return;
+  if(!document.visibilityState || document.visibilityState !== "visible") return;
+  // 找出「此刻没有 ≤2 分钟新鲜行情」的指数
+  const need = [];
+  [...state.list1, ...state.list2].forEach(it=>{
+    if(!it || !it.code) return;
+    if(NO_QUOTE.has(it.code)) return;
+    const q = quotes[it.code];
+    if(!dcaFresh(q).ok) need.push(it.code);
+  });
+  if(!need.length) return;
+  $("#status").textContent = `定投窗口重试 ${need.length} 支…`;
+  refreshQuotes("main").catch(()=>{});     // 走正常流程，cacheOk 会自动挑出缺新的
+}, 45000);
 /* 盘后/期货：交易时段内每分钟跟着一起刷（它们变化比 A 股行情还快） */
 setInterval(()=>{
   if(!tradingNow()) return;
