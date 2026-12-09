@@ -46,7 +46,8 @@ for (let k = __open; k < html.length; k++) {
 }
 if (__li < 0 || __fn < 0 || __end < 0) throw new Error("切不出日志代码段");
 const logSrc = html.slice(__li, __end);
-const F = new Function(logSrc + "\nreturn { FETCH_LOG, fetchLogAdd, fetchLogText, FETCH_LOG_MAX };");
+const F = new Function(logSrc +
+  "\nreturn { FETCH_LOG, fetchLogAdd, fetchLogText, fetchLogClear, FETCH_LOG_MAX, FETCH_LOG_BY_CODE, FETCH_LOG_PER_CODE, _fmtLogLine, _fmtLogTime };");
 const M = F();
 
 eq("初始为空", M.fetchLogText(), "（本次会话还没有拉取记录）");
@@ -91,6 +92,53 @@ ok("★ 定投区：没行情 → 显示 mpct 输入框",
    /: `<input inputmode="decimal" data-k="mpct" data-id="\$\{it\.id\}" value="\$\{it\.mpct\?\?""\}" placeholder="涨跌%">`/.test(html));
 ok("★ 回撤区：noQ → 显示 mpct2 输入框",
    /const chgCell = noQ\s*\n\s*\? `<input inputmode="decimal" data-k="mpct2"/.test(html));
+
+
+// ============ 按指数分组（用户要求：好按指数分析）============
+console.log("\n--- 按指数视图 ---");
+M.fetchLogClear();
+M.fetchLogAdd({ code:"980138", ok:false, src:"腾讯", err:"空返回", ms:30 });
+M.fetchLogAdd({ code:"980138", ok:false, src:"东财", err:"RemoteDisconnected", ms:100 });
+M.fetchLogAdd({ code:"980138", ok:true,  src:"Worker", pct:-0.59, date:"20261209", ms:900 });
+M.fetchLogAdd({ code:"931719", ok:false, src:"东财", err:"超时", ms:43000 });
+M.fetchLogAdd({ code:"399997", ok:true,  src:"腾讯·批量", pct:-0.27, date:"20261209", ms:33 });
+
+ok("★ 有 FETCH_LOG_BY_CODE 索引", typeof M.FETCH_LOG_BY_CODE === "object");
+eq("★ 980138 记了 3 条", (M.FETCH_LOG_BY_CODE["980138"]||[]).length, 3);
+eq("★ 931719 记了 1 条", (M.FETCH_LOG_BY_CODE["931719"]||[]).length, 1);
+
+const byCode = M.fetchLogText(0, "code");
+ok("★ 按指数视图含 980138 段", byCode.includes("980138  ❌失败"), byCode);
+ok("★ 显示失败次数", /失败2次|失败 2 次/.test(byCode), byCode);
+ok("★ 显示最后成功时间", /最后成功 \d\d-\d\d/.test(byCode), byCode);
+ok("★ 每次尝试的源都列出", byCode.includes("[腾讯]") && byCode.includes("[东财]") && byCode.includes("[Worker]"), byCode);
+ok("★ 失败原因可见", byCode.includes("空返回") && byCode.includes("RemoteDisconnected"), byCode);
+ok("★ 全部成功的指数标 ✅", byCode.includes("399997  ✅全部成功"), byCode);
+ok("★ 从未成功的指数会标出", (()=>{
+  M.fetchLogClear();
+  M.fetchLogAdd({ code:"X1", ok:false, err:"全部失败" });
+  return M.fetchLogText(0,"code").includes("（本次从未成功）");
+})(), M.fetchLogText(0,"code"));
+
+// 按时间视图仍可用
+M.fetchLogClear();
+M.fetchLogAdd({ code:"399997", ok:true, src:"腾讯", pct:-0.5, date:"20261209", ms:33 });
+const byTime = M.fetchLogText();
+ok("★ 按时间视图含代码", byTime.includes("399997"), byTime);
+ok("★ 按时间视图不是分组的", !byTime.includes("━━"), byTime);
+
+// 每个指数上限
+M.fetchLogClear();
+for(let i=0;i<20;i++) M.fetchLogAdd({ code:"DUP", ok:true, src:"s"+i });
+eq("★ 每个指数只留最近 N 条", (M.FETCH_LOG_BY_CODE["DUP"]||[]).length, M.FETCH_LOG_PER_CODE);
+
+// 清空
+M.fetchLogClear();
+eq("★ fetchLogClear 清空索引", Object.keys(M.FETCH_LOG_BY_CODE).length, 0);
+
+// 源码：UI 有两个视图按钮
+ok("★ 有「按指数」按钮", html.includes('id="logByCode"'));
+ok("★ renderLogDialog 支持 code 模式", /logViewMode === "code"/.test(html));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);

@@ -435,7 +435,8 @@
     反馈问题时点「复制全部」贴给我即可。
   </p>
   <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
-    <button class="mini" id="logFilterAll">全部</button>
+    <button class="mini" id="logFilterAll">按时间</button>
+    <button class="mini" id="logByCode">按指数</button>
     <button class="mini" id="logFilterFail">只看失败</button>
     <button class="mini" id="logClear">清空</button>
   </div>
@@ -496,7 +497,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09f";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -990,7 +991,24 @@ async function fetchEM(secid){
   if(!(it.f2>0)) throw new Error("东财无报价");
   const prev=+it.f18||0;
   let pct = (it.f3!==undefined && it.f3!==null) ? +it.f3 : (prev? (it.f2/prev-1)*100 : 0);
-  return { price:+it.f2, prev, pct, date:"", src:"东财", name:it.f14?String(it.f14).trim():"" };
+  /* ★ 2026-12-09：补上日期。原来写死 date:""，
+     导致日志里所有 [东财] 记录都没有 date= —— 无法判断拿的是不是当天数据，
+     也没法在日志里排查"这个值是不是昨天的"。
+     emItem 现在可能带 f86（秒级 epoch），优先用它；没有就留空
+     （留空时日志会显示 "date=?" ，提醒这条数据无法校验日期）。 */
+  let d8 = "";
+  const ts = +it.f86 || 0;
+  if(ts > 1e9){
+    const d = new Date((ts > 1e12 ? Math.floor(ts/1000) : ts) * 1000);
+    const p = x => String(x).padStart(2, "0");
+    d8 = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+  }else if(it.f124){
+    // ulist 的 f124 也是秒级时间戳
+    const d = new Date((+it.f124) * 1000);
+    const p = x => String(x).padStart(2, "0");
+    d8 = `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+  }
+  return { price:+it.f2, prev, pct, date:d8, src:"东财", name:it.f14?String(it.f14).trim():"" };
 }
 
 /* ---------- 查中文名称 ----------
@@ -1933,29 +1951,72 @@ function markJcTime(){
    只留最近 500 条，避免内存膨胀。可在「设置」页或诊断面板查看。 */
 const FETCH_LOG = [];
 const FETCH_LOG_MAX = 500;
+/* 按指数索引的日志：code → [记录...]，每个指数留最近 FETCH_LOG_PER_CODE 条。
+   ★ 用户要求（2026-12-09）：「保留失败指数的日志，好按指数分析，类似之前重试的日志」
+     所以除了时间序的 FETCH_LOG，再维护一份「按指数」的视图，
+     能看到某个指数历史上试过哪些源、失败了几次、最后一次成功是什么时候。 */
+const FETCH_LOG_PER_CODE = 12;
+const FETCH_LOG_BY_CODE = {};      // { code: [rec,...] } 越靠后越新
 function fetchLogAdd(rec){
   try{
-    FETCH_LOG.push(Object.assign({ at: Date.now() }, rec));
+    const r = Object.assign({ at: Date.now() }, rec);
+    FETCH_LOG.push(r);
     if(FETCH_LOG.length > FETCH_LOG_MAX) FETCH_LOG.shift();
+    // 按指数索引
+    const c = String(r.code||"").toUpperCase();
+    if(c){
+      if(!FETCH_LOG_BY_CODE[c]) FETCH_LOG_BY_CODE[c] = [];
+      FETCH_LOG_BY_CODE[c].push(r);
+      if(FETCH_LOG_BY_CODE[c].length > FETCH_LOG_PER_CODE) FETCH_LOG_BY_CODE[c].shift();
+    }
   }catch(e){}
 }
-/* 导出成可复制的文本（用户反馈时直接贴） */
-function fetchLogText(limit){
+function fetchLogClear(){
+  FETCH_LOG.length = 0;
+  Object.keys(FETCH_LOG_BY_CODE).forEach(k=>{ delete FETCH_LOG_BY_CODE[k]; });
+}
+function _fmtLogTime(t){
+  const d=new Date(t), p=x=>String(x).padStart(2,"0");
+  return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function _fmtLogLine(r){
+  const ok = r.ok ? "✅" : "❌";
+  const src = r.src ? ` [${r.src}]` : "";
+  const ms = r.ms!=null ? ` ${r.ms}ms` : "";
+  const pct = r.pct!=null ? ` ${r.pct>0?"+":""}${Number(r.pct).toFixed(2)}%` : "";
+  const dt = r.date ? ` date=${r.date}` : "";
+  const why = r.err ? `  ← ${r.err}` : "";
+  return `${_fmtLogTime(r.at)} ${ok}${src}${ms}${pct}${dt}${why}`;
+}
+/* 导出成可复制的文本（用户反馈时直接贴）
+   mode: "time"（默认，按时间倒序）| "code"（按指数分组，适合分析某个指数为什么取不到） */
+function fetchLogText(limit, mode){
   const n = limit || 120;
+  if(mode === "code"){
+    const codes = Object.keys(FETCH_LOG_BY_CODE).sort();
+    if(!codes.length) return "（本次会话还没有拉取记录）";
+    const out = [];
+    codes.forEach(c=>{
+      const recs = FETCH_LOG_BY_CODE[c] || [];
+      if(!recs.length) return;
+      const fails = recs.filter(r=>!r.ok).length;
+      const lastOk = [...recs].reverse().find(r=>r.ok);
+      const head = `${c}${fails ? `  ❌失败${fails}次` : "  ✅全部成功"}`
+                 + (lastOk ? `  最后成功 ${_fmtLogTime(lastOk.at)}` : "  （本次从未成功）");
+      out.push(head);
+      recs.forEach(r=>out.push("   " + _fmtLogLine(r)));
+      out.push("");
+    });
+    return out.join("\n");
+  }
   const rows = FETCH_LOG.slice(-n);
   if(!rows.length) return "（本次会话还没有拉取记录）";
-  const fmt = t=>{
-    const d=new Date(t), p=x=>String(x).padStart(2,"0");
-    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  };
   return rows.map(r=>{
-    const ok = r.ok ? "✅" : "❌";
-    const src = r.src ? ` [${r.src}]` : "";
-    const ms = r.ms!=null ? ` ${r.ms}ms` : "";
-    const why = r.err ? `  ${r.err}` : "";
-    const dt = r.date ? ` date=${r.date}` : "";
-    const pct = r.pct!=null ? ` ${r.pct>0?"+":""}${Number(r.pct).toFixed(2)}%` : "";
-    return `${fmt(r.at)} ${ok} ${String(r.code).padEnd(9)}${src}${ms}${pct}${dt}${why}`;
+    const c = String(r.code||"").padEnd(9);
+    const line = _fmtLogLine(r);
+    // 时间在行首，把代码插进去
+    const t = line.slice(0, 14);
+    return `${t} ${c}${line.slice(14)}`;
   }).join("\n");
 }
 
@@ -6596,9 +6657,56 @@ $("#diagClose").onclick=()=>dlgDiag.close();
 /* ---------- 行情拉取日志对话框 ----------
    用户可在这里看到每次请求的结果，失败的直接复制反馈。 */
 let logShowFailOnly = false;
+let logViewMode = "time";          // "time" 按时间 | "code" 按指数
+/* ★ 高亮当前视图的按钮 */
+function _syncLogBtns(){
+  [["#logFilterAll", logViewMode==="time"],
+   ["#logByCode",    logViewMode==="code"],
+   ["#logFilterFail", logShowFailOnly]].forEach(([sel,on])=>{
+    const b = $(sel);
+    if(!b) return;
+    b.classList.toggle("primary", !!on);
+  });
+}
 function renderLogDialog(){
   const box = $("#logText");
   if(!box) return;
+  _syncLogBtns();
+  /* 按指数视图：每个指数一块，显示失败次数 + 最后成功时间 + 每次尝试
+     （用户要求：「保留失败指数的日志，好按指数分析」） */
+  if(logViewMode === "code"){
+    const codes = Object.keys(FETCH_LOG_BY_CODE)
+      .sort((a,b)=>{
+        // 先排有失败的，再按失败次数降序
+        const fa=(FETCH_LOG_BY_CODE[a]||[]).filter(r=>!r.ok).length;
+        const fb=(FETCH_LOG_BY_CODE[b]||[]).filter(r=>!r.ok).length;
+        if(fa!==fb) return fb-fa;
+        return a.localeCompare(b);
+      });
+    const filtered = logShowFailOnly
+      ? codes.filter(c=>(FETCH_LOG_BY_CODE[c]||[]).some(r=>!r.ok))
+      : codes;
+    if(!filtered.length){
+      box.textContent = logShowFailOnly
+        ? "（没有失败的指数 —— 全部拉取成功）"
+        : "（本次会话还没有拉取记录，点一下「刷新」试试）";
+      return;
+    }
+    const out = [];
+    filtered.forEach(c=>{
+      let recs = FETCH_LOG_BY_CODE[c] || [];
+      if(logShowFailOnly) recs = recs.filter(r=>!r.ok);
+      const fails = recs.filter(r=>!r.ok).length;
+      const lastOk = [...(FETCH_LOG_BY_CODE[c]||[])].reverse().find(r=>r.ok);
+      out.push(`━━ ${c}  ${fails?`❌失败 ${fails} 次`:"✅全部成功"}`
+             + (lastOk?`　最后成功 ${_fmtLogTime(lastOk.at)}`:"　（从未成功）"));
+      recs.forEach(r=>out.push("   " + _fmtLogLine(r)));
+      out.push("");
+    });
+    box.textContent = out.join("\n");
+    return;
+  }
+  /* 按时间视图 */
   let rows = FETCH_LOG.slice();
   if(logShowFailOnly) rows = rows.filter(r=>!r.ok);
   if(!rows.length){
@@ -6607,34 +6715,29 @@ function renderLogDialog(){
       : "（本次会话还没有拉取记录，点一下「刷新」试试）";
     return;
   }
-  const fmt = t=>{
-    const d=new Date(t), p=x=>String(x).padStart(2,"0");
-    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  };
   box.textContent = rows.map(r=>{
-    const ok = r.ok ? "✅" : "❌";
-    const src = r.src ? ` [${r.src}]` : "";
-    const ms = r.ms!=null ? ` ${r.ms}ms` : "";
-    const pct = r.pct!=null ? ` ${r.pct>0?"+":""}${Number(r.pct).toFixed(2)}%` : "";
-    const dt = r.date ? ` date=${r.date}` : "";
-    const why = r.err ? `  ← ${r.err}` : "";
-    return `${fmt(r.at)} ${ok} ${String(r.code||"").padEnd(9)}${src}${ms}${pct}${dt}${why}`;
+    const line = _fmtLogLine(r);
+    const t = line.slice(0, 14);              // "MM-DD HH:MM:SS"
+    return `${t} ${String(r.code||"").padEnd(9)}${line.slice(14)}`;
   }).join("\n");
 }
 const dlgLog = $("#dlgLog");
 if($("#btnLog")) $("#btnLog").onclick = ()=>{
-  logShowFailOnly = false;
+  logShowFailOnly = false; logViewMode = "time";
   renderLogDialog();
   dlgLog.showModal();
 };
 if($("#logFilterAll")) $("#logFilterAll").onclick = ()=>{
-  logShowFailOnly = false; renderLogDialog();
+  logViewMode = "time"; renderLogDialog();
+};
+if($("#logByCode")) $("#logByCode").onclick = ()=>{
+  logViewMode = "code"; renderLogDialog();
 };
 if($("#logFilterFail")) $("#logFilterFail").onclick = ()=>{
-  logShowFailOnly = true; renderLogDialog();
+  logShowFailOnly = !logShowFailOnly; renderLogDialog();
 };
 if($("#logClear")) $("#logClear").onclick = ()=>{
-  FETCH_LOG.length = 0; renderLogDialog();
+  fetchLogClear(); renderLogDialog();
 };
 if($("#logCopy")) $("#logCopy").onclick = async ()=>{
   const txt = $("#logText").textContent || "";
