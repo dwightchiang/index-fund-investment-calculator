@@ -38,8 +38,22 @@ if (ndx) {
   eq("★ basis 是 history", ndx.basis, "history");
   ok("★ 数据日 >= 2026-12-07（history 才有的当天）",
      ndx.date >= "2026-12-07", ndx.date);
-  ok("★ PE 与截图一致（25.21）", Math.abs(ndx.pe - 25.21) < 0.02, String(ndx.pe));
-  ok("★ 分位与截图一致（13.67）", Math.abs(ndx.pe_pct - 13.67) < 0.02, String(ndx.pe_pct));
+  // 不硬编码 PE 值（韭圈儿每天更新）；改为校验「与数据文件一致」
+{
+  const jc = JSON.parse(fs.readFileSync("data/jiucai.json","utf8"));
+  const src = (jc.items||{})["NDX.GI"] || {};
+  ok("★ PE 与 jiucai.json 一致",
+     typeof ndx.pe === "number" && Math.abs(ndx.pe - src.pe) < 0.02,
+     `页面=${ndx.pe} 文件=${src.pe}`);
+}
+  // 分位同样不硬编码（每天更新）
+{
+  const jc = JSON.parse(fs.readFileSync("data/jiucai.json","utf8"));
+  const src = (jc.items||{})["NDX.GI"] || {};
+  ok("★ 分位与 jiucai.json 一致",
+     typeof ndx.pe_pct === "number" && Math.abs(ndx.pe_pct - src.pe_pct) < 0.02,
+     `页面=${ndx.pe_pct} 文件=${src.pe_pct}`);
+}
   ok("★ 有 close（对账用，应等于 NDX 当天收盘）",
      typeof ndx.close === "number" && ndx.close > 0, String(ndx.close));
   ok("★ src 里两套都在", !!ndx.src && !!ndx.src.history && !!ndx.src.detail);

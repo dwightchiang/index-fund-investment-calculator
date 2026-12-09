@@ -523,7 +523,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5652,9 +5652,15 @@ async function fetchBatch(codes){
 /* 批量只在「本地 serve.py」可用时走 —— 它一次真能并发拿多支。
    Cloudflare Worker 的 /quotes 是串行的（单支 5–10 秒），走批量反而慢，
    所以 Worker 开着也不用批量，直接逐个直连更快。 */
+/* 批量只在「代理/本地接口」可用时走。
+   ★★★ 2026-12-10 修正：Worker 的 /quotes 现在有**东财 ulist 快路径**
+     （一次问 20 个 secid，实测 82–234ms 全部返回，包括 980138/H11136）。
+     原来这里只允许本地主机批量，理由是「Worker 的 /quotes 是串行的、走批量反而慢」——
+     那个理由现在不成立了。开着 Worker 就应该用批量，能一次拿回大部分代码。 */
 function canBatch(){
   if(API_OK === false) return false;                 // 本地代理不可用 → 不批量
-  return isLocalHost();                              // 只有本机/局域网才批
+  if(isLocalHost()) return true;                     // 本机/局域网
+  return !!proxyBatchUrl() && proxyUsable();         // ★ Worker 的 /quotes 也走批量
 }
 
 /* 自动刷新的范围 = 定投全部 + 回撤。
@@ -5920,9 +5926,12 @@ async function refreshQuotes(scope, force){
   $("#status").textContent = `刷新 ${done}/${todo.length}`;
 
   if(canBatch() && rest.length>1){
-    const CH=4;      // 小批：每批回来就画一次，别等一整批
     // 只有「自建代理」的批量结果才检查时间戳：本地 serve.py 是现拉的，没必要
     const batchViaProxy = !!proxyBatchUrl() && proxyUsable();
+    /* ★ 2026-12-10：Worker 有了东财 ulist 快路径（一次问 20 个只要 100-200ms），
+       原来 CH=4 太保守 —— 40 个代码要 10 轮。
+       本地代理仍是 4（serve.py 逐支真拉）；Worker 走 20。 */
+    const CH = batchViaProxy ? 20 : 4;
     // 批量总预算：超过就放弃批量，剩下的改逐个拉——否则整轮卡在第一个 await 上、
     // 进度条永远停在 0/N（今天那个「刷新 0/24」就是这么来的）
     let batchBudget = Math.min(25000, 4000 + rest.length * 1200);

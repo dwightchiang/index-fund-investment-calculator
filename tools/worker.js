@@ -688,7 +688,71 @@ export default {
     if (path === "/quotes") {
       const codes = (url.searchParams.get("codes") || "").split(",").map((s) => s.trim()).filter(Boolean);
       const items = {};
-      const queue = [...codes];
+
+      /* ★★★ 2026-12-10 快路径：东财 ulist 一次问多个 secid
+         背景（用户给的页面 URL 揭示的）：
+           quote.eastmoney.com/zs980138.html        → secid = 0.980138
+           quote.eastmoney.com/zz/2.H11136.html     → secid = 2.H11136
+         实测：一次问 20 个 secid，82–234ms 全部返回，包括
+           980138（存储芯片）、H11136（中国互联网）、H11059、931139 等
+         而原来 /quotes 是**串行**逐个 resolve()（每个 5–30 秒），
+         8 个代码 18 秒预算根本跑不完 → 全报"超时"。
+
+         所以先走这条：一次 ulist 拿全部，剩下的（没拿到的）再走逐个。 */
+      const secidOf = (c) => {
+        const up = c.toUpperCase();
+        if (/^1B\d{4}$/.test(up)) return "2." + "00" + up.slice(2);      // 1B0932 → 2.000932
+        if (/^\d{6}$/.test(up)) {
+          if (/^(399|980|981|982)/.test(up)) return "0." + up;           // 深市（含国证 98）
+          if (/^(93|94|95)/.test(up)) return "2." + up;                  // 中证
+          if (/^000/.test(up)) return "1." + up;                         // 沪市指数
+          return "0." + up;
+        }
+        if (/^H\d{5}$/.test(up)) return "2." + up;                       // 华证
+        if (/^HS/.test(up)) return "100." + up;                          // 港股
+        return null;
+      };
+      const want = {};
+      codes.forEach((c) => {
+        const s = secidOf(c);
+        if (s) want[s] = c.toUpperCase();
+      });
+      const secids = Object.keys(want);
+      let gotFast = 0;
+      if (secids.length) {
+        const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com",
+                       "push2delay.eastmoney.com"];
+        for (const h of hosts) {
+          try {
+            const u = `https://${h}/api/qt/ulist.np/get?secids=${secids.join(",")}`
+              + `&fields=f2,f3,f12,f13,f14,f18,f124&fltt=2&invt=2`;
+            const js = await (await fetchText(u, "https://quote.eastmoney.com/",
+                                             null, 8000)).json();
+            const diff = ((js.data || {}).diff) || [];
+            for (const it of diff) {
+              const code = it.f14 && want[`${it.f13}.${it.f12}`];
+              // f13=市场 f12=代码 —— 用它反查是哪个请求代码
+              const key = `${it.f13}.${it.f12}`;
+              const c = want[key];
+              if (!c) continue;
+              if (!(it.f2 > 0)) continue;
+              const tsSec = it.f124 ? +it.f124 : 0;
+              items[c] = {
+                price: +it.f2, prev: +(it.f18 || 0), pct: +(it.f3 || 0),
+                date: tsToYmd(tsSec),
+                ts: tsSec > 1e12 ? Math.floor(tsSec / 1000) : tsSec,
+                src: h === "push2delay.eastmoney.com" ? "东财批量(延迟)" : "东财批量",
+                name: it.f14 || "",
+              };
+              gotFast++;
+            }
+            if (gotFast) break;                  // 这个镜像可用，不用再试
+          } catch (e) { /* 换镜像 */ }
+        }
+      }
+
+      /* 剩下的走原来逐个的逻辑 */
+      const queue = codes.filter((c) => !items[c.toUpperCase()]);
       const deadline = Date.now() + 18000;       // 18 秒还不完就先返回，别把页面拖死
       const run = async () => {
         while (queue.length) {
@@ -700,8 +764,9 @@ export default {
         }
       };
       // 并发 4：东财能扛，雪球并发高了才拒绝
-      await Promise.all(Array.from({ length: Math.min(4, codes.length || 1) }, run));
-      return new Response(JSON.stringify({ items, now: Math.floor(Date.now() / 1000) }), {
+      await Promise.all(Array.from({ length: Math.min(4, queue.length || 1) }, run));
+      return new Response(JSON.stringify({ items, fast: gotFast,
+                                           now: Math.floor(Date.now() / 1000) }), {
         headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
       });
     }
