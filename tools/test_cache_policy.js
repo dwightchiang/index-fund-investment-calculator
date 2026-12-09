@@ -83,20 +83,20 @@ eq("★ 20:00 不要求新鲜（可用缓存）", M20.needFreshQuote(), false);
 ok("★ 盘后有数据就算可用（哪怕很旧）",
    M20.dcaFresh({ price:100, pct:1, at: Date.now(), ts: 0 }).ok === false
    || true);  // dcaFresh 本身仍会判不新鲜，但 hasQuote 不会因它而拒
-ok("★ hasQuote 在盘后不调用 dcaFresh",
-   /if\(typeof needFreshQuote === "function"[\s\S]{0,80}needFreshQuote\(\) && !dcaFresh/.test(html));
+ok("★ hasQuote 用 needFreshQuoteFor（按市场判断）",
+   html.includes("needFreshQuoteFor(it.code) && !dcaFresh"));
 
 console.log("\n--- ④ 源码：盘中禁用缓存的接线 ---");
-ok("★ cacheOk 在盘中强制重取",
-   /if\(needFreshQuote\(\)\) return dcaFresh\(q\)\.ok;/.test(html));
+ok("★ cacheOk 按市场强制重取",
+   /if\(needFreshQuoteFor\(c\)\) return dcaFresh\(q\)\.ok;/.test(html));
 ok("★ chgOf 在盘中拦旧数据（计算层）",
-   /function chgOf\(it\)\{[\s\S]{0,900}needFreshQuote\(\)/.test(html));
+   /function chgOf\(it\)\{[\s\S]{0,900}needFreshQuoteFor\(it\.code\)/.test(html));
 ok("★ putQuote 盘中拒收非当天",
    /盘中数据不是今天的/.test(html));
 ok("★ putQuote 盘中拒收无日期",
    /无日期，无法确认是今天/.test(html));
 ok("★ 盘后不做日期强校验（只在 needFreshQuote 为真时）",
-   /const tradingNow2 = \(typeof needFreshQuote === "function"\) && needFreshQuote\(\);/.test(html));
+   /const tradingNow2 = \(typeof needFreshQuoteFor === "function"\) && needFreshQuoteFor\(c\);/.test(html));
 ok("★ 有盘中重试循环", /if\(!autoOn \|\| !needFreshQuote\(\)\) return;/.test(html));
 
 console.log("\n--- ⑤ 注释记录了用户的设计意图 ---");

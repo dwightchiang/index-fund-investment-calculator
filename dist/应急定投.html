@@ -523,7 +523,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09P";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09Q";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 
 /* ===== 应急模式：清单/分位/涨跌 全部内嵌，不请求任何网络 ===== */
 const EMERGENCY = true;
@@ -531,7 +531,7 @@ const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
 const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
 const EMERGENCY_PCT = {"000300": {"pe": 13.4762, "pb": 1.3385, "pe_pct": 66.24, "pb_pct": 20.8, "min_pct": 20.8}, "SH000300": {"pe": 13.4762, "pb": 1.3385, "pe_pct": 66.24, "pb_pct": 20.8, "min_pct": 20.8}, "000905": {"pe": 27.826, "pb": 2.0369, "pe_pct": 60.4, "pb_pct": 59.48, "min_pct": 59.48}, "SH000905": {"pe": 27.826, "pb": 2.0369, "pe_pct": 60.4, "pb_pct": 59.48, "min_pct": 59.48}, "000852": {"pe": 36.8351, "pb": 1.9356, "pe_pct": 41.96, "pb_pct": 11.08, "min_pct": 11.08}, "SH000852": {"pe": 36.8351, "pb": 1.9356, "pe_pct": 41.96, "pb_pct": 11.08, "min_pct": 11.08}, "000016": {"pe": 11.9086, "pb": 1.2549, "pe_pct": 89.44, "pb_pct": 59.12, "min_pct": 59.12}, "SH000016": {"pe": 11.9086, "pb": 1.2549, "pe_pct": 89.44, "pb_pct": 59.12, "min_pct": 59.12}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 101.7383, "pb": 6.7954, "pe_pct": 77.23, "pb_pct": 76.69, "min_pct": 76.69}, "SH000688": {"pe": 101.7383, "pb": 6.7954, "pe_pct": 77.23, "pb_pct": 76.69, "min_pct": 76.69}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2871, "pb": 0.9138, "pe_pct": 97.88, "pb_pct": 67.76, "min_pct": 67.76}, "SH000015": {"pe": 9.2871, "pb": 0.9138, "pe_pct": 97.88, "pb_pct": 67.76, "min_pct": 67.76}, "000991": {"pe": 28.5832, "pb": 2.9175, "pe_pct": 14.64, "pb_pct": 6.52, "min_pct": 6.52}, "SH000991": {"pe": 28.5832, "pb": 2.9175, "pe_pct": 14.64, "pb_pct": 6.52, "min_pct": 6.52}, "000978": {"pe": 28.8839, "pb": 2.9978, "pe_pct": 19.96, "pb_pct": 7.0, "min_pct": 7.0}, "SH000978": {"pe": 28.8839, "pb": 2.9978, "pe_pct": 19.96, "pb_pct": 7.0, "min_pct": 7.0}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 28.6122, "pb": 3.7484, "pe_pct": 48.64, "pb_pct": 8.8, "min_pct": 8.8}, "SH000932": {"pe": 28.6122, "pb": 3.7484, "pe_pct": 48.64, "pb_pct": 8.8, "min_pct": 8.8}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.8098, "pb": 0.74, "pe_pct": 97.92, "pb_pct": 60.24, "min_pct": 60.24}, "SZ399986": {"pe": 7.8098, "pb": 0.74, "pe_pct": 97.92, "pb_pct": 60.24, "min_pct": 60.24}, "399967": {"pe": 52.9697, "pb": 2.8443, "pe_pct": 14.64, "pb_pct": 33.16, "min_pct": 14.64}, "SZ399967": {"pe": 52.9697, "pb": 2.8443, "pe_pct": 14.64, "pb_pct": 33.16, "min_pct": 14.64}, "000827": {"pe": 24.8073, "pb": 2.0085, "pe_pct": 33.88, "pb_pct": 4.24, "min_pct": 4.24}, "SH000827": {"pe": 24.8073, "pb": 2.0085, "pe_pct": 33.88, "pb_pct": 4.24, "min_pct": 4.24}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 25.21, "pb": 9.8168, "pe_pct": 13.67, "pb_pct": 93.38, "min_pct": 13.67}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
-const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1532,10 +1532,24 @@ async function retryDiag(){
   proxyDownUntil=0; proxyFailStreak=0;   // 手动重试 = 强制用代理
   try{
     const r=await fetchQuote(diagCode, true);
-    putQuote(diagCode, r);               // 统一入口，顺带写入 lastGood
+    /* ★ 2026-12-09 修复：putQuote 可能**拒绝**这条数据
+       （盘中拿到非今天 / 无日期时返回 false，并写 quotes.err）。
+       原来不管返回值都显示「✅ 拿到数据了」，用户看到成功提示、
+       列表里却还是输入框 —— 正是「重试明明拿到数据了，页面还是没有」。
+       现在按返回值如实报告，并说明被拦的原因。 */
+    const accepted = putQuote(diagCode, r);
     render();
-    pre.textContent=`✅ 拿到数据了，已写入列表\n\n${JSON.stringify(r,null,2)}`;
-    setTimeout(()=>{ try{ dlgDiag.close(); }catch(e){} }, 900);
+    if(accepted){
+      pre.textContent=`✅ 拿到数据了，已写入列表\n\n${JSON.stringify(r,null,2)}`;
+    }else{
+      const q = quotes[diagCode] || {};
+      pre.textContent =
+        `⚠️ 取到了数据，但被校验拦下（未写入）\n`
+        + `原因：${q.err || "未通过日期/新鲜度校验"}\n`
+        + `数据日期：${(r && r.date) ? r.date : "无"}\n\n`
+        + JSON.stringify(r,null,2);
+    }
+    setTimeout(()=>{ try{ dlgDiag.close(); }catch(e){} }, 1400);
   }catch(e){
     pre.textContent=`❌ 仍然失败：${e.message||e}\n\n`+await diagnose(diagCode);
   }
@@ -2114,10 +2128,40 @@ function inDcaWindow(now){
   return hm >= DCA_WINDOW.startHm && hm < DCA_WINDOW.endHm;
 }
 /* 此刻是否「盘中有市场在交易」—— 需要新鲜数据、禁用缓存 */
+/* 此刻是否「盘中有市场在交易」—— 全局版本（用于决定要不要刷新整页）
+   ★ 注意：**不要用它判断单个指数的新鲜度**。
+     23:14 美股在交易，但 A 股早就收盘了 —— 用全局判断会把
+     A 股的收盘数据也判成"过期"，导致满屏待填（用户 23:14 实测到的）。
+     判断单个代码请用 needFreshQuoteFor(code)。 */
 function needFreshQuote(now){
   const t = now || new Date();
   if(typeof anyMarketTrading === "function") return anyMarketTrading(t);
   if(typeof tradingNow === "function") return tradingNow();
+  return false;
+}
+/* 这个代码此刻要不要「≤2 分钟新鲜」。
+   ★★★ 2026-12-09 关键修复（用户 23:14 反馈的核心问题）：
+     判断基准是**该代码所属市场**，而不是"有没有任何市场在交易"。
+
+       A股指数在 23:14（美股开着）→ A股已收盘 → 不需要新鲜，用收盘缓存 ✅
+       HSTECH 在 23:14（港股已收盘）→ 不需要新鲜 ✅
+       NDX 在 23:14（美股开着）      → 需要 ≤2 分钟 ⏱
+
+     这样解决了「盘后大部分指数明明拿到过数据却显示待填」。
+   ★ 另外：14:40-15:00 定投窗口内，A股指数**一律**要求 2 分钟新鲜（用户明确要求）。 */
+function mktOfCode(code){
+  const u = String(code||"").trim().toUpperCase();
+  if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
+  if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
+  return "A";                                  // 其余都是 A 股指数
+}
+function needFreshQuoteFor(code, now){
+  const t = now || new Date();
+  const mk = mktOfCode(code);
+  // ① 定投窗口内，A 股指数强制要求 2 分钟新鲜（用户明确要求）
+  if(mk === "A" && typeof inDcaWindow === "function" && inDcaWindow(t)) return true;
+  // ② 其余情况：只看该代码所属市场此刻是否在交易
+  if(typeof marketTrading === "function") return marketTrading(mk, t);
   return false;
 }
 /* 一条报价在定投窗口里够不够新鲜。
@@ -2607,7 +2651,7 @@ function hasQuote(it){
   if(q.manual) return true;
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
   if(typeof needFreshQuote === "function" && typeof dcaFresh === "function"
-     && needFreshQuote() && !dcaFresh(q).ok) return false;
+     && needFreshQuoteFor(it.code) && !dcaFresh(q).ok) return false;
   return true;
 }
 /* 在定投窗口里被判"不够新鲜"时，给出具体原因（给界面/日志用） */
@@ -2615,7 +2659,7 @@ function quoteStaleWhy(it){
   const q = quotes[it.code];
   if(!q) return "";
   if(q.err) return q.err;
-  if(!needFreshQuote()) return "";
+  if(!needFreshQuoteFor(it.code)) return "";
   const r = dcaFresh(q);
   return r.ok ? "" : r.why;
 }
@@ -2628,7 +2672,8 @@ function chgOf(it){
      用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
      这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
      用户看到输入框但合计里已经混进了错的值。 */
-  if(typeof needFreshQuote === "function" && typeof dcaFresh === "function" && needFreshQuote()
+  if(typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
+     && needFreshQuoteFor(it.code)          // ★ 按该指数所属市场判断，不用全局
      && !q.manual){                        // ★ 手动录入的不做新鲜度校验
     const fr = dcaFresh(q);
     if(!fr.ok){
@@ -5649,7 +5694,7 @@ function putQuote(c, got){
        为什么要在这里再拦一次：fetchQuote / spotQuote 各自有条件，
        但只要有任何一个调用方漏了判断（实测就有），旧数据就会混进来。
        在这里兜住，等价于「盘中脏数据进不了 quotes」。 */
-    const tradingNow2 = (typeof needFreshQuote === "function") && needFreshQuote();
+    const tradingNow2 = (typeof needFreshQuoteFor === "function") && needFreshQuoteFor(c);
     if(tradingNow2 && !got.manual){        // ★ 手动录入（同花顺截图）直接放行
       const t = new Date();
       const today8 = ""+t.getFullYear()
@@ -5795,7 +5840,7 @@ async function refreshQuotes(scope, force){
        用户要求「超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」，
        以及「后台可以继续尝试，查到了就显示」。
        所以这里先于所有其它规则生效 —— 2 分钟一到就必须去重取。 */
-    if(needFreshQuote()) return dcaFresh(q).ok;
+    if(needFreshQuoteFor(c)) return dcaFresh(q).ok;
     const age = now0 - q.at;
     if(mktLive(c)) return age < 90000;          // ① 正在交易 → 90 秒
     if(isLunch && mktOf(c)==="A") return age < 10*60*1000;   // ② A股午休

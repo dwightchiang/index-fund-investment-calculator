@@ -523,7 +523,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09P";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09Q";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1524,10 +1524,24 @@ async function retryDiag(){
   proxyDownUntil=0; proxyFailStreak=0;   // 手动重试 = 强制用代理
   try{
     const r=await fetchQuote(diagCode, true);
-    putQuote(diagCode, r);               // 统一入口，顺带写入 lastGood
+    /* ★ 2026-12-09 修复：putQuote 可能**拒绝**这条数据
+       （盘中拿到非今天 / 无日期时返回 false，并写 quotes.err）。
+       原来不管返回值都显示「✅ 拿到数据了」，用户看到成功提示、
+       列表里却还是输入框 —— 正是「重试明明拿到数据了，页面还是没有」。
+       现在按返回值如实报告，并说明被拦的原因。 */
+    const accepted = putQuote(diagCode, r);
     render();
-    pre.textContent=`✅ 拿到数据了，已写入列表\n\n${JSON.stringify(r,null,2)}`;
-    setTimeout(()=>{ try{ dlgDiag.close(); }catch(e){} }, 900);
+    if(accepted){
+      pre.textContent=`✅ 拿到数据了，已写入列表\n\n${JSON.stringify(r,null,2)}`;
+    }else{
+      const q = quotes[diagCode] || {};
+      pre.textContent =
+        `⚠️ 取到了数据，但被校验拦下（未写入）\n`
+        + `原因：${q.err || "未通过日期/新鲜度校验"}\n`
+        + `数据日期：${(r && r.date) ? r.date : "无"}\n\n`
+        + JSON.stringify(r,null,2);
+    }
+    setTimeout(()=>{ try{ dlgDiag.close(); }catch(e){} }, 1400);
   }catch(e){
     pre.textContent=`❌ 仍然失败：${e.message||e}\n\n`+await diagnose(diagCode);
   }
@@ -2106,10 +2120,40 @@ function inDcaWindow(now){
   return hm >= DCA_WINDOW.startHm && hm < DCA_WINDOW.endHm;
 }
 /* 此刻是否「盘中有市场在交易」—— 需要新鲜数据、禁用缓存 */
+/* 此刻是否「盘中有市场在交易」—— 全局版本（用于决定要不要刷新整页）
+   ★ 注意：**不要用它判断单个指数的新鲜度**。
+     23:14 美股在交易，但 A 股早就收盘了 —— 用全局判断会把
+     A 股的收盘数据也判成"过期"，导致满屏待填（用户 23:14 实测到的）。
+     判断单个代码请用 needFreshQuoteFor(code)。 */
 function needFreshQuote(now){
   const t = now || new Date();
   if(typeof anyMarketTrading === "function") return anyMarketTrading(t);
   if(typeof tradingNow === "function") return tradingNow();
+  return false;
+}
+/* 这个代码此刻要不要「≤2 分钟新鲜」。
+   ★★★ 2026-12-09 关键修复（用户 23:14 反馈的核心问题）：
+     判断基准是**该代码所属市场**，而不是"有没有任何市场在交易"。
+
+       A股指数在 23:14（美股开着）→ A股已收盘 → 不需要新鲜，用收盘缓存 ✅
+       HSTECH 在 23:14（港股已收盘）→ 不需要新鲜 ✅
+       NDX 在 23:14（美股开着）      → 需要 ≤2 分钟 ⏱
+
+     这样解决了「盘后大部分指数明明拿到过数据却显示待填」。
+   ★ 另外：14:40-15:00 定投窗口内，A股指数**一律**要求 2 分钟新鲜（用户明确要求）。 */
+function mktOfCode(code){
+  const u = String(code||"").trim().toUpperCase();
+  if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
+  if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
+  return "A";                                  // 其余都是 A 股指数
+}
+function needFreshQuoteFor(code, now){
+  const t = now || new Date();
+  const mk = mktOfCode(code);
+  // ① 定投窗口内，A 股指数强制要求 2 分钟新鲜（用户明确要求）
+  if(mk === "A" && typeof inDcaWindow === "function" && inDcaWindow(t)) return true;
+  // ② 其余情况：只看该代码所属市场此刻是否在交易
+  if(typeof marketTrading === "function") return marketTrading(mk, t);
   return false;
 }
 /* 一条报价在定投窗口里够不够新鲜。
@@ -2599,7 +2643,7 @@ function hasQuote(it){
   if(q.manual) return true;
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
   if(typeof needFreshQuote === "function" && typeof dcaFresh === "function"
-     && needFreshQuote() && !dcaFresh(q).ok) return false;
+     && needFreshQuoteFor(it.code) && !dcaFresh(q).ok) return false;
   return true;
 }
 /* 在定投窗口里被判"不够新鲜"时，给出具体原因（给界面/日志用） */
@@ -2607,7 +2651,7 @@ function quoteStaleWhy(it){
   const q = quotes[it.code];
   if(!q) return "";
   if(q.err) return q.err;
-  if(!needFreshQuote()) return "";
+  if(!needFreshQuoteFor(it.code)) return "";
   const r = dcaFresh(q);
   return r.ok ? "" : r.why;
 }
@@ -2620,7 +2664,8 @@ function chgOf(it){
      用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
      这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
      用户看到输入框但合计里已经混进了错的值。 */
-  if(typeof needFreshQuote === "function" && typeof dcaFresh === "function" && needFreshQuote()
+  if(typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
+     && needFreshQuoteFor(it.code)          // ★ 按该指数所属市场判断，不用全局
      && !q.manual){                        // ★ 手动录入的不做新鲜度校验
     const fr = dcaFresh(q);
     if(!fr.ok){
@@ -5641,7 +5686,7 @@ function putQuote(c, got){
        为什么要在这里再拦一次：fetchQuote / spotQuote 各自有条件，
        但只要有任何一个调用方漏了判断（实测就有），旧数据就会混进来。
        在这里兜住，等价于「盘中脏数据进不了 quotes」。 */
-    const tradingNow2 = (typeof needFreshQuote === "function") && needFreshQuote();
+    const tradingNow2 = (typeof needFreshQuoteFor === "function") && needFreshQuoteFor(c);
     if(tradingNow2 && !got.manual){        // ★ 手动录入（同花顺截图）直接放行
       const t = new Date();
       const today8 = ""+t.getFullYear()
@@ -5787,7 +5832,7 @@ async function refreshQuotes(scope, force){
        用户要求「超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」，
        以及「后台可以继续尝试，查到了就显示」。
        所以这里先于所有其它规则生效 —— 2 分钟一到就必须去重取。 */
-    if(needFreshQuote()) return dcaFresh(q).ok;
+    if(needFreshQuoteFor(c)) return dcaFresh(q).ok;
     const age = now0 - q.at;
     if(mktLive(c)) return age < 90000;          // ① 正在交易 → 90 秒
     if(isLunch && mktOf(c)==="A") return age < 10*60*1000;   // ② A股午休
