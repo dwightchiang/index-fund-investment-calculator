@@ -523,7 +523,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09N";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09P";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5270,13 +5270,28 @@ document.addEventListener("input", e=>{
   if(inp.dataset.k==="min" && inp.dataset.auto && inp.value === fmtAutoPct(it)){
     return;                                  // 值没变 → 不算手填
   }
-  it[inp.dataset.k]=inp.value;
+  /* ★★★ 2026-12-09 修复「手填涨跌删不掉」：
+     原来是无条件 `it[k] = inp.value`。用户把输入框清空时，
+     值是 **空字符串 ""**，字段依然存在。虽然 num("") 返回 null、
+     不会压制自动获取，但：
+       · 云端/同步码里带着 "mpct":"" ，看着像"还在"
+       · 有些判断用 `"字段存在"` 而不是 `num(...)!==null`，会被误判成"已手填"
+       · 用户清空后刷新，看到的仍是空输入框，但字段没删干净，
+         下次导入/同步又可能被填回来 —— 表现为"删不掉"
+     正确做法：清空就 `delete` 字段，让对象真正回到「没填过」的状态。 */
+  const _k = inp.dataset.k;
+  const _v = inp.value;
+  if(_v === "" || _v === null || _v === undefined){
+    delete it[_k];
+  }else{
+    it[_k] = _v;
+  }
   it.rev=Date.now();                        // 云端合并用：这条手填记录的更新时间
   if(inp.dataset.k==="min"){
     if(inp.value==="") delete it.minAt; else it.minAt=Date.now();
     if(inp.dataset.auto) delete inp.dataset.auto;
   }
-  if(inp.dataset.k==="mpct" || inp.dataset.k==="mpct2"){
+  if(inp.dataset.k==="mpct" || inp.dataset.k==="mpct2" || inp.dataset.k==="mpct3"){
     if(inp.value==="") delete it.mpctAt; else it.mpctAt=Date.now();
   }
   save();

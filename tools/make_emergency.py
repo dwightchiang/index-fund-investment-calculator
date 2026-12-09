@@ -243,7 +243,7 @@ html = html[:m.end()] + INJECT + html[m.end():]
 
 OVERRIDE = r"""
 /* ===== 应急模式启动：覆盖清单/分位/行情，禁用全部网络 ===== */
-(function emergencyBoot(){
+function emergencyBoot(){
   try{
     /* ① 清单：直接用内嵌的，替换掉可能存在的旧 state */
     state.list1 = EMERGENCY_ROSTER.map((r,i)=>({
@@ -255,7 +255,23 @@ OVERRIDE = r"""
       min: r.min || "",
     }));
 
-    /* ② 分位：写进 AUTO.items（页面的 calc1 会读它） */
+    /* ② 分位：**同时**写进 it.min（最直接，calc1 的 minPctOf 第一优先读它）
+       和 AUTO.items（供其他展示用）。
+       ★ 2026-12-09 修复：之前只写 AUTO.items，但页面读分位的链路是
+         minPctOf → num(it.min) 优先 → 再 effPct → AUTO.items[code]。
+         而 AUTO 的 key 匹配要求 code 或 txCode(code)，容易漏。
+         直接写 it.min 最稳，不依赖任何 key 映射。 */
+    const norm = c => String(c||"").toUpperCase();
+    const pctDirect = {};
+    Object.keys(EMERGENCY_PCT).forEach(k=>{ pctDirect[norm(k)] = EMERGENCY_PCT[k]; });
+    state.list1.forEach(it=>{
+      const v = pctDirect[norm(it.code)];
+      if(v && typeof v.min_pct === "number" && !it.min){
+        it.min = String(v.min_pct);
+        it.minAt = Date.now();
+      }
+    });
+
     AUTO = { updated: EMERGENCY_DATE + " 应急", items: {}, source: "应急·内嵌" };
     Object.keys(EMERGENCY_PCT).forEach(k=>{
       const v = EMERGENCY_PCT[k];
@@ -296,7 +312,23 @@ OVERRIDE = r"""
 
     render();
   }catch(e){ console.error("应急启动失败", e); }
-})();
+}
+
+/* ★★★ 2026-12-09 修复启动时序（这是"分位不显示、顺序不对"的真因）
+   原来用 IIFE 立即执行，但 index.html 后面的 load()/render() 会把
+   state.list1 覆盖回 localStorage 里的版本 —— 应急版的清单、分位、
+   顺序全被冲掉。
+   现在等主流程跑完再覆盖，并在 1.2 秒后补一次（有些异步加载较慢）。 */
+function __bootEmergency(){
+  emergencyBoot();
+  scheduleCloudPush && typeof scheduleCloudPush === "function" && (window.scheduleCloudPush = ()=>{});
+}
+if(document.readyState === "loading"){
+  document.addEventListener("DOMContentLoaded", ()=>setTimeout(emergencyBoot, 250));
+}else{
+  setTimeout(emergencyBoot, 250);
+}
+setTimeout(emergencyBoot, 1500);
 """
 
 idx = html.rfind("</script>")
