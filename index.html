@@ -225,6 +225,8 @@
     <span id="countdown"></span>
     <span class="dot" id="dot"></span>
     <span id="status">加载中…</span>
+    <!-- 后台补全队列的进度（补全 93xxxx/Hxxxxx 这类只有东财有的代码） -->
+    <span id="status2" style="font-size:11px;color:var(--dim);margin-left:6px"></span>
     <button class="mini" id="btnPaste" title="粘贴同花顺/OCR 的文字，一键导入涨跌"
             style="margin-left:auto;padding:4px 10px;font-size:12px;flex:none">导入</button>
     <button class="mini" id="btnLog" title="查看本次会话的行情拉取日志（失败原因可复制反馈）"
@@ -523,7 +525,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5994,6 +5996,160 @@ async function refreshQuotes(scope, force){
   setTimeLabels();
 }
 setInterval(()=>{ if(autoOn && tradingNow()) refreshQuotes("priority"); }, AUTO_MS);
+
+/* ==========================================================================
+   后台补全队列（2026-12-10）
+   --------------------------------------------------------------------------
+   背景：
+     93xxxx / Hxxxxx / 980138 这批只有东财有数据，而东财限流很凶。
+     并发请求会被一起打回（实测并发 4 个就全失败），逐个串行反而能成功。
+     批量 ulist 时通时不通（同一个请求，有时 40/40，有时 0/40）。
+
+   所以做一条**串行补全队列**：
+     · 只补「此刻没有可用行情」的代码
+     · 一次只发一个请求，成功了再发下一个（不并发 → 不触发限流）
+     · 每补到一个立刻渲染（用户能看到数据一个个出现）
+     · 补不到就放回队尾，等下一轮（不设次数上限，但会退避）
+     · 空间只留 1 个在途请求，避免把 Worker 也拖垮
+
+   优先级：
+     ① 分位 < NEAR 的（触发/临近，算钱要用）
+     ② 其余（不投的，看看就行）
+   ========================================================================== */
+const QUEUE = {
+  running: false,
+  timer: null,
+  cur: null,                 // 当前在取的代码
+  fail: {},                  // code → 连续失败次数（用于退避）
+  doneAt: {},                // code → 上次成功时间（避免重复补）
+};
+
+/* 哪些代码需要补：没有行情、或行情不是今天的 */
+function queueNeed(){
+  const now = new Date();
+  const today8 = ""+now.getFullYear()
+    + String(now.getMonth()+1).padStart(2,"0")
+    + String(now.getDate()).padStart(2,"0");
+  const out = [];
+  const seen = new Set();
+  [...state.list1, ...state.list2].forEach(it=>{
+    if(!it || !it.code) return;
+    const c = String(it.code).toUpperCase();
+    if(seen.has(c)) return;
+    seen.add(c);
+    if(NO_QUOTE.has(c)) return;
+    if(num(it.mpct) !== null) return;              // 手填了，不用补
+    const q = quotes[c];
+    if(q && !q.err){
+      const d8 = String(q.date||"").replace(/[^\d]/g,"");
+      // 有今天的数据 → 不用补（盘后也一样）
+      if(!d8 || d8 >= today8) return;
+    }
+    out.push({ code:c, it });
+  });
+  // 触发/临近的优先
+  out.sort((a,b)=>{
+    const ma = minPctOfSafe(a.it), mb = minPctOfSafe(b.it);
+    const ra = (ma!==null && ma < NEAR) ? 0 : 1;
+    const rb = (mb!==null && mb < NEAR) ? 0 : 1;
+    return ra - rb;
+  });
+  return out.map(x=>x.code);
+}
+function minPctOfSafe(it){
+  try{ return minPctOf(it); }catch(e){ return null; }
+}
+
+/* 取一个代码（带缓存绕过 + 失败计数） */
+async function queueFetchOne(code){
+  try{
+    delete failCache[code];                        // 强制重试
+    const r = await fetchQuote(code, true);
+    if(r && r.price > 0){
+      const ok = putQuote(code, r);
+      QUEUE.fail[code] = 0;
+      if(ok){
+        QUEUE.doneAt[code] = Date.now();
+        fetchLogAdd({ code, ok:true, src:r.src, pct:r.pct,
+                      date:String(r.date||"").replace(/-/g,""), ms:0 });
+        renderSoon();
+        return true;
+      }
+      fetchLogAdd({ code, ok:false, src:r.src,
+                    err:"被校验拦下（日期不符）" });
+      return false;
+    }
+  }catch(e){
+    QUEUE.fail[code] = (QUEUE.fail[code] || 0) + 1;
+    fetchLogAdd({ code, ok:false, src:"", err:String(e.message||e).slice(0,40) });
+  }
+  QUEUE.fail[code] = (QUEUE.fail[code] || 0) + 1;
+  return false;
+}
+
+/* 主循环：一次一个，间隔随失败次数退避 */
+async function queueTick(){
+  if(QUEUE.running) return;
+  if(!autoOn) return;
+  // 页面不可见时不跑（省资源，也避免后台被限流）
+  if(document.visibilityState && document.visibilityState !== "visible") return;
+
+  const need = queueNeed();
+  if(!need.length){
+    // 没有要补的 → 停 30 秒再看
+    $("#status2") && ($("#status2").textContent = "");
+    return;
+  }
+  QUEUE.running = true;
+  const code = need[0];
+  QUEUE.cur = code;
+  const fails = QUEUE.fail[code] || 0;
+  const left = need.length;
+  const st2 = $("#status2");
+  if(st2) st2.textContent =
+    `后台补全 ${left} 个${fails ? `（${code} 已失败${fails}次）` : ""}`;
+
+  const t0 = Date.now();
+  await queueFetchOne(code);
+  QUEUE.cur = null;
+  QUEUE.running = false;
+  const ms = Date.now() - t0;
+
+  /* 下一次什么时候跑：
+       · 成功 → 立刻跑下一个（尽快补完）
+       · 失败 → 退避：2s / 4s / 8s / 16s（最多 30s）
+     这样既不疯狂打接口，也不会永远卡在一个坏代码上 */
+  const backoff = fails === 0 ? 300 : Math.min(30000, 2000 * Math.pow(2, Math.min(4, fails)));
+  clearTimeout(QUEUE.timer);
+  QUEUE.timer = setTimeout(queueTick, ms > 20000 ? 1500 : backoff);
+}
+
+/* 定时唤醒：每 30 秒检查一次要不要补
+   （补全队列自己会在成功后连续跑，这里只负责「冷启动」） */
+setInterval(()=>{
+  if(!autoOn) return;
+  if(document.visibilityState && document.visibilityState !== "visible") return;
+  if(QUEUE.running) return;
+  if(needFewMinutes()) { /* 需要新鲜数据时不在这里补 */ return; }
+  queueTick().catch(()=>{});
+}, 30000);
+
+/* 是否处于「需要新鲜数据」的时段（盘中/定投窗口）——
+   那时候由 refreshQuotes 负责，补全队列让路，避免抢接口 */
+function needFewMinutes(){
+  try{
+    if(typeof needFreshQuote === "function" && needFreshQuote()) return true;
+  }catch(e){}
+  return false;
+}
+
+/* 页面可见时立刻启动一次（用户切回来就能看到补全在进行） */
+document.addEventListener("visibilitychange", ()=>{
+  if(document.visibilityState === "visible" && autoOn){
+    setTimeout(()=>{ queueTick().catch(()=>{}); }, 800);
+  }
+});
+
 /* ★★★ 定投窗口（14:40-15:00）的专用重试
    用户要求：「后台可以继续尝试，查到了就显示，没查到就显示输入框」
 
