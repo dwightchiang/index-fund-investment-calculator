@@ -1,6 +1,6 @@
 {
  "v": 2,
- "updatedAt": 1796699100303,
+ "updatedAt": 1796777054855,
  "device": "电脑",
  "items": {
   "l1": {
@@ -257,13 +257,13 @@
     "peManual": ""
    },
    "931719": {
-    "rev": 1796692949136,
+    "rev": 1796740943167,
     "min": "0.08",
     "pe": "",
     "pb": "",
-    "mpct": "",
+    "mpct": "1.06%",
     "minAt": 1796692949136,
-    "mpctAt": "",
+    "mpctAt": 1796740943167,
     "ahPick": "",
     "peFutPick": "",
     "peManual": ""
@@ -305,26 +305,26 @@
     "peManual": ""
    },
    "980138": {
-    "rev": 1796692908869,
+    "rev": 1796740918263,
     "min": "11.66",
     "pe": "",
     "pb": "",
-    "mpct": "",
+    "mpct": "3.12%",
     "minAt": 1796692908869,
-    "mpctAt": "",
+    "mpctAt": 1796740918263,
     "ahPick": "",
     "peFutPick": "",
     "peManual": ""
    },
    "NDX": {
-    "rev": 1796699079473,
+    "rev": 1796735092785,
     "min": "",
     "pe": "",
     "pb": "",
     "mpct": "",
     "minAt": "",
     "mpctAt": "",
-    "ahPick": "qqq",
+    "ahPick": "off",
     "peFutPick": "fut",
     "peManual": ""
    },
@@ -353,13 +353,13 @@
     "peManual": ""
    },
    "H11136": {
-    "rev": 1796693227986,
+    "rev": 1796740959918,
     "min": "0.85",
     "pe": "",
     "pb": "",
-    "mpct": "",
+    "mpct": "1.50%",
     "minAt": 1796693227986,
-    "mpctAt": "",
+    "mpctAt": 1796740959918,
     "ahPick": "",
     "peFutPick": "",
     "peManual": ""
@@ -473,12 +473,12 @@
     "peManual": ""
    },
    "000827": {
-    "rev": 1796692527143,
-    "min": "4.2",
+    "rev": 1796777033469,
+    "min": "4.08",
     "pe": "",
     "pb": "",
     "mpct": "",
-    "minAt": 1796692527143,
+    "minAt": 1796777033469,
     "mpctAt": "",
     "ahPick": "",
     "peFutPick": "",
