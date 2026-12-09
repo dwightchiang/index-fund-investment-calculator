@@ -1,23 +1,20 @@
 # -*- coding: utf-8 -*-
-"""生成「应急版」本地 index.html。
+"""生成「应急版」本地 index.html —— 完整内嵌清单 + 分位 + 涨跌。
 
-用途（用户要求）：
-    如果在进入定投的过程中发现行情数据更新不了，
-    直接读取用户提供的截图行情，替换页面的行情，
-    把原页面作为模板，输出一个本地 index.html，可以直接打开，临时应急使用。
+用户要求：
+    「如果在进入定投的过程中发现行情更新不了，直接读取我提供的截图的行情，
+      替换页面的行情，把原页面作为模板，输出一个本地的 index.html，
+      可以直接打开，临时应急使用」
 
-做法：
-  1. 读原 index.html 作为模板
-  2. 把 main 里的行情获取逻辑「短路」掉 —— 直接注入一份固定的 quotes
-  3. 输出 dist/应急定投.html，双击即可打开，不依赖网络
+第一次版本的问题（用户 20:10 反馈）：
+    · 有些指数是空的      → 没内嵌用户清单，用了默认 SEED
+    · 涨跌幅没有          → 代码映射不一致（1B0827 vs 000827）
+    · 百分位都没有        → 分位存在 localStorage，没内嵌
 
-输入：
-  data/emergency-quotes.json
-    {
-      "date": "2026-12-09",
-      "source": "同花顺截图 14:47",
-      "items": { "931719": {"pct": -0.71, "price": 2569.17}, ... }
-    }
+本版把三样东西全部内嵌进单文件：
+    ① ROSTER      用户清单（data/user-state.json 的 l1）
+    ② PCT         分位表（percentiles.json + jiucai.json + baifenwei.json）
+    ③ QUOTES      涨跌表（data/emergency-quotes.json）
 """
 import io
 import json
@@ -27,87 +24,231 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-BASE = pathlib.Path(__file__).resolve().parent.parent   # 仓库根目录
+BASE = pathlib.Path(__file__).resolve().parent.parent
 SRC = BASE / "index.html"
-QUOTES = BASE / "data" / "emergency-quotes.json"
 OUT_DIR = BASE / "dist"
 OUT = OUT_DIR / "应急定投.html"
 
-if not QUOTES.exists():
-    print(f"❌ 缺少 {QUOTES}")
-    print("   格式：{\"date\":\"YYYY-MM-DD\",\"source\":\"...\","
-          "\"items\":{\"代码\":{\"pct\":涨跌,\"price\":价格}}}")
-    sys.exit(1)
 
-q = json.loads(QUOTES.read_text(encoding="utf-8"))
-items = q.get("items") or {}
-if not items:
-    print("❌ emergency-quotes.json 里没有 items")
-    sys.exit(1)
+# ── 工具 ─────────────────────────────────────────────────────
+def load_json(p):
+    try:
+        return json.loads(pathlib.Path(p).read_text(encoding="utf-8-sig"))
+    except Exception:
+        return None
 
-html = SRC.read_text(encoding="utf-8")
 
-# 构造注入的 quotes
-# ★ at/ts 用 0 表示"不填"，应急启动时会用 Date.now() 替换成真实时刻，
-#   否则写死 1 会被判成"时间戳异常（在未来）"。
-quotes_js = {}
-for code, v in items.items():
-    quotes_js[code.upper()] = {
-        "price": v.get("price"),
+def code_variants(code):
+    """一个代码的所有可能写法。映射不一致时靠它兜住。
+
+    000827 / 1B0827        → 中证环保
+    HSTECH / HS2083        → 恒生科技
+    980138 / 886042        → 存储芯片（两种都有）
+    """
+    c = str(code or "").strip().upper()
+    if not c:
+        return []
+    out = {c}
+    if c.startswith("1B") and len(c) == 6:
+        out.add("00" + c[2:])          # 1B0827 → 000827
+        out.add(c[2:])                 # 1B0827 → 0827
+    if re.fullmatch(r"\d{4}", c):
+        out.add("00" + c)              # 0827 → 000827
+    if c in ("HSTECH", "HS2083"):
+        out.update({"HSTECH", "HS2083"})
+    # 去前导零
+    out.add(c.lstrip("0") or c)
+    return [x for x in out if x]
+
+
+def pick(table, code):
+    """从 table 里按各种代码写法找第一个命中的值。"""
+    for v in code_variants(code):
+        if v in table:
+            return table[v]
+    return None
+
+
+# ── ① 用户清单 ───────────────────────────────────────────────
+st = load_json(BASE / "data" / "user-state.json") or {}
+raw_rows = ((st.get("rows") or {}).get("l1")) or []
+ROSTER = []
+for r in raw_rows:
+    if r.get("del"):
+        continue                        # 已删除的不要
+    code = str(r.get("code") or "").strip().upper()
+    if not code:
+        continue
+    ROSTER.append({
+        "code": code,
+        "name": r.get("name") or code,
+        "unit": r.get("unit") if isinstance(r.get("unit"), (int, float)) else 10,
+        "mpct": r.get("mpct") or "",
+        "min": r.get("min") or "",
+    })
+
+# ── ② 分位表 ─────────────────────────────────────────────────
+PCT = {}
+NAME = {}
+
+
+def merge_pct(path):
+    d = load_json(path)
+    if not d:
+        return
+    for k, v in (d.get("items") or {}).items():
+        key = str(k).upper()
+        for pre in ("SH", "SZ"):
+            if key.startswith(pre):
+                key = key[2:]
+                break
+        key = key.split(".")[0]
+        vals = {}
+        for f in ("pe", "pb", "ps", "pe_pct", "pb_pct", "ps_pct"):
+            x = v.get(f)
+            if isinstance(x, (int, float)):
+                vals[f] = float(x)
+        pcts = [vals[f] for f in ("pe_pct", "pb_pct", "ps_pct") if f in vals]
+        if not pcts:
+            continue
+        rec = dict(vals)
+        rec["min_pct"] = min(pcts)
+        PCT[key] = rec
+        NAME[key] = v.get("name") or key
+
+
+merge_pct(BASE / "data" / "percentiles.json")
+merge_pct(BASE / "data" / "baifenwei.json")
+merge_pct(BASE / "data" / "jiucai.json")
+merge_pct(BASE / "data" / "pct-from-shot.json")   # 用户页面截图里的分位
+
+# 韭圈儿 NDX.GI → NDX
+jc = load_json(BASE / "data" / "jiucai.json") or {}
+for k, v in (jc.get("items") or {}).items():
+    key = k.split(".")[0].upper()
+    pcts = [float(v[f]) for f in ("pe_pct", "pb_pct", "ps_pct")
+            if isinstance(v.get(f), (int, float))]
+    if pcts:
+        PCT[key] = {**{f: v[f] for f in ("pe", "pb", "ps", "pe_pct", "pb_pct", "ps_pct")
+                       if isinstance(v.get(f), (int, float))},
+                    "min_pct": min(pcts)}
+        NAME[key] = v.get("name") or key
+
+# ── ③ 涨跌表 ─────────────────────────────────────────────────
+eq = load_json(BASE / "data" / "emergency-quotes.json") or {}
+raw_q = eq.get("items") or {}
+QUOTES = {}
+for code, v in raw_q.items():
+    c = str(code).upper()
+    QUOTES[c] = {
         "pct": v.get("pct"),
-        "date": str(q.get("date", "")).replace("-", ""),
-        "src": "应急·截图",
-        "manual": True,
+        "price": v.get("price"),
     }
+    # 同时登记别名，避免代码写法不同导致取不到
+    for alt in code_variants(c):
+        if alt not in QUOTES:
+            QUOTES[alt] = QUOTES[c]
+
+DATE = eq.get("date") or ""
+SOURCE = eq.get("source") or "截图"
+
+# ── 校验：哪些指数还缺数据 ────────────────────────────────────
+print("=" * 70)
+print(f"清单 {len(ROSTER)} 个 / 分位 {len(PCT)} 个 / 涨跌 {len(raw_q)} 个")
+print("=" * 70)
+miss = []
+for r in ROSTER:
+    q = pick(QUOTES, r["code"])
+    p = pick(PCT, r["code"])
+    if q is None or p is None:
+        miss.append((r["name"], r["code"],
+                     "缺涨跌" if q is None else "",
+                     "缺分位" if p is None else ""))
+if miss:
+    print(f"\n⚠️ 仍缺数据的 {len(miss)} 个（页面上会显示输入框）：")
+    for n, c, a, b in miss:
+        print(f"   {n:16} {c:10} {a} {b}".rstrip())
+else:
+    print("\n✅ 全部指数都有涨跌 + 分位")
+print()
+
+# ── 生成 ─────────────────────────────────────────────────────
+html = pathlib.Path(SRC).read_text(encoding="utf-8")
 
 INJECT = f"""
-/* ===== 应急模式：行情来自本地截图，不请求任何网络 ===== */
+/* ===== 应急模式：清单/分位/涨跌 全部内嵌，不请求任何网络 ===== */
 const EMERGENCY = true;
-const EMERGENCY_DATE = {json.dumps(q.get('date',''), ensure_ascii=False)};
-const EMERGENCY_SOURCE = {json.dumps(q.get('source',''), ensure_ascii=False)};
-const EMERGENCY_QUOTES = {json.dumps(quotes_js, ensure_ascii=False)};
+const EMERGENCY_DATE = {json.dumps(DATE, ensure_ascii=False)};
+const EMERGENCY_SOURCE = {json.dumps(SOURCE, ensure_ascii=False)};
+const EMERGENCY_ROSTER = {json.dumps(ROSTER, ensure_ascii=False)};
+const EMERGENCY_PCT = {json.dumps(PCT, ensure_ascii=False)};
+const EMERGENCY_QUOTES = {json.dumps(QUOTES, ensure_ascii=False)};
 """
 
-# 在 <script> 内的第一行插入常量（VER 之后）
 m = re.search(r'(const VER = "[^"]+";[^\n]*\n)', html)
 if not m:
     print("❌ 找不到插入点（const VER）")
     sys.exit(1)
 html = html[:m.end()] + INJECT + html[m.end():]
 
-# 替换 loadSpot / loadPercentiles / refreshQuotes 的网络行为
-OVERRIDE = """
-/* ===== 应急模式覆盖：禁用一切网络请求，直接用注入的行情 ===== */
-(async function emergencyBoot(){
+OVERRIDE = r"""
+/* ===== 应急模式启动：覆盖清单/分位/行情，禁用全部网络 ===== */
+(function emergencyBoot(){
   try{
-    // 直接写进 quotes
+    /* ① 清单：直接用内嵌的，替换掉可能存在的旧 state */
+    state.list1 = EMERGENCY_ROSTER.map((r,i)=>({
+      id: "em" + i,
+      code: r.code,
+      name: r.name,
+      unit: r.unit,
+      mpct: r.mpct || "",
+      min: r.min || "",
+    }));
+
+    /* ② 分位：写进 AUTO.items（页面的 calc1 会读它） */
+    AUTO = { updated: EMERGENCY_DATE + " 应急", items: {}, source: "应急·内嵌" };
+    Object.keys(EMERGENCY_PCT).forEach(k=>{
+      const v = EMERGENCY_PCT[k];
+      AUTO.items[k] = {
+        name: v.name || k,
+        pe: v.pe, pb: v.pb, ps: v.ps,
+        pe_pct: v.pe_pct, pb_pct: v.pb_pct, ps_pct: v.ps_pct,
+        min_pct: v.min_pct,
+        date: EMERGENCY_DATE,
+      };
+    });
+
+    /* ③ 行情：直接写进 quotes，标 manual 跳过新鲜度校验 */
     Object.keys(EMERGENCY_QUOTES).forEach(code=>{
       const v = EMERGENCY_QUOTES[code];
-      if(!v || !(v.pct !== null && v.pct !== undefined)) return;
-      /* ★ manual:true —— 应急数据跳过「2 分钟新鲜度」校验。
-         否则打开页面 2 分钟后满屏又变待填，应急就失去意义了。 */
+      if(!v || v.pct === null || v.pct === undefined) return;
+      const price = v.price || 0;
+      const prev = price > 0 && v.pct !== -100 ? price / (1 + v.pct/100) : price;
       quotes[code] = {
-        price: v.price, prev: v.price, pct: v.pct,
-        date: v.date, ts: Date.now(), at: Date.now(),
+        price, prev, pct: v.pct,
+        date: EMERGENCY_DATE.replace(/-/g,""),
+        ts: Date.now(), at: Date.now(),
         src: "应急·截图", manual: true,
       };
-      lastGood[code] = { ...quotes[code] };
+      lastGood[code] = Object.assign({}, quotes[code]);
     });
-    // 状态栏标明这是应急版本
+
+    /* ④ 状态栏标明应急 */
     const st = document.querySelector("#status");
     if(st) st.textContent = `应急模式 · 行情来自${EMERGENCY_SOURCE || "截图"}`;
-    const dot = document.querySelector("#dot");
-    if(dot) dot.className = "dot";
-    render();
-    // 拦住后续所有刷新
+
+    /* ⑤ 拦住后续所有刷新（不联网） */
     window.refreshQuotes = async function(){ return; };
-    window.loadSpot = async function(){ return false; };
+    window.loadSpot      = async function(){ return false; };
     window.loadPercentiles = async function(){ return false; };
+    window.loadAfterHours  = async function(){ return false; };
+    window.probeAPI        = async function(){ return; };
+
+    render();
   }catch(e){ console.error("应急启动失败", e); }
 })();
 """
 
-# 插到 </script> 之前
 idx = html.rfind("</script>")
 html = html[:idx] + OVERRIDE + "\n" + html[idx:]
 
@@ -115,7 +256,7 @@ OUT_DIR.mkdir(exist_ok=True)
 OUT.write_text(html, encoding="utf-8")
 
 print(f"✅ 已生成 {OUT}")
-print(f"   行情 {len(items)} 个，日期 {q.get('date')}，来源 {q.get('source')}")
+print(f"   清单 {len(ROSTER)} 个 · 分位 {len(PCT)} 个 · 涨跌 {len(raw_q)} 个")
 print(f"   大小 {OUT.stat().st_size/1024:.0f} KB")
 print()
-print("   用法：双击打开即可，不需要网络、不需要服务器。")
+print("   双击打开即可，不需要网络、不需要服务器。")

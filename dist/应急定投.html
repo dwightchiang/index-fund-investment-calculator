@@ -225,8 +225,10 @@
     <span id="countdown"></span>
     <span class="dot" id="dot"></span>
     <span id="status">加载中…</span>
+    <button class="mini" id="btnPaste" title="粘贴同花顺/OCR 的文字，一键导入涨跌"
+            style="margin-left:auto;padding:4px 10px;font-size:12px;flex:none">导入</button>
     <button class="mini" id="btnLog" title="查看本次会话的行情拉取日志（失败原因可复制反馈）"
-            style="margin-left:auto;padding:4px 10px;font-size:12px;flex:none">日志</button>
+            style="padding:4px 10px;font-size:12px;flex:none">日志</button>
     <button class="primary" id="btnRefresh" title="重新拉取定投+回撤的全部行情（涨跌幅）"
             style="padding:5px 12px;font-size:13px;flex:none">刷新</button>
   </div>
@@ -400,8 +402,28 @@
   </div>
 </dialog>
 
-<dialog id="dlgBulk">
-  <h3 style="margin:0 0 8px;font-size:15px">批量导入 / 改分位</h3>
+<!-- ★ 粘贴导入：把同花顺/OCR 出来的「名称 + 涨跌%」一键导入 -->
+<dialog id="dlgPaste">
+  <h3 style="margin:0 0 4px;font-size:15px">粘贴导入涨跌</h3>
+  <p style="margin:0 0 8px;font-size:12px;color:var(--dim);line-height:1.6">
+    把同花顺（或任意 OCR 结果）整段粘进来，自动识别「名称 + 涨跌%」，<br>
+    按名称匹配清单里的指数。识别不到的行会列在下面。
+  </p>
+  <textarea id="pasteBox" spellcheck="false" placeholder="例如：&#10;中证环保 1327.38 -0.62%&#10;工业有色 2907.65 -0.61%&#10;CS稀金属 -1.16%&#10;中证现金流 -0.71%"
+    style="width:100%;height:26vh;min-height:150px;background:#0b1220;color:var(--fg);
+           border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;
+           line-height:1.6;resize:vertical;-webkit-user-select:text;user-select:text"></textarea>
+  <div id="pasteHint" style="font-size:12px;color:var(--dim);margin:8px 0;line-height:1.6"></div>
+  <pre id="pastePreview" style="white-space:pre-wrap;font-size:11px;line-height:1.5;margin:0;
+       background:#0b1220;border:1px solid var(--line);border-radius:8px;padding:8px;
+       max-height:26vh;overflow:auto;display:none;-webkit-user-select:text;user-select:text"></pre>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button class="primary" id="pasteApply" style="flex:1">解析并应用</button>
+    <button id="pasteCancel" style="flex:1">取消</button>
+  </div>
+</dialog>
+
+<dialog id="dlgBulk">  <h3 style="margin:0 0 8px;font-size:15px">批量导入 / 改分位</h3>
   <p class="note" style="margin:0 0 8px">
     每行：<code>名称 代码 分位</code> 或 <code>名称 代码 PE分位 PB分位</code>；只写代码也行。
   </p>
@@ -497,13 +519,15 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09k";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 
-/* ===== 应急模式：行情来自本地截图，不请求任何网络 ===== */
+/* ===== 应急模式：清单/分位/涨跌 全部内嵌，不请求任何网络 ===== */
 const EMERGENCY = true;
 const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
-const EMERGENCY_QUOTES = {"1B0827": {"price": 1327.38, "pct": -0.62, "date": "20261209", "src": "应急·截图", "manual": true}, "H11059": {"price": 2907.655, "pct": -0.61, "date": "20261209", "src": "应急·截图", "manual": true}, "930632": {"price": 1944.6067, "pct": -1.16, "date": "20261209", "src": "应急·截图", "manual": true}, "930598": {"price": 2042.3151, "pct": -0.4, "date": "20261209", "src": "应急·截图", "manual": true}, "932365": {"price": 4368.9118, "pct": -0.71, "date": "20261209", "src": "应急·截图", "manual": true}, "930851": {"price": 5458.8453, "pct": -0.13, "date": "20261209", "src": "应急·截图", "manual": true}, "1B0852": {"price": 6119.86, "pct": -0.89, "date": "20261209", "src": "应急·截图", "manual": true}, "1B0680": {"price": 1552.65, "pct": 0.65, "date": "20261209", "src": "应急·截图", "manual": true}, "931152": {"price": 1777.7278, "pct": -1.52, "date": "20261209", "src": "应急·截图", "manual": true}, "930901": {"price": 1330.0236, "pct": -0.92, "date": "20261209", "src": "应急·截图", "manual": true}, "000813": {"price": 2981.5688, "pct": 0.23, "date": "20261209", "src": "应急·截图", "manual": true}, "980138": {"price": 2086.068, "pct": 0.21, "date": "20261209", "src": "应急·截图", "manual": true}, "399808": {"price": 1757.65, "pct": -0.82, "date": "20261209", "src": "应急·截图", "manual": true}, "931719": {"price": 2569.1655, "pct": -0.71, "date": "20261209", "src": "应急·截图", "manual": true}, "931247": {"price": 1251.8395, "pct": 0.92, "date": "20261209", "src": "应急·截图", "manual": true}, "931079": {"price": 1588.6283, "pct": -2.18, "date": "20261209", "src": "应急·截图", "manual": true}, "399976": {"price": 2807.14, "pct": -0.78, "date": "20261209", "src": "应急·截图", "manual": true}, "931071": {"price": 2062.8176, "pct": 0.26, "date": "20261209", "src": "应急·截图", "manual": true}, "399295": {"price": 3774.04, "pct": -0.86, "date": "20261209", "src": "应急·截图", "manual": true}, "399673": {"price": 2269.72, "pct": -1.35, "date": "20261209", "src": "应急·截图", "manual": true}, "1B0690": {"price": 1581.02, "pct": -0.82, "date": "20261209", "src": "应急·截图", "manual": true}, "980092": {"price": 4835.7, "pct": -0.61, "date": "20261209", "src": "应急·截图", "manual": true}, "H11136": {"price": 3195.5228, "pct": -0.86, "date": "20261209", "src": "应急·截图", "manual": true}, "HS2083": {"price": 3496.83, "pct": -1.46, "date": "20261209", "src": "应急·截图", "manual": true}, "399975": {"price": 665.75, "pct": -0.78, "date": "20261209", "src": "应急·截图", "manual": true}, "931139": {"price": 15413.981, "pct": -0.42, "date": "20261209", "src": "应急·截图", "manual": true}, "931068": {"price": 11588.4079, "pct": -0.16, "date": "20261209", "src": "应急·截图", "manual": true}, "399989": {"price": 6553.64, "pct": -1.6, "date": "20261209", "src": "应急·截图", "manual": true}, "1B0905": {"price": 6444.6, "pct": -1.21, "date": "20261209", "src": "应急·截图", "manual": true}, "950090": {"price": 5495.033, "pct": 0.0, "date": "20261209", "src": "应急·截图", "manual": true}, "000919": {"price": 5149.3508, "pct": -0.13, "date": "20261209", "src": "应急·截图", "manual": true}, "930743": {"price": 3041.3791, "pct": -1.43, "date": "20261209", "src": "应急·截图", "manual": true}, "1B0932": {"price": 13759.97, "pct": -0.05, "date": "20261209", "src": "应急·截图", "manual": true}, "399997": {"price": 7217.69, "pct": -0.38, "date": "20261209", "src": "应急·截图", "manual": true}, "930641": {"price": 8500.1861, "pct": -1.0, "date": "20261209", "src": "应急·截图", "manual": true}, "000922": {"price": 5517.0867, "pct": -0.26, "date": "20261209", "src": "应急·截图", "manual": true}, "399296": {"price": 4522.36, "pct": -1.74, "date": "20261209", "src": "应急·截图", "manual": true}, "399006": {"price": 2307.02, "pct": -1.23, "date": "20261209", "src": "应急·截图", "manual": true}, "000985": {"price": 4965.4617, "pct": -0.6, "date": "20261209", "src": "应急·截图", "manual": true}};
+const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}];
+const EMERGENCY_PCT = {"000300": {"pe": 13.4762, "pb": 1.3385, "pe_pct": 66.24, "pb_pct": 20.8, "min_pct": 20.8}, "000905": {"pe": 27.826, "pb": 2.0369, "pe_pct": 60.4, "pb_pct": 59.48, "min_pct": 59.48}, "000852": {"pe": 36.8351, "pb": 1.9356, "pe_pct": 41.96, "pb_pct": 11.08, "min_pct": 11.08}, "000016": {"pe": 11.9086, "pb": 1.2549, "pe_pct": 89.44, "pb_pct": 59.12, "min_pct": 59.12}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 101.7383, "pb": 6.7954, "pe_pct": 77.23, "pb_pct": 76.69, "min_pct": 76.69}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2871, "pb": 0.9138, "pe_pct": 97.88, "pb_pct": 67.76, "min_pct": 67.76}, "000991": {"pe": 28.5832, "pb": 2.9175, "pe_pct": 14.64, "pb_pct": 6.52, "min_pct": 6.52}, "000978": {"pe": 28.8839, "pb": 2.9978, "pe_pct": 19.96, "pb_pct": 7.0, "min_pct": 7.0}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 28.6122, "pb": 3.7484, "pe_pct": 48.64, "pb_pct": 8.8, "min_pct": 8.8}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.8098, "pb": 0.74, "pe_pct": 97.92, "pb_pct": 60.24, "min_pct": 60.24}, "399967": {"pe": 52.9697, "pb": 2.8443, "pe_pct": 14.64, "pb_pct": 33.16, "min_pct": 14.64}, "000827": {"pe": 24.8073, "pb": 2.0085, "pe_pct": 33.88, "pb_pct": 4.24, "min_pct": 4.24}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 25.21, "pb": 9.8168, "pe_pct": 13.67, "pb_pct": 93.38, "min_pct": 13.67}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -6987,6 +7011,163 @@ if($("#logCopy")) $("#logCopy").onclick = async ()=>{
 };
 if($("#logClose")) $("#logClose").onclick = ()=>dlgLog.close();
 
+/* ---------- 粘贴导入对话框的事件 ---------- */
+const dlgPaste = $("#dlgPaste");
+if($("#btnPaste")) $("#btnPaste").onclick = ()=>{
+  if($("#pasteBox")) $("#pasteBox").value = "";
+  if($("#pasteHint")) $("#pasteHint").textContent = "";
+  if($("#pastePreview")){ $("#pastePreview").style.display="none"; $("#pastePreview").textContent=""; }
+  dlgPaste.showModal();
+};
+if($("#pasteCancel")) $("#pasteCancel").onclick = ()=>dlgPaste.close();
+if($("#pasteApply")) $("#pasteApply").onclick = ()=>{
+  const txt = ($("#pasteBox")||{}).value || "";
+  const parsed = parsePasteText(txt);
+  if(!parsed.length){
+    $("#pasteHint").textContent = "没识别到任何「名称 + 涨跌%」。请检查粘贴的内容。";
+    return;
+  }
+  const { hits, misses } = matchRoster(parsed, state.list1);
+  if(!hits.length){
+    $("#pasteHint").textContent =
+      `识别到 ${parsed.length} 行，但都没匹配上清单里的指数。`;
+    return;
+  }
+  /* 写入：作为「手动涨跌」也就是 it.mpct —— 这是页面最高优先级的数据源，
+     不受任何缓存/新鲜度规则影响，立刻参与计算。 */
+  let n = 0;
+  hits.forEach(p=>{
+    const it = state.list1.find(x=>x.id === p.____id);
+    if(!it) return;
+    it.mpct = String(p.pct);
+    if(p.price && p.price > 0) it.mprice = String(p.price);
+    n++;
+  });
+  save();
+  render();
+  dlgPaste.close();
+  $("#status").textContent = `已导入 ${n} 个指数的涨跌（手动，立刻生效）`;
+  // 提示没匹配上的
+  if(misses.length){
+    setTimeout(()=>{
+      alert(`已导入 ${n} 个。\n\n以下 ${misses.length} 行没匹配到清单里的指数：\n`
+        + misses.slice(0,15).map(m=>`  ${m.name}  ${m.pct>0?"+":""}${m.pct}%`).join("\n")
+        + (misses.length>15 ? `\n  …还有 ${misses.length-15} 行` : ""));
+    }, 80);
+  }
+};
+/* 输入时实时预览解析结果 */
+if($("#pasteBox")) $("#pasteBox").addEventListener("input", ()=>{
+  const parsed = parsePasteText($("#pasteBox").value);
+  const box = $("#pastePreview");
+  if(!parsed.length){
+    $("#pasteHint").textContent = "";
+    box.style.display = "none";
+    return;
+  }
+  const { hits, misses } = matchRoster(parsed, state.list1);
+  $("#pasteHint").textContent =
+    `识别 ${parsed.length} 行 → 匹配 ${hits.length} 个，未匹配 ${misses.length} 行`;
+  box.style.display = "";
+  box.textContent = parsed.map(p=>{
+    const ok = p.____name ? "✅" : "❌";
+    return `${ok} ${String(p.name).padEnd(12)} ${p.pct>0?"+":""}${p.pct.toFixed(2)}%`
+         + (p.____name ? `  → ${p.____name}` : "  （未匹配）");
+  }).join("\n");
+});
+
+
+/* ---------- 粘贴导入涨跌（OCR / 手工整理都行）----------
+   用户要求（2026-12-09）：
+     「有没有可能在原页面加个入口，比如我使用ocr识别各个指数的涨跌幅，
+       然后一键导入到页面」
+
+   做法：把整段文本按行拆开，每行找「涨跌%」和「名称」，
+   再用名称去匹配清单里的指数（支持模糊：去掉空格/CS/中证前缀）。
+
+   支持的行格式（同花顺、OCR 都长这样）：
+     中证环保 1327.38 -0.62%
+     工业有色 2907.6550 -0.61%
+     CS稀金属 -1.16%
+     5G通信 -2.18%
+     中证1000 6119.86 -0.89%
+*/
+function parsePasteText(text){
+  const lines = String(text||"").split(/\r?\n/);
+  const found = [];       // { name, pct, price, raw }
+  lines.forEach(raw0=>{
+    const raw = raw0.trim();
+    if(!raw) return;
+    /* 找涨跌：必须带 % 或至少两位小数且前面有正负号；
+       行里最后一个「±数字(.数字)?%」当作涨跌（同花顺格式） */
+    const pctRe = /([+-]?\d+\.?\d*)\s*%/g;
+    let m, last = null;
+    while((m = pctRe.exec(raw))) { last = m; }
+    let pct = null;
+    if(last) pct = parseFloat(last[1]);
+    else {
+      // 没有 % 时：找形如 -1.16 / +0.86 的数（排除价格那种很长的）
+      const nums = raw.match(/[+-]\d+\.\d{1,2}(?!\d)/g);
+      if(nums && nums.length) pct = parseFloat(nums[nums.length-1]);
+    }
+    if(pct === null || !isFinite(pct)) return;
+    // 名称：去掉百分比、数字、常见噪声后的文字
+    let name = raw.replace(pctRe, "")
+                  .replace(/[+-]?\d[\d,.]*\s*$/, "")
+                  .replace(/\b\d{4,}\b/g, "")
+                  .replace(/[¥$]/g, "")
+                  .trim();
+    // 取开头的连续中文/字母/数字片段当名称
+    const nm = name.match(/^[\u4e00-\u9fa5A-Za-z0-9（）()·\-\s]{2,24}/);
+    name = (nm ? nm[0] : name).trim();
+    if(!name) return;
+    // 价格：行里最大的那个数（不是涨跌）
+    let price = null;
+    const pn = raw.match(/\d{2,}\.?\d*/g);
+    if(pn){
+      const cands = pn.map(Number).filter(x=>isFinite(x) && x > 10);
+      if(cands.length) price = Math.max(...cands);
+    }
+    found.push({ name, pct, price, raw });
+  });
+  return found;
+}
+/* 把解析出的名称匹配到清单里的指数 */
+function matchRoster(parsed, roster){
+  const norm = s=>String(s||"").toUpperCase()
+    .replace(/[\s（）()·\-_]/g,"")
+    .replace(/^中证|^国证|^CS/g,"");     // 去掉常见前缀再比
+  const hits = [], misses = [];
+  const used = new Set();
+  parsed.forEach(p=>{
+    const pn = norm(p.name);
+    if(!pn) return;
+    let best = null, bestScore = 0;
+    roster.forEach(it=>{
+      if(used.has(it.id)) return;
+      const inn = norm(it.name);
+      if(!inn) return;
+      let score = 0;
+      if(inn === pn) score = 100;
+      else if(inn.includes(pn) || pn.includes(inn)) score = 80 - Math.abs(inn.length-pn.length);
+      else {
+        // 共同字符比例兜底
+        const common = [...pn].filter(ch=>inn.includes(ch)).length;
+        if(common >= Math.min(3, pn.length)) score = common / Math.max(inn.length, pn.length) * 50;
+      }
+      if(score > bestScore){ bestScore = score; best = it; }
+    });
+    if(best && bestScore >= 30){
+      used.add(best.id);
+      p.____id = best.id;
+      p.____name = best.name;
+      hits.push(p);
+    }else misses.push(p);
+  });
+  return { hits, misses };
+}
+
+
 /* 「用代理数据写入」：诊断明明拿到了，页面却是无行情时，一键把它写进去 */
 $("#diagUse").onclick=async ()=>{
   if(!diagCode){ alert("先诊断一个代码"); return; }
@@ -7203,32 +7384,59 @@ if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
 // 启动只拉「定投里分位 <10 + 回撤」；监测已隐藏不再拉
 probeAPI().then(()=>refreshQuotes("priority"));
 
-/* ===== 应急模式覆盖：禁用一切网络请求，直接用注入的行情 ===== */
-(async function emergencyBoot(){
+/* ===== 应急模式启动：覆盖清单/分位/行情，禁用全部网络 ===== */
+(function emergencyBoot(){
   try{
-    // 直接写进 quotes
+    /* ① 清单：直接用内嵌的，替换掉可能存在的旧 state */
+    state.list1 = EMERGENCY_ROSTER.map((r,i)=>({
+      id: "em" + i,
+      code: r.code,
+      name: r.name,
+      unit: r.unit,
+      mpct: r.mpct || "",
+      min: r.min || "",
+    }));
+
+    /* ② 分位：写进 AUTO.items（页面的 calc1 会读它） */
+    AUTO = { updated: EMERGENCY_DATE + " 应急", items: {}, source: "应急·内嵌" };
+    Object.keys(EMERGENCY_PCT).forEach(k=>{
+      const v = EMERGENCY_PCT[k];
+      AUTO.items[k] = {
+        name: v.name || k,
+        pe: v.pe, pb: v.pb, ps: v.ps,
+        pe_pct: v.pe_pct, pb_pct: v.pb_pct, ps_pct: v.ps_pct,
+        min_pct: v.min_pct,
+        date: EMERGENCY_DATE,
+      };
+    });
+
+    /* ③ 行情：直接写进 quotes，标 manual 跳过新鲜度校验 */
     Object.keys(EMERGENCY_QUOTES).forEach(code=>{
       const v = EMERGENCY_QUOTES[code];
-      if(!v || !(v.pct !== null && v.pct !== undefined)) return;
-      /* ★ manual:true —— 应急数据跳过「2 分钟新鲜度」校验。
-         否则打开页面 2 分钟后满屏又变待填，应急就失去意义了。 */
+      if(!v || v.pct === null || v.pct === undefined) return;
+      const price = v.price || 0;
+      const prev = price > 0 && v.pct !== -100 ? price / (1 + v.pct/100) : price;
       quotes[code] = {
-        price: v.price, prev: v.price, pct: v.pct,
-        date: v.date, ts: Date.now(), at: Date.now(),
+        price, prev, pct: v.pct,
+        date: EMERGENCY_DATE.replace(/-/g,""),
+        ts: Date.now(), at: Date.now(),
         src: "应急·截图", manual: true,
       };
-      lastGood[code] = { ...quotes[code] };
+      lastGood[code] = Object.assign({}, quotes[code]);
     });
-    // 状态栏标明这是应急版本
+
+    /* ④ 状态栏标明应急 */
     const st = document.querySelector("#status");
     if(st) st.textContent = `应急模式 · 行情来自${EMERGENCY_SOURCE || "截图"}`;
-    const dot = document.querySelector("#dot");
-    if(dot) dot.className = "dot";
-    render();
-    // 拦住后续所有刷新
+
+    /* ⑤ 拦住后续所有刷新（不联网） */
     window.refreshQuotes = async function(){ return; };
-    window.loadSpot = async function(){ return false; };
+    window.loadSpot      = async function(){ return false; };
     window.loadPercentiles = async function(){ return false; };
+    window.loadAfterHours  = async function(){ return false; };
+    window.probeAPI        = async function(){ return; };
+
+    render();
   }catch(e){ console.error("应急启动失败", e); }
 })();
 
