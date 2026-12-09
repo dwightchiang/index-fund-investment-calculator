@@ -65,14 +65,18 @@ setTimeout(async () => {
     check("② 直连成功拿到数据", [r.price, r.src], [1.5, "假源"]);
     check("③ 确实调用了 fetcher", vm.runInContext("window.__calls.length", sandbox), 1);
 
-    // 直连全挂 → 用 lastGood 兜底
+    /* ★ 2026-12-09 用户要求：拿不到数据就显示输入框，**不要用旧数据兜底**。
+       所以这里从「lastGood 兜底」改成「必须抛错」。 */
     vm.runInContext(`
       fetchersFor = function(){ return [{ id:"bad", fn: async ()=>{ throw new Error("挂了"); } }]; };
       lastGood["TEST2"] = { price: 9.9, prev: 9.0, pct: 10, date:"20261118", at: Date.now()-120000 };
+      failCache["TEST2"] = false;
     `, sandbox);
-    const r2 = await vm.runInContext("fetchDirect('TEST2')", sandbox);
-    check("④ 直连失败 → lastGood 兜底", r2.price, 9.9);
-    check("⑤ 兜底标了「上次·N分前」", /^上次·/.test(r2.src), true);
+    let r2 = null, err2 = null;
+    try { r2 = await vm.runInContext("fetchDirect('TEST2')", sandbox); }
+    catch (e) { err2 = e; }
+    check("④ 直连失败 + 有历史缓存 → 仍然抛错（不再用旧数据）", !!err2, true);
+    check("⑤ 错误信息说明了原因", /拒绝使用/.test(err2 ? err2.message : ""), true);
 
     // 什么都没有 → 抛错
     vm.runInContext(`lastGood["TEST3"] = undefined; failCache["TEST3"]=false;`, sandbox);
@@ -86,8 +90,10 @@ setTimeout(async () => {
     vm.runInContext(`
       fetchersFor = function(){ return [{ id:"bad", fn: async ()=>{ throw new Error("x"); } }]; };
       lastGood["TEST4"] = { price: 1, prev: 1, pct: 0, date:"20261118", at: Date.now() };
+      failCache["TEST4"] = false;
     `, sandbox);
-    await vm.runInContext("fetchDirect('TEST4')", sandbox);
+    // 现在会抛错（不再用旧数据兜底），这里只关心它有没有动代理状态
+    try { await vm.runInContext("fetchDirect('TEST4')", sandbox); } catch (e) { /* 预期 */ }
     check("⑦ fetchDirect 不修改代理冷却状态", vm.runInContext("proxyDownUntil", sandbox), 12345);
 
     console.log(bad ? `\n${bad} 项不符合预期` : "\n全部通过");

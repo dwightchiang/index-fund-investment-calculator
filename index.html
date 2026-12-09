@@ -225,8 +225,10 @@
     <span id="countdown"></span>
     <span class="dot" id="dot"></span>
     <span id="status">加载中…</span>
+    <button class="mini" id="btnLog" title="查看本次会话的行情拉取日志（失败原因可复制反馈）"
+            style="margin-left:auto;padding:4px 10px;font-size:12px;flex:none">日志</button>
     <button class="primary" id="btnRefresh" title="重新拉取定投+回撤的全部行情（涨跌幅）"
-            style="margin-left:auto;padding:5px 12px;font-size:13px;flex:none">刷新</button>
+            style="padding:5px 12px;font-size:13px;flex:none">刷新</button>
   </div>
   <div class="hrow2" id="hrow2">
     <span id="apiBadge"></span>
@@ -424,6 +426,28 @@
   </div>
 </dialog>
 
+<!-- 行情拉取日志：用户反馈问题时可复制这段贴给我 -->
+<dialog id="dlgLog">
+  <h3 style="margin:0 0 4px;font-size:15px">行情拉取日志</h3>
+  <p style="margin:0 0 8px;font-size:12px;color:var(--dim);line-height:1.6">
+    记录本次会话里每一次行情请求的结果。❌ 表示这次没拿到，
+    界面会显示输入框让你手填（不会用旧数据顶替）。<br>
+    反馈问题时点「复制全部」贴给我即可。
+  </p>
+  <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+    <button class="mini" id="logFilterAll">全部</button>
+    <button class="mini" id="logFilterFail">只看失败</button>
+    <button class="mini" id="logClear">清空</button>
+  </div>
+  <pre id="logText" style="white-space:pre-wrap;font-size:11px;line-height:1.5;margin:0;
+       background:#0b1220;border:1px solid var(--line);border-radius:8px;padding:10px;
+       max-height:50vh;overflow:auto;-webkit-user-select:text;user-select:text"></pre>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button class="primary" id="logCopy" style="flex:1">复制全部</button>
+    <button id="logClose" style="flex:1">关闭</button>
+  </div>
+</dialog>
+
 <dialog id="dlgSync">
   <h3 style="margin:0 0 8px;font-size:15px">跨设备同步</h3>
   <p class="note" style="margin:0 0 6px">把下面这串码发到另一台设备（微信/备忘录都行），在那边点「粘贴同步码」导入。</p>
@@ -472,7 +496,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-09d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-09e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1337,15 +1361,12 @@ async function fetchDirect(code){
       return r;
     }catch(e){}
   }
-  // 直连失败 → 用上次成功的值兜底
-  const last=lastGood[key];
-  if(last && Date.now()-last.at < 3*24*3600*1000){
-    const mins=Math.round((Date.now()-last.at)/60000);
-    const ago = mins<60 ? mins+"分前" : (mins<1440 ? Math.round(mins/60)+"小时前" : Math.round(mins/1440)+"天前");
-    return {...last, src:"上次·"+ago};
-  }
+  /* ★ 2026-12-09 用户要求：拿不到数据就显示输入框，**不要用旧数据**。
+     原来这里会拿「上次成功的值」兜底（标成「上次·N分前」），
+     但那会让界面看起来有数据，实际是别的交易日的 —— 用户分不清。
+     现在直接失败，交给上层显示输入框。 */
   failCache[key]=true;
-  throw new Error("无行情");
+  throw new Error(lastGood[key] ? "直连失败（有历史缓存但拒绝使用）" : "直连失败");
 }
 async function fetchQuote(code, force){
   const key=String(code).trim().toUpperCase();
@@ -1404,21 +1425,24 @@ async function fetchQuote(code, force){
       return sp;
     }
   }
-  // 5) 实在取不到：如果代理给过旧价，就显示这个旧价并标出滞后多少分钟（好过「无行情」）
+  /* ★★★ 2026-12-09 用户要求：拿不到数据就显示输入框，**不要用旧数据**
+     「如果拿不到数据，就应该显示输入框，不应该用旧数据」
+
+     原来的做法：代理旧价 → 返回「代理·滞后N分」；3 天内缓存 → 返回「上次·N分前」。
+     这两种都会让界面**看起来有数据**，但其实是错的交易日，
+     用户根本分不清。现在：
+       · 旧数据只存起来（用于诊断面板显示"上次是什么"），不再当作有效报价返回
+       · 直接抛错 → 界面显示输入框 → 用户手填或等下次刷新
+       · 同时把失败原因写进 FETCH_LOG，方便反馈 */
   const old=staleQuotes[key];
-  if(old){
-    const mins=Math.max(1, Math.round(ageSecs(old.ts, old.srvNow)/60));
-    return {...old, src:"代理·滞后"+mins+"分"};
-  }
-  // 5) 最后一次成功过的报价（缓存），标成「上次」——多少有点参考，好过空着
   const last=lastGood[key];
-  if(last && Date.now()-last.at < 3*24*3600*1000){
-    const mins=Math.round((Date.now()-last.at)/60000);
-    const ago = mins<60 ? mins+"分前" : (mins<1440 ? Math.round(mins/60)+"小时前" : Math.round(mins/1440)+"天前");
-    return {...last, src:"上次·"+ago};
+  const why = old ? "只有代理旧价" : (last ? "只有历史缓存" : "所有源均失败");
+  // 留着供诊断面板参考，但不返回
+  if(old || last){
+    fetchLogAdd({ code:key, ok:false, src:"—", err:`拒绝用旧数据（${why}）` });
   }
   failCache[key]=true;
-  throw new Error("无行情");
+  throw new Error(why);
 }
 
 const dlgDiag=$("#dlgDiag");
@@ -1903,6 +1927,38 @@ function markJcTime(){
         : `　<span style="color:var(--amber)">⚠ 还没更新到前一交易日</span>`)
     + pulledTxt;
 }
+/* ---------- 行情拉取日志（给用户反馈问题用）----------
+   需求（2026-12-09 用户）：拿不到数据时要能看到**拉取日志**，方便反馈。
+   记录每条：时间 / 代码 / 结果 / 来源 / 耗时 / 失败原因。
+   只留最近 500 条，避免内存膨胀。可在「设置」页或诊断面板查看。 */
+const FETCH_LOG = [];
+const FETCH_LOG_MAX = 500;
+function fetchLogAdd(rec){
+  try{
+    FETCH_LOG.push(Object.assign({ at: Date.now() }, rec));
+    if(FETCH_LOG.length > FETCH_LOG_MAX) FETCH_LOG.shift();
+  }catch(e){}
+}
+/* 导出成可复制的文本（用户反馈时直接贴） */
+function fetchLogText(limit){
+  const n = limit || 120;
+  const rows = FETCH_LOG.slice(-n);
+  if(!rows.length) return "（本次会话还没有拉取记录）";
+  const fmt = t=>{
+    const d=new Date(t), p=x=>String(x).padStart(2,"0");
+    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  return rows.map(r=>{
+    const ok = r.ok ? "✅" : "❌";
+    const src = r.src ? ` [${r.src}]` : "";
+    const ms = r.ms!=null ? ` ${r.ms}ms` : "";
+    const why = r.err ? `  ${r.err}` : "";
+    const dt = r.date ? ` date=${r.date}` : "";
+    const pct = r.pct!=null ? ` ${r.pct>0?"+":""}${Number(r.pct).toFixed(2)}%` : "";
+    return `${fmt(r.at)} ${ok} ${String(r.code).padEnd(9)}${src}${ms}${pct}${dt}${why}`;
+  }).join("\n");
+}
+
 /* ---------- 中证系指数的「当日涨跌」预写数据（data/spot.json） ----------
    ★★ 定位已降级：只在**收盘后**作为兜底，盘中不作为涨跌来源。
 
@@ -5442,14 +5498,27 @@ async function refreshQuotes(scope, force){
   $("#status").textContent = todo.length ? `刷新 0/${todo.length}` : "用缓存";
 
   let done=0, batchNow=0;
+  // 记录每个代码开始取数的时刻，用于日志里的耗时
+  const markT0 = {};
+  todo.forEach(c=>{ markT0[c] = Date.now(); });
   const mark=(c,got,fromBatch)=>{
+    const t0 = markT0[c] || Date.now();
+    const ms = Date.now() - t0;
     if(got && fromBatch && !got.error && got.price>0 && isStale(got.ts, batchNow||undefined)){
       // 代理返回的是缓存住的旧价：先标过期，后面走直连重试
       noteProxyStale(got);
       staleQuotes[c]={...got, ts:qTs(got.ts), srvNow:batchNow||0};
       quotes[c]={err:"数据过期", at:Date.now()};
+      fetchLogAdd({ code:c, ok:false, src:got.src, ms, err:"代理返回缓存旧价，已弃用" });
     }else{
       putQuote(c, got);
+      // ★ 日志：成功
+      if(got && got.price>0){
+        fetchLogAdd({ code:c, ok:true, src:got.src, ms,
+                      pct:got.pct, date:String(got.date||"").replace(/-/g,"") });
+      }else{
+        fetchLogAdd({ code:c, ok:false, ms, err:(got && got.err) || "无数据" });
+      }
     }
     done++; $("#status").textContent=`刷新 ${done}/${todo.length}`;
     renderSoon();                       // ← 来一条画一条
@@ -6523,6 +6592,61 @@ try{
 }catch(e){}
 
 $("#diagClose").onclick=()=>dlgDiag.close();
+
+/* ---------- 行情拉取日志对话框 ----------
+   用户可在这里看到每次请求的结果，失败的直接复制反馈。 */
+let logShowFailOnly = false;
+function renderLogDialog(){
+  const box = $("#logText");
+  if(!box) return;
+  let rows = FETCH_LOG.slice();
+  if(logShowFailOnly) rows = rows.filter(r=>!r.ok);
+  if(!rows.length){
+    box.textContent = logShowFailOnly
+      ? "（没有失败记录 —— 全部拉取成功）"
+      : "（本次会话还没有拉取记录，点一下「刷新」试试）";
+    return;
+  }
+  const fmt = t=>{
+    const d=new Date(t), p=x=>String(x).padStart(2,"0");
+    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  box.textContent = rows.map(r=>{
+    const ok = r.ok ? "✅" : "❌";
+    const src = r.src ? ` [${r.src}]` : "";
+    const ms = r.ms!=null ? ` ${r.ms}ms` : "";
+    const pct = r.pct!=null ? ` ${r.pct>0?"+":""}${Number(r.pct).toFixed(2)}%` : "";
+    const dt = r.date ? ` date=${r.date}` : "";
+    const why = r.err ? `  ← ${r.err}` : "";
+    return `${fmt(r.at)} ${ok} ${String(r.code||"").padEnd(9)}${src}${ms}${pct}${dt}${why}`;
+  }).join("\n");
+}
+const dlgLog = $("#dlgLog");
+if($("#btnLog")) $("#btnLog").onclick = ()=>{
+  logShowFailOnly = false;
+  renderLogDialog();
+  dlgLog.showModal();
+};
+if($("#logFilterAll")) $("#logFilterAll").onclick = ()=>{
+  logShowFailOnly = false; renderLogDialog();
+};
+if($("#logFilterFail")) $("#logFilterFail").onclick = ()=>{
+  logShowFailOnly = true; renderLogDialog();
+};
+if($("#logClear")) $("#logClear").onclick = ()=>{
+  FETCH_LOG.length = 0; renderLogDialog();
+};
+if($("#logCopy")) $("#logCopy").onclick = async ()=>{
+  const txt = $("#logText").textContent || "";
+  try{
+    await navigator.clipboard.writeText(txt);
+    const b=$("#logCopy"); b.textContent="已复制"; setTimeout(()=>b.textContent="复制全部",1500);
+  }catch(e){
+    alert("复制失败，请手动选中内容复制");
+  }
+};
+if($("#logClose")) $("#logClose").onclick = ()=>dlgLog.close();
+
 /* 「用代理数据写入」：诊断明明拿到了，页面却是无行情时，一键把它写进去 */
 $("#diagUse").onclick=async ()=>{
   if(!diagCode){ alert("先诊断一个代码"); return; }
