@@ -699,9 +699,18 @@ export default {
          8 个代码 18 秒预算根本跑不完 → 全报"超时"。
 
          所以先走这条：一次 ulist 拿全部，剩下的（没拿到的）再走逐个。 */
+      /* secid 推导规则（2026-12-10 用东财 suggest 接口实测 40/40 校准）
+           1B0932 → 1.000932   ★ 是 1. 不是 2.（1B 都是沪市 000xxx）
+           980138 → 0.980138   （国证/深市）
+           399997 → 0.399997   （深市）
+           931139 → 2.931139   （中证 93xxxx）
+           000922 → 1.000922   （沪市指数）
+           H11136 → 2.H11136   （华证）
+           HSTECH → 124.HSTECH （港股）
+           NDX    → 100.NDX    （美股） */
       const secidOf = (c) => {
         const up = c.toUpperCase();
-        if (/^1B\d{4}$/.test(up)) return "2." + "00" + up.slice(2);      // 1B0932 → 2.000932
+        if (/^1B\d{4}$/.test(up)) return "1." + "00" + up.slice(2);      // 1B0932 → 1.000932
         if (/^\d{6}$/.test(up)) {
           if (/^(399|980|981|982)/.test(up)) return "0." + up;           // 深市（含国证 98）
           if (/^(93|94|95)/.test(up)) return "2." + up;                  // 中证
@@ -709,7 +718,8 @@ export default {
           return "0." + up;
         }
         if (/^H\d{5}$/.test(up)) return "2." + up;                       // 华证
-        if (/^HS/.test(up)) return "100." + up;                          // 港股
+        if (up === "HSTECH" || up === "HS2083") return "124.HSTECH";     // 港股
+        if (/^(NDX|QQQ|KWEB)$/.test(up)) return "100." + up;             // 美股
         return null;
       };
       const want = {};
@@ -720,6 +730,13 @@ export default {
       const secids = Object.keys(want);
       let gotFast = 0;
       if (secids.length) {
+        /* ★★★ 2026-12-10 修正：快路径**必须无视冷却**。
+           实测 Worker 的东财单只其实一直可用（5 次全成功，7.5–24.7 秒），
+           但冷却状态让它"0ms 就返回冷却中"——因为之前某次单只超时
+           把 push2delay 标记成 dead 了。
+           冷却的本意是"别再问了别卡住"，但 ulist 批量是一条独立的路：
+             一个请求问 40 个，成功就是全成功，失败也就一个请求。
+           所以这里直接绕开 emDead()，自己判断成败。 */
         const hosts = ["push2.eastmoney.com", "82.push2.eastmoney.com",
                        "push2delay.eastmoney.com"];
         for (const h of hosts) {
@@ -727,11 +744,9 @@ export default {
             const u = `https://${h}/api/qt/ulist.np/get?secids=${secids.join(",")}`
               + `&fields=f2,f3,f12,f13,f14,f18,f124&fltt=2&invt=2`;
             const js = await (await fetchText(u, "https://quote.eastmoney.com/",
-                                             null, 8000)).json();
+                                             null, 9000)).json();
             const diff = ((js.data || {}).diff) || [];
             for (const it of diff) {
-              const code = it.f14 && want[`${it.f13}.${it.f12}`];
-              // f13=市场 f12=代码 —— 用它反查是哪个请求代码
               const key = `${it.f13}.${it.f12}`;
               const c = want[key];
               if (!c) continue;
@@ -746,7 +761,8 @@ export default {
               };
               gotFast++;
             }
-            if (gotFast) break;                  // 这个镜像可用，不用再试
+            // 成功就不要继续试下一个镜像
+            if (gotFast) { emRevive(h); break; }
           } catch (e) { /* 换镜像 */ }
         }
       }
