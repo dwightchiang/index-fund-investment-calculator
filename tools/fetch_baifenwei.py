@@ -176,8 +176,25 @@ def build_item(slug: str, name: str, code: str) -> dict:
     for k in ("pe", "pb", "ps"):
         if k in cur:
             item[k] = cur[k]
-    if not item.get("date") and cur.get("date"):
-        item["date"] = cur["date"]
+
+    # ★★★ 2026-12-10 修复：日期要取「历史序列」和「当前值」里较新的那个
+    #
+    #   实测现象（这就是恒生科技一直显示「分位(旧12-08)」的原因）：
+    #     hist[-1].date  = "2026-12-08"   ← 历史数组最后一条
+    #     cur.date       = "2026-12-09"   ← 页面顶部「当前值」的日期（更新）
+    #   原逻辑只在 hist 完全没有日期时才用 cur.date，于是永远取到 12-08，
+    #   而页面要求「已更新到最近一个已收盘交易日」→ 判定不新鲜 → 显示输入框。
+    #
+    #   实际上 baifenwei 的历史数组是**按周采样**的（12-02、12-08…），
+    #   而顶部当前值是每日更新的，后者才是「这份数据代表哪一天」。
+    hist_date = str(item.get("date") or "")
+    cur_date = str(cur.get("date") or "")
+    if cur_date and (not hist_date or cur_date > hist_date):
+        item["date"] = cur_date
+        item["date_from"] = "current"      # 记录来源，便于排查
+    elif hist_date:
+        item["date"] = hist_date
+        item["date_from"] = "history"
     if "point" not in item and cur.get("point"):
         item["point"] = cur["point"]
     # HTML 兜底的百分位（JSON 没拿到时才用）

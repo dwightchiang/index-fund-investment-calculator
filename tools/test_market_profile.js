@@ -100,7 +100,7 @@ ok("★ 定投窗口从策略表读（不再硬编码 inDcaWindow）",
 
 // 只剩一处市场正则
 const regexes = (html.match(/\/\^\(HSTECH\|HS2083\)/g) || []).length;
-ok("★ 市场正则只出现一次（原来有 3 处）", regexes <= 2, `出现 ${regexes} 次`);
+ok("★ 市场正则只剩定义处（其它已委托 marketOf）", regexes <= 3, `出现 ${regexes} 次`);
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);

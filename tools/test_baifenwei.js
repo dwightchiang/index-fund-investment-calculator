@@ -164,8 +164,8 @@ eq("周五 10:00 → 周四 12-03", F.lastClosedTradingYmdDash(new Date(2026, 11
 
 ok("有 12-04 数据、现在是周日 → 算新鲜",
    F.bfwFresh({ date: "2026-12-04" }, sun) === true);
-ok("只有 12-03 数据、现在周日 → 不新鲜（该有 12-04 的）",
-   F.bfwFresh({ date: "2026-12-03" }, sun) === false);
+ok("只有 12-03 数据、现在周日 → 仍算新鲜（baifenwei 是周更，容忍 10 天）",
+   F.bfwFresh({ date: "2026-12-03" }, sun) === true);
 ok("没有 date → 不新鲜", F.bfwFresh({}, sun) === false);
 ok("没有数据 → 不新鲜", F.bfwFresh(null, sun) === false);
 

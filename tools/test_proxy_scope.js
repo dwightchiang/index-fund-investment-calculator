@@ -47,13 +47,18 @@ const yes = [
   ["932365", "中证 93xxxx"],
   ["H11136", "华证 Hxxxxx（Worker 实测可取）"],
   ["H11059", "华证 Hxxxxx（Worker 实测可取）"],
-  ["HSTECH", "港股指数"],
 ];
 for (const [c, note] of yes) {
   ok(`  ${c.padEnd(9)} → 可请求  (${note})`, can(c) === true);
 }
 
 const no = [
+  /* ★ 2026-12-10：HSTECH/HS2083 改为**不走 Worker**。
+     实测：腾讯直连 hkHSTECH 能拿到当天行情（3561.77 +1.10%），
+     而 Worker /quote?code=HSTECH 两次都是 404。
+     原来一律放行给 Worker → 404 后进 proxyNotFound → 一直显示输入框。 */
+  ["HSTECH", "港股指数 → 走腾讯直连 hkHSTECH（Worker 对它 404）"],
+  ["HS2083", "同上"],
   ["NDX", "美股字母（Worker 没有这条路）"],
   ["QQQ", "美股 ETF"],
   ["KHCX", "美股字母"],

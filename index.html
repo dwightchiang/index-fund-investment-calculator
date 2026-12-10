@@ -525,7 +525,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10f";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10g";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1334,7 +1334,17 @@ function proxyCanFetch(code){
   if(/^1B\d{4}$/.test(c)) return true;            // 1B 系列
   if(/^\d{6}$/.test(c)) return true;              // 所有 6 位数字（含 93/95/98/000）
   if(/^H\d{5}$/.test(c)) return true;             // 华证 Hxxxxx（emSingle 拿得到）
-  if(/^HS/.test(c)) return true;                  // 港股指数
+  /* ★★★ 2026-12-10 修正：恒生科技**不要**走 Worker。
+     实测（12-10 12:05）：
+       腾讯直连 hkHSTECH → ✅ 恒生科技指数 3561.77 +1.10%（当天 11:54）
+       Worker /quote?code=HSTECH → ❌ 两次都是 404
+     原来 HS* 一律放行给 Worker，结果 Worker 404 之后记进 proxyNotFound，
+     页面就一直显示「涨跌%」输入框 —— 明明腾讯直连是通的。
+
+     港股的行情腾讯直接给（hkHSTECH，ACAO:* 可跨域），不需要代理。
+     所以这里把 HSTECH/HS2083 排除，让它们走直连。 */
+  if(/^(HSTECH|HS2083)$/.test(c)) return false;   // 港股指数 → 走腾讯直连
+  if(/^HS/.test(c)) return true;                  // 其它 HS*
   return false;                                   // 纯字母（NDX/QQQ）→ Worker 没有这条路
 }
 function proxyKnown404(key){
@@ -2554,7 +2564,32 @@ function bfwFresh(item, now){
     const t = String(s||"").replace(/[^\d]/g, "");
     return t.length===8 ? `${t.slice(0,4)}-${t.slice(4,6)}-${t.slice(6,8)}` : String(s||"");
   };
-  return norm(item.date) >= lastClosedTradingYmdDash(now);
+  /* ★★★ 2026-12-10 修正：baifenwei 是**周更**站点，不能按日要求。
+     用户实测指出：「baifenwei.com 的百分位几天才更新一次，没有参考价值」。
+
+     实测该站历史序列的间隔：
+        09-21 → 09-28 → 10-05 → 10-12 → 10-20 → 10-28 → 11-04
+        → 11-11 → 11-18 → 11-25 → 12-02 → 12-08
+     基本 7 天一条（偶有 6 或 8 天）。
+
+     原来要求 `date >= 最近已收盘交易日`（即必须是昨天/今天），
+     对周更数据几乎永远不成立 → 恒生科技一直显示「分位(旧12-08)」+ 输入框。
+
+     改为：**容忍 10 个自然日内**的数据（覆盖一个更新周期 + 余量）。
+       超过 10 天 → 才判过期（这时真的该手填了）。
+
+     为什么不干脆去掉校验：分位是用来算钱的，一个三周前的分位确实会误导；
+     10 天既能正常用，又能拦住明显失效的数据。 */
+  const d = norm(item.date);
+  if(!d) return false;
+  const today = norm(lastClosedTradingYmdDash(now));
+  const toMs = s => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    return m ? Date.UTC(+m[1], +m[2]-1, +m[3]) : NaN;
+  };
+  const ageDays = (toMs(today) - toMs(d)) / 86400000;
+  if(!isFinite(ageDays)) return false;
+  return ageDays <= 10;
 }
 /* 直连源站：从 HTML 里抠内嵌 JSON（和 tools/fetch_baifenwei.py 同一套解析） */
 async function fetchBaifenweiLive(slug){
