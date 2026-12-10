@@ -16,7 +16,8 @@ const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
   console.log(`${s ? "✓" : "✗"} ${n}` + (s ? "" : `\n    got=${JSON.stringify(g)}\n    want=${JSON.stringify(w)}`)); };
 
 // ============ ① 取出真实的 marketTrading 等函数 ============
-const src = slice("const MARKET_HOURS", "/* 批量取数：有代理/本地接口时一次问多个代码");
+const { PROFILE_SRC } = require("./_deps.js");
+const src = PROFILE_SRC + slice("const MARKET_HOURS", "/* 批量取数：有代理/本地接口时一次问多个代码");
 const F = new Function(src + `
 return { MARKET_HOURS, marketTrading, anyMarketTrading, tradingNow, inRange };
 `);
@@ -69,13 +70,14 @@ eq("tradingNow 与 anyMarketTrading 一致（此刻）",
    M.tradingNow(), M.anyMarketTrading());
 
 console.log("\n--- ⑤ 源码接线 ---");
-ok("★ 有 MARKET_HOURS 三市场配置",
-   /A:\s*\[\[570, 690\], \[780, 900\]\]/.test(html) &&
-   /HK:\s*\[\[570, 720\], \[780, 960\]\]/.test(html) &&
-   /US:\s*\[\[1290, 1440\], \[0, 360\]\]/.test(html));
+ok("★ 策略表里有三市场的交易时段（MARKET_HOURS 已改为从它读取）",
+   /A:\s*\{[\s\S]{0,200}hours:\s*\[\[570, 690\], \[780, 900\]\]/.test(html) &&
+   /HK:\s*\{[\s\S]{0,200}hours:\s*\[\[570, 720\], \[780, 960\]\]/.test(html) &&
+   /US:\s*\{[\s\S]{0,200}hours:\s*\[\[1290, 1440\], \[0, 360\]\]/.test(html));
 ok("★ cacheOk 按代码所属市场判断", html.includes("if(mktLive(c)) return age < 90000;"));
 ok("★ 有 mktOpened（今天是否开过盘）", html.includes("const mktOpened = (c)=>"));
-ok("★ 有 mktOf 识别市场", html.includes("const mktOf = (c)=>{"));
+ok("★ mktOf 委托给 marketOf（唯一入口）",
+   /const mktOf = \(c\)=> \(typeof marketOf === "function"\) \? marketOf\(c\) : "A";/.test(html));
 ok("★ spotQuote 用 marketOpenedToday 判断 want8",
    /const want8 = marketOpenedToday\(codeMkt\) \?/.test(html));
 ok("★ 注释写明了港股/美股收盘时间不同",

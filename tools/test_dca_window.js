@@ -2,7 +2,7 @@
 // 用户诉求：14:40-15:00 拿到实时行情完成当日定投；实在拿不到就手动填
 const fs = require("fs");
 const html = fs.readFileSync("index.html", "utf8");
-const { MARKET_SRC, CLOSED_SRC } = require("./_deps.js");
+const { PROFILE_SRC, MARKET_SRC, CLOSED_SRC  } = require("./_deps.js");
 
 let bad = 0, pass = 0;
 const ok = (n, c, e) => { c ? pass++ : bad++;
@@ -12,7 +12,7 @@ const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
   console.log(`${s ? "✓" : "✗"} ${n}` + (s ? "" : `\n    got=${JSON.stringify(g)}\n    want=${JSON.stringify(w)}`)); };
 
 // 用真实实现，注入可控时间
-const src = MARKET_SRC + CLOSED_SRC;
+const src = PROFILE_SRC + MARKET_SRC + CLOSED_SRC;
 const M = new Function(src + "\nreturn { marketTrading, anyMarketTrading, lastClosedTradingYmdDash };" )();
 
 // 构造 2026-12-09（周三）某时刻

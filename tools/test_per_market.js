@@ -2,7 +2,7 @@
 // 用户 23:14 反馈：盘后大部分指数明明拿到过数据却显示待填
 const fs = require("fs");
 const html = fs.readFileSync("index.html", "utf8");
-const { MARKET_SRC, CLOSED_SRC, DCA_SRC } = require("./_deps.js");
+const { PROFILE_SRC, MARKET_SRC, CLOSED_SRC, DCA_SRC  } = require("./_deps.js");
 
 let bad = 0, pass = 0;
 const ok = (n, c, e) => { c ? pass++ : bad++;
@@ -16,7 +16,7 @@ function slice(a, b) {
   if (i < 0 || j < 0) throw new Error("切不出来：" + a);
   return html.slice(i, j);
 }
-const SRC = MARKET_SRC + CLOSED_SRC + DCA_SRC +
+const SRC = PROFILE_SRC + MARKET_SRC + CLOSED_SRC + DCA_SRC +
             slice("function mktOfCode", "\n/* 一条报价在定投窗口里够不够新鲜");
 
 function mk(now) {

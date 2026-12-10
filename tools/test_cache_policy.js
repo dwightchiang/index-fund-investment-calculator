@@ -4,7 +4,7 @@
 //          盘后可以查一次缓存起来。
 const fs = require("fs");
 const html = fs.readFileSync("index.html", "utf8");
-const { MARKET_SRC, CLOSED_SRC, DCA_SRC } = require("./_deps.js");
+const { PROFILE_SRC, MARKET_SRC, CLOSED_SRC, DCA_SRC  } = require("./_deps.js");
 
 let bad = 0, pass = 0;
 const ok = (n, c, e) => { c ? pass++ : bad++;
@@ -18,7 +18,7 @@ function slice(a, b) {
   if (i < 0 || j < 0) throw new Error("切不出来：" + a);
   return html.slice(i, j);
 }
-const SRC = MARKET_SRC + CLOSED_SRC + DCA_SRC;
+const SRC = PROFILE_SRC + MARKET_SRC + CLOSED_SRC + DCA_SRC;
 
 function mk(now) {
   const RealDate = Date;

@@ -17,7 +17,8 @@ function slice(a, b) {
 }
 
 // ============ 取出真实实现 ============
-const src = slice("function isOverseas(it)", "\nfunction migrate(s){");
+const { PROFILE_SRC } = require("./_deps.js");
+const src = PROFILE_SRC + slice("function isOverseas(it)", "\nfunction migrate(s){");
 const M = new Function(src + "\nreturn { isOverseas, repairSourceMarks };")();
 
 // ============ ① isOverseas 判定 ============

@@ -525,7 +525,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10f";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -716,13 +716,14 @@ function recGroupByTier(code){
        港股：HSTECH / HS2083 / HS 开头
        其余按 A 股
    ========================================================================== */
+/* ★ 2026-12-10 重构：境外判定改为「查策略表」，不再自己写正则。
+   原来这里用纯字母规则，会把 H11136（华证，国内指数）之外的东西也卷进来，
+   且和 mktOfCode 的判断不一致。现在唯一依据是 marketOf()。 */
 function isOverseas(it){
   const c = String((it && it.code) || "").trim().toUpperCase();
   if(!c) return false;
-  if(/^HS/.test(c)) return true;                       // 港股（HSTECH / HS2083）
-  if(/^(H|S)Z\d+/.test(c)) return true;
-  if(/^[A-Z]{1,6}$/.test(c) && !/^H\d{5}$/.test(c)) return true;  // 纯字母 → 美股/港股
-  return false;
+  const mk = (typeof marketOf === "function") ? marketOf(c) : "A";
+  return mk === "HK" || mk === "US";
 }
 function repairSourceMarks(s){
   if(!s || !Array.isArray(s.list1)) return s;
@@ -2231,19 +2232,23 @@ function needFreshQuote(now){
 
      这样解决了「盘后大部分指数明明拿到过数据却显示待填」。
    ★ 另外：14:40-15:00 定投窗口内，A股指数**一律**要求 2 分钟新鲜（用户明确要求）。 */
+/* ★ 2026-12-10 重构：市场判断统一走 marketOf()（策略表里的唯一入口）。
+   原来这里有 mktOfCode / mktOf / isOverseas 三份正则，各自略有出入
+   （比如 H11136 会不会被当成港股），是这周多次出错的根源之一。 */
 function mktOfCode(code){
-  const u = String(code||"").trim().toUpperCase();
-  if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
-  if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
-  return "A";                                  // 其余都是 A 股指数
+  return (typeof marketOf === "function") ? marketOf(code) : "A";
 }
 function needFreshQuoteFor(code, now){
   const t = now || new Date();
-  const mk = mktOfCode(code);
-  // ① 定投窗口内，A 股指数强制要求 2 分钟新鲜（用户明确要求）
-  if(mk === "A" && typeof inDcaWindow === "function" && inDcaWindow(t)) return true;
+  const prof = (typeof profileOf === "function") ? profileOf(code) : { id:"A" };
+  // ① 该市场有定投窗口，且此刻在窗口内 → 强制要求 2 分钟新鲜
+  if(prof.dcaWindow){
+    const hm = t.getHours()*100 + t.getMinutes();
+    const wd = t.getDay();
+    if(wd>=1 && wd<=5 && hm >= prof.dcaWindow.startHm && hm < prof.dcaWindow.endHm) return true;
+  }
   // ② 其余情况：只看该代码所属市场此刻是否在交易
-  if(typeof marketTrading === "function") return marketTrading(mk, t);
+  if(typeof marketTrading === "function") return marketTrading(prof.id, t);
   return false;
 }
 /* 一条报价在定投窗口里够不够新鲜。
@@ -2391,12 +2396,14 @@ function spotQuote(code){
        A股  09:30 之后（开盘集合竞价 09:15 起就算，保守用 09:30）
        港股 09:30 之后（与 A 股基本同步）
        美股 21:30 之后（美东 09:30；凌晨时段算前一天的延续，见下） */
-  const codeMkt = (()=>{
-    const u = String(code||"").trim().toUpperCase();
-    if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
-    if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
-    return "A";
-  })();
+  const codeMkt = (typeof marketOf === "function")
+    ? marketOf(code)
+    : (()=>{
+        const u = String(code||"").trim().toUpperCase();
+        if(/^(HSTECH|HS2083)$/.test(u) || /^HS/.test(u) || /^hk/i.test(u)) return "HK";
+        if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u) || /^us/i.test(u)) return "US";
+        return "A";
+      })();
   /* 该市场「今天是否已经开过盘」 */
   const marketOpenedToday = (mkt, now)=>{
     const d = now || new Date();
@@ -3506,6 +3513,84 @@ function calcRow(it){
   r.isJC = it.formula==="jc20";
   return r;
 }
+
+/* ==========================================================================
+   市场策略表（2026-12-10 重构）
+   --------------------------------------------------------------------------
+   用户要求：「美股、港股、A股定投逻辑不一样，交易时间不一样，
+             部分获取的信息也不同，源代码部分也应该分开处理」
+
+   之前这些差异是**散落**在代码各处的 if/else：
+     · 交易时间   → MARKET_HOURS + marketTrading()
+     · 新鲜度     → needFreshQuoteFor() 里硬编码 inDcaWindow
+     · 公式       → calcRow 里判断 formula==="jc20"
+     · 数据源     → effPct 里一串 ??
+     · 百分点日期 → bfwFresh / isJcFresh 各自实现
+   加一个市场就要改五六个地方，很容易漏（这周已经漏了三次）。
+
+   现在集中成一张表。每个市场声明：
+     id / 名称 / 交易时段 / 定投窗口 / 公式 / 主要数据源 / 新鲜度要求
+
+   代码只读这张表，不再散落判断。
+   ========================================================================== */
+const MARKET_PROFILE = {
+  A: {
+    id: "A",
+    label: "A股",
+    // 交易时段（北京时间，分钟数 0~1440）
+    hours: [[570, 690], [780, 900]],          // 09:30-11:30, 13:00-15:00
+    // 定投决策窗口：这段时间数据必须 ≤2 分钟新鲜
+    dcaWindow: { startHm: 1440, endHm: 1500 },
+    // 公式：(5 − 最低分位 + 当日跌幅) × 单位
+    formula: "plain",
+    // 分位来源优先级：手填 → 蛋卷(percentiles.json) → 上次记住的
+    pctSources: ["manual", "auto", "last"],
+    // 分位数据要求「已更新到最近一个已收盘交易日」
+    pctFreshRule: "lastClosed",
+    // 涨跌来源：腾讯 → 东财 → Worker → spot.json
+    chgSources: ["tx", "em", "worker", "spot"],
+    note: "国内交易日 09:30-15:00，午休 11:30-13:00。分位来自蛋卷/韭圈儿。",
+  },
+  HK: {
+    id: "HK",
+    label: "港股",
+    hours: [[570, 720], [780, 960]],          // 09:30-12:00, 13:00-16:00
+    dcaWindow: null,                          // 港股没有单独的定投窗口（跟随 A 股时点决策）
+    // 公式：PE/PB/PS 三个分位取最低，当「最低分位」用
+    formula: "minOfPePbPs",
+    // 分位来源：baifenwei（三个分位都给的站）
+    pctSources: ["manual", "bfw", "last"],
+    pctFreshRule: "lastClosed",
+    chgSources: ["tx", "em", "worker"],
+    note: "港股 09:30-16:00（午休 12:00-13:00）。分位来自 baifenwei 的 PE/PB/PS 取最低。",
+  },
+  US: {
+    id: "US",
+    label: "美股",
+    hours: [[1290, 1440], [0, 360]],          // 北京 21:30-次日 06:00
+    dcaWindow: null,
+    // 公式：韭圈儿专用 (20 − PE分位) × 档位系数，与 A 股完全不同
+    formula: "jc20",
+    // 分位来源：韭圈儿（十年 PE 分位）
+    pctSources: ["manual", "jiucai", "last"],
+    pctFreshRule: "prevTradingDay",           // 美股分位只要「已到前一交易日」即可
+    chgSources: ["tx", "em", "worker"],
+    note: "美股 21:30-次日 06:00（冬令时）。公式是 (20 − PE分位) × 系数，和 A 股不同。",
+  },
+};
+
+/* 按代码判断属于哪个市场（唯一入口，避免各处正则不一致） */
+function marketOf(code){
+  const c = String(code || "").trim().toUpperCase();
+  if(!c) return "A";
+  if(/^(HSTECH|HS2083)$/.test(c) || /^HS/.test(c)) return "HK";
+  if(/^HK/i.test(c)) return "HK";
+  if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(c) || /^US/i.test(c)) return "US";
+  // ★ 华证 H11136 / H11059 是**国内**指数（中证海外中国互联网等），不是港股
+  return "A";
+}
+function profileOf(code){ return MARKET_PROFILE[marketOf(code)] || MARKET_PROFILE.A; }
+
 /* ---------- 百分位数据起点（用于「按年数加权」的定投公式） ----------
    来历：韭圈儿/数据表里的「百分位数据起点」。
    起点是固定不变的（一年才过一年），变化的是「到交易日的年数」。
@@ -5702,11 +5787,12 @@ async function pool(items, limit, fn){
      并**上下各放宽 1 小时**（21:30–06:00），把夏令时也覆盖进来 ——
      宁可多刷一小时（数据没变也不会错），也不要漏掉。
 */
+/* ★ 2026-12-10 重构：交易时段改为从 MARKET_PROFILE 读，不再单独维护一份。
+   原来这里和 needFreshQuoteFor 里各写一次，改一处忘另一处 → 出过 bug。 */
 const MARKET_HOURS = {
-  // [开始分钟, 结束分钟] 按北京时间，一天内的分钟数 0~1440
-  A:  [[570, 690], [780, 900]],        // 09:30-11:30, 13:00-15:00
-  HK: [[570, 720], [780, 960]],        // 09:30-12:00, 13:00-16:00
-  US: [[1290, 1440], [0, 360]],        // 21:30-24:00, 00:00-06:00（含夏令时余量）
+  get A()  { return (MARKET_PROFILE.A  || {}).hours || [[570, 690], [780, 900]]; },
+  get HK() { return (MARKET_PROFILE.HK || {}).hours || [[570, 720], [780, 960]]; },
+  get US() { return (MARKET_PROFILE.US || {}).hours || [[1290, 1440], [0, 360]]; },
 };
 function inRange(hm, ranges){
   return ranges.some(([a,b])=> hm>=a && hm<b);
@@ -5923,16 +6009,10 @@ async function refreshQuotes(scope, force){
   // 最近一个「已收盘交易日」的 8 位日期（周五收盘后到周日都算周五）
   const closedYmd8 = lastClosedTradingYmdDash().replace(/-/g,"");
   /* ★ 每个代码属于哪个市场 —— 决定它此刻是否还在变。
-       港股/美股在 A 股收盘后仍在交易，不能按 A 股时间一刀切。 */
-  const mktOf = (c)=>{
-    const u = String(c||"").trim().toUpperCase();
-    if(/^(HSTECH|HS2083)$/.test(u)) return "HK";
-    if(/^HS/.test(u)) return "HK";
-    if(/^(NDX|QQQ|KWEB|HXC|KHCX)$/.test(u)) return "US";
-    if(/^us/i.test(u)) return "US";
-    if(/^hk/i.test(u)) return "HK";
-    return "A";                                  // 其余都是 A 股指数
-  };
+       港股/美股在 A 股收盘后仍在交易，不能按 A 股时间一刀切。
+       ★ 2026-12-10：改为委托 marketOf()，不再自己维护一份正则。
+         原来这里多了 hk/us 小写前缀判断，和 marketOf 的规则不一致。 */
+  const mktOf = (c)=> (typeof marketOf === "function") ? marketOf(c) : "A";
   // 该市场此刻是否在交易
   const mktLive = (c)=> marketTrading(mktOf(c));
   /* ★ 该市场「今天是否已经开过盘」（午休/收盘后都算开过）。

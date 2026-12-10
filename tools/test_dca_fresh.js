@@ -16,8 +16,8 @@ function slice(a, b) {
 }
 
 // ============ 取出真实实现 ============
-const { MARKET_SRC, CLOSED_SRC } = require("./_deps.js");
-const src = MARKET_SRC + CLOSED_SRC + slice("const DCA_WINDOW", "/* ---------- 中证系指数的「当日涨跌」预写数据");
+const { PROFILE_SRC, MARKET_SRC, CLOSED_SRC  } = require("./_deps.js");
+const src = PROFILE_SRC + MARKET_SRC + CLOSED_SRC + slice("const DCA_WINDOW", "/* ---------- 中证系指数的「当日涨跌」预写数据");
 const D = new Function(src + "\nreturn { DCA_WINDOW, inDcaWindow, needFreshQuote, dcaFresh, anyMarketTrading };")();
 
 console.log("--- ① 窗口判定 ---");
