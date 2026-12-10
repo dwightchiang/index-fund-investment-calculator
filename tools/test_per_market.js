@@ -82,7 +82,7 @@ ok("★ 有 needFreshQuoteFor", html.includes("function needFreshQuoteFor(code, 
 ok("★ 有 mktOfCode", html.includes("function mktOfCode(code)"));
 ok("★ hasQuote 用按市场版本", html.includes("needFreshQuoteFor(it.code) && !dcaFresh"));
 ok("★ chgOf 用按市场版本",
-   /function chgOf\(it\)\{[\s\S]{0,1600}needFreshQuoteFor\(it\.code\)/.test(html));
+   /function chgOf\(it\)\{[\s\S]{0,2600}needFreshQuoteFor\(it\.code\)/.test(html));
 ok("★ cacheOk 用按市场版本", html.includes("return dcaFresh(q, null, c).ok;"));
 ok("★ putQuote 闸门用按市场版本",
    /const tradingNow2 = \(typeof needFreshQuoteFor === "function"\) && needFreshQuoteFor\(c\);/.test(html));

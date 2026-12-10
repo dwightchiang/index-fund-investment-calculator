@@ -67,9 +67,9 @@ eq("★ 阈值就是 2 分钟", D.DCA_WINDOW.maxAgeMs, 2 * 60 * 1000);
 // ============ ③ 接线：显示层 + 计算层 + 重试 ============
 console.log("\n--- ③ 接线 ---");
 ok("★ hasQuote 会检查新鲜度",
-   /function hasQuote\(it\)\{[\s\S]{0,1600}needFreshQuoteFor\(it\.code\) && !dcaFresh/.test(html));
+   /function hasQuote\(it\)\{[\s\S]{0,2600}needFreshQuoteFor\(it\.code\) && !dcaFresh/.test(html));
 ok("★ ★ chgOf 也会检查（计算层不能漏）",
-   /function chgOf\(it\)\{[\s\S]{0,1600}needFreshQuoteFor\(it\.code\)/.test(html));
+   /function chgOf\(it\)\{[\s\S]{0,2600}needFreshQuoteFor\(it\.code\)/.test(html));
 ok("★ chgOf 拦截时返回 pct:null（不进合计）",
    /err:fr\.why, staleQuote:true/.test(html));
 ok("★ cacheOk 在需要新鲜时强制重取",

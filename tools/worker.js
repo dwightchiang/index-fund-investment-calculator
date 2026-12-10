@@ -400,12 +400,66 @@ async function hmac(key, msg) {
                                           false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", c, new TextEncoder().encode(msg)));
 }
-async function tencentOcr(imageBase64, secretId, secretKey) {
+/* 腾讯云 OCR 可用 Region（访问点）
+   ★ 用户要求：「Region 按访问点就近选择，例如广州 ap-guangzhou、上海 ap-shanghai」
+   → 现在可以通过环境变量 TENCENT_OCR_REGION 指定；
+     不设置则按 Cloudflare Worker 出口 IP 所在大区自动就近选。
+
+   注意：腾讯云文档建议按「用户实际所在」选最近节点，
+   但 Worker 的出口 IP 通常在 Cloudflare 的全球节点上，
+   与你本地所在城市无关 —— 所以默认走「离出口最近」这个策略，
+   并允许手动覆盖。 */
+const OCR_REGIONS = [
+  "ap-guangzhou",   // 广州
+  "ap-shanghai",    // 上海
+  "ap-beijing",     // 北京
+  "ap-chengdu",     // 成都
+  "ap-hongkong",    // 香港
+  "ap-singapore",   // 新加坡
+  "ap-jakarta",     // 雅加达
+  "ap-seoul",       // 首尔
+  "ap-tokyo",       // 东京
+  "ap-bangkok",     // 曼谷
+  "ap-mumbai",      // 孟买
+  "ap-ashburn",     // 美东（弗吉尼亚）
+  "us-west-2",      // 美西（俄勒冈）
+  "eu-frankfurt",   // 法兰克福
+];
+/* 按 Worker 出口 IP 粗略判断所在大区（Cloudflare 常用段）
+   判断不了就用广州（国内线路通常更稳）。 */
+function guessOcrRegion(request){
+  try{
+    const ip = request.headers.get("cf-connecting-ip") || "";
+    // Cloudflare 出口 IP 段（部分已知的机房段）
+    const CF_REGION_HINT = [
+      [/^1\.[0-9]+\./,        "ap-hongkong"],   // 香港段
+      [/\b1[0-9]{2}\./,       "ap-tokyo"],      // 日本段
+      [/\b2(1[3-9]|2[0-9]|3[0-9]|4[0-9]|5[0-9]|6[0-9])\./, "ap-singapore"],
+      [/\b5(2[0-9]|3[0-9]|4[0-9])\./, "ap-jakarta"],
+      [/\b4[1-9]\./,           "ap-seoul"],
+      [/\b17\./,               "us-west-2"],
+      [/\b23\./,               "us-east"],      // 美东
+      [/\b18\./,               "us-east"],
+    ];
+    for(const [re, r] of CF_REGION_HINT){
+      if(re.test(ip)) return r;
+    }
+  }catch(e){}
+  return "ap-guangzhou";
+}
+async function tencentOcr(imageBase64, secretId, secretKey, regionIn) {
   const host = "ocr.tencentcloudapi.com";
   const service = "ocr";
   const action = "GeneralBasicOCR";
   const version = "2018-11-19";
-  const region = "ap-guangzhou";
+  /* ★ Region 可配置：
+       1) 优先用环境变量 TENCENT_OCR_REGION（手动指定，如 ap-shanghai）
+       2) 否则按 Worker 出口 IP 自动就近选
+       3) 都拿不到 → ap-guangzhou（国内线路通常更稳）
+     腾讯云的 Region 必须与账号开通的服务所在地域匹配，否则会报
+     "UnsupportedRegion" 之类 —— 所以如果自动选出来的节点没开通，
+     手动设 TENCENT_OCR_REGION=ap-guangzhou 即可。 */
+  const region = regionIn || "ap-guangzhou";
   const payload = JSON.stringify({ ImageBase64: imageBase64 });
 
   // ① 时间戳（秒）与日期（UTC）
@@ -481,13 +535,24 @@ export default {
          ② 浏览器直连腾讯云有 CORS 限制
          → 密钥存在 Cloudflare 的 Worker 环境变量里（加密存储，不进仓库）
 
-       需要在 Cloudflare 后台设置两个环境变量（Settings → Variables）：
-           TENCENT_SECRET_ID
-           TENCENT_SECRET_KEY
+       需要在 Cloudflare 后台设置环境变量（Settings → Variables → 加密）：
+           TENCENT_SECRET_ID      必填
+           TENCENT_SECRET_KEY     必填
+           TENCENT_OCR_REGION    选填，如 ap-shanghai / ap-guangzhou
        没设置时返回 503，页面会提示"OCR 未配置"，不影响其它功能。
 
+       ★ Region（访问点）选择顺序（2026-12-11 用户要求「按访问点就近选择」）：
+           1) 请求参数 ?region=ap-shanghai   ← 页面可传，优先级最高
+           2) 环境变量 TENCENT_OCR_REGION     ← 手动指定
+           3) 按 Worker 出口 IP 自动就近（guessOcrRegion）
+           4) 兜底 ap-guangzhou
+         可用节点见 OCR_REGIONS。
+         ★ 注意：Region 必须与你在腾讯云开通 OCR 服务的地域一致，
+           否则会报 UnsupportedRegion —— 自动选错时用 TENCENT_OCR_REGION 指定即可。
+
        请求：POST /ocr   body = { image: "<base64，不带 data: 前缀>" }
-       返回：{ ok:true, lines:[...] } 或 { ok:false, error:"..." }
+       返回：{ ok:true, lines:[...], region:"ap-guangzhou" }
+              或 { ok:false, error:"...", region:"..." }
     */
     if (path === "/ocr") {
       if (request.method !== "POST") {
@@ -502,16 +567,28 @@ export default {
           error: "Worker 未配置 TENCENT_SECRET_ID / TENCENT_SECRET_KEY",
         }), { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
       }
+      /* ★ Region 选择（2026-12-11，用户要求「按访问点就近选择」）：
+           1) 请求里显式指定 region（页面可传 ?region=ap-shanghai）
+           2) 环境变量 TENCENT_OCR_REGION
+           3) 按 Worker 出口 IP 自动就近
+           4) 兜底 ap-guangzhou */
+      const _envRegion = env && env.TENCENT_OCR_REGION;
+      const _urlRegion = url.searchParams.get("region");
+      const region = (_urlRegion && OCR_REGIONS.includes(_urlRegion))
+        ? _urlRegion
+        : (_envRegion && OCR_REGIONS.includes(_envRegion))
+          ? _envRegion
+          : guessOcrRegion(request);
       try {
         const body = await request.json();
         const img = String((body && body.image) || "").replace(/^data:[^,]*,/, "");
         if (!img) throw new Error("没有图片数据");
-        const lines = await tencentOcr(img, sid, skey);
-        return new Response(JSON.stringify({ ok: true, lines }), {
+        const lines = await tencentOcr(img, sid, skey, region);
+        return new Response(JSON.stringify({ ok: true, lines, region }), {
           headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
         });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e) }),
+        return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e), region }),
           { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
       }
     }

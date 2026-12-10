@@ -333,6 +333,30 @@
   <!-- ④ 设置 -->
   <section class="pane" id="pane-s4">
     <div class="phead"><span class="t">设置</span></div>
+    <!-- ★ 2026-12-11：腾讯云 OCR 访问点（Region） -->
+    <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">腾讯云 OCR 访问点（Region）</div>
+      <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
+        留空 = 由 Worker 按出口 IP <b>自动就近</b>选择。<br>
+        手动指定时，必须和你在腾讯云开通 OCR 服务的地域一致，否则会报 UnsupportedRegion。
+      </div>
+      <select data-k="ocrRegion" id="ocrRegionSel" style="width:100%;padding:6px;
+              background:#0b1220;color:var(--fg);border:1px solid var(--line);border-radius:6px;font-size:12px">
+        <option value="">自动（按出口 IP 就近）</option>
+        <option value="ap-guangzhou">ap-guangzhou 广州</option>
+        <option value="ap-shanghai">ap-shanghai 上海</option>
+        <option value="ap-beijing">ap-beijing 北京</option>
+        <option value="ap-chengdu">ap-chengdu 成都</option>
+        <option value="ap-hongkong">ap-hongkong 香港</option>
+        <option value="ap-singapore">ap-singapore 新加坡</option>
+        <option value="ap-jakarta">ap-jakarta 雅加达</option>
+        <option value="ap-seoul">ap-seoul 首尔</option>
+        <option value="ap-tokyo">ap-tokyo 东京</option>
+        <option value="ap-mumbai">ap-mumbai 孟买</option>
+        <option value="us-west-2">us-west-2 美西</option>
+        <option value="ap-ashburn">ap-ashburn 美东</option>
+      </select>
+    </div>
     <!-- ★ 2026-12-10：定投窗口的判定模式（用户设计） -->
     <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
       <div style="font-size:13px;font-weight:600;margin-bottom:6px">⚙ 定投窗口判定（14:40-15:00）</div>
@@ -552,7 +576,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10N";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-11a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3021,13 +3045,19 @@ function chgOf(it){
     const dayOk = (()=>{
       const d = String(it.mpctDay||"").replace(/[^\d]/g,"");
       if(d.length !== 8) return false;              // 老数据没有日期 → 不敢用
-      const today8 = (()=>{ const t=new Date(),p=x=>String(x).padStart(2,"0");
-                            return `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`; })();
-      const want = (typeof marketOpenedTodayAt === "function" && marketOpenedTodayAt(it.code))
-        ? today8
-        : (typeof lastClosedTradingYmdDash === "function"
-            ? lastClosedTradingYmdDash().replace(/-/g,"") : today8);
-      return d === want;
+      const t = new Date(), p = x => String(x).padStart(2,"0");
+      const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
+      if(d === today8) return true;                // 今天填的 → 有效
+      /* ★★ 跨零点：现在 00:21 时「最近已收盘交易日」是昨天，
+         而 mpctDay 记的是填入那天的自然日 —— 两者对不上，
+         凌晨填的值会立刻失效。
+         所以额外接受「最近一个已收盘交易日」：
+           12-11 00:21 填 → mpctDay=12-11 → 当天 ✅
+           12-11 09:00 看 → mpctDay=12-10，最近已收盘=12-10 ✅ 仍有效
+           12-12 09:00 看 → mpctDay=12-10，最近已收盘=12-11 ❌ 已过期 */
+      const closed8 = (typeof lastClosedTradingYmdDash === "function")
+        ? lastClosedTradingYmdDash().replace(/-/g,"") : "";
+      return !!closed8 && d === closed8;
     })();
     if(dayOk) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
     // 过期的手填值：不删（用户可能还想看），但本次不采用
@@ -7456,6 +7486,22 @@ $("#btnRefresh").onclick=async ()=>{
 };
 $("#btnReload").onclick=async ()=>{ const ok=await loadPercentiles(true); render(); alert(ok?"分位已更新":"没读到数据文件（本地打开时正常）"); };
 
+/* ---------- 腾讯云 OCR 访问点（Region）选择 ---------- */
+const OCR_REGION_SEL = "#ocrRegionSel";
+function syncOcrRegionSel(){
+  const sel = $(OCR_REGION_SEL);
+  if(sel) sel.value = (state.ocrRegion || "");
+}
+if($(OCR_REGION_SEL)) $(OCR_REGION_SEL).addEventListener("change", e=>{
+  state.ocrRegion = e.target.value || "";
+  save();
+  const h = $("#pasteHint");
+  if(h && e.target.value){
+    h.textContent = `OCR 访问点已设为 ${e.target.value}（下一个文件生效）`;
+  }
+});
+syncOcrRegionSel();
+
 /* ---------- 定投窗口判定模式切换 ----------
    严格（默认）：必须 2 分钟内的行情，否则输入框
    兜底：当天 14:45 之后的行情都显示（标注 N 分钟前）
@@ -7900,7 +7946,11 @@ async function ocrImageViaWorker(file){
   // ② 调 Worker
   const base = proxyBase();
   if(!base) throw new Error("还没配置代理地址（设置页填 Worker 地址）");
-  const r = await fetchWithTimeout(base + "/ocr", 45000, {
+  /* ★ Region（腾讯云访问点）：可留空让 Worker 按出口 IP 自动就近，
+     也可以在设置页手动指定（必须与你在腾讯云开通 OCR 的地域一致）。 */
+  const _rg = (state.ocrRegion || "").trim();
+  const _ocrUrl = base + "/ocr" + (_rg ? ("?region=" + encodeURIComponent(_rg)) : "");
+  const r = await fetchWithTimeout(_ocrUrl, 45000, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ image: b64 }),
