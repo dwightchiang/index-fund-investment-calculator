@@ -71,6 +71,20 @@ let BFW = { updated:"", items:{} };
 function num(v){ if(v===null||v===undefined||v==="") return null;
                  const n=+v; return Number.isFinite(n)?n:null; }
 function txCode(c){ return c; }
+/* chgOf 现在会用到这两个（判断手填涨跌是否过期） */
+function marketOpenedTodayAt(code){
+  const d=new Date(), hm=d.getHours()*60+d.getMinutes(), wd=d.getDay();
+  return wd>=1 && wd<=5 && hm>=570;
+}
+function lastClosedTradingYmdDash(now){
+  const d=new Date(now||Date.now());
+  const hm=d.getHours()*100+d.getMinutes();
+  const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+  if(d.getDay()>=1 && d.getDay()<=5 && hm>=1610) return iso(d);
+  d.setDate(d.getDate()-1);
+  while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()-1);
+  return iso(d);
+}
 function save(){} function render(){}
 ${slice("function effPct", "/* 韭圈儿的数据日期")}
 ${slice("function minPctOf", "function remember")}
@@ -134,7 +148,11 @@ ok("已填分位但没行情时显示「待填」而不是「—」",
    m.amtView({ ...r, isJC: false }).txt === "待填",
    m.amtView({ ...r, isJC: false }).txt);
 // 手填涨跌后能算
-const hsManual = { ...hs, mpct: "-1.38" };
+const hsManual = (()=>{
+  const t=new Date(), p=x=>String(x).padStart(2,"0");
+  const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
+  return { ...hs, mpct: "-1.38", mpctDay: today8 };   // ★ 带日期才生效
+})();
 m.setQuotes({});
 r = m.calc1(hsManual);
 eq("手填涨跌 −1.38% → 能算出 ¥63", r.amount, 63);

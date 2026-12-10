@@ -537,7 +537,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10i";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2853,12 +2853,19 @@ function hasQuote(it){
      这一步很便宜（只比较 8 位数字），但能挡住整类错误。 */
   if(typeof marketOpenedTodayAt === "function"){
     const d8 = String(q.date||"").replace(/[^\d]/g,"");
+    /* ★ 2026-12-10：没有日期的行情也要拦。
+       原来 `if(d8.length === 8)` 才校验 —— 没日期就跳过了，
+       而那些没日期的旧缓存正好能漏过去。
+       现在：开过盘就必须有日期且是今天。 */
+    const want = marketOpenedTodayAt(it.code)
+      ? (()=>{ const t=new Date(),p=x=>String(x).padStart(2,"0");
+               return `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`; })()
+      : lastClosedTradingYmdDash().replace(/-/g,"");
     if(d8.length === 8){
-      const want = marketOpenedTodayAt(it.code)
-        ? (()=>{ const t=new Date(),p=x=>String(x).padStart(2,"0");
-                 return `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`; })()
-        : lastClosedTradingYmdDash().replace(/-/g,"");
       if(d8 !== want) return false;
+    }else if(marketOpenedTodayAt(it.code)){
+      // 已开盘却拿不到日期 → 无法确认是今天 → 不显示
+      return false;
     }
   }
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
@@ -2878,7 +2885,31 @@ function quoteStaleWhy(it){
 function chgOf(it){
   const q=quotes[it.code]||{};
   const m=num(it.mpct);
-  if(m!==null) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
+  if(m!==null){
+    /* ★★★ 2026-12-10 修复「昨天的涨跌今天还在用」：
+       it.mpct 是手填/导入的值，原来是**无条件最高优先级**，
+       完全绕过日期校验 —— 导入过一次，第二天还显示昨天的涨跌。
+       （用户实测：CS电池 +1.06%、创成长 -1.80% 一直是这两天的旧值）
+
+       现在要求 mpctDay 必须等于「期望日期」才生效：
+         该市场今天已开盘 → 必须是今天
+         还没开盘         → 最近一个已收盘交易日
+       没有 mpctDay 的（老数据）→ 一律视为过期，回去取实时行情。
+       这样既不会用错日期，也不用用户清缓存。 */
+    const dayOk = (()=>{
+      const d = String(it.mpctDay||"").replace(/[^\d]/g,"");
+      if(d.length !== 8) return false;              // 老数据没有日期 → 不敢用
+      const today8 = (()=>{ const t=new Date(),p=x=>String(x).padStart(2,"0");
+                            return `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`; })();
+      const want = (typeof marketOpenedTodayAt === "function" && marketOpenedTodayAt(it.code))
+        ? today8
+        : (typeof lastClosedTradingYmdDash === "function"
+            ? lastClosedTradingYmdDash().replace(/-/g,"") : today8);
+      return d === want;
+    })();
+    if(dayOk) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
+    // 过期的手填值：不删（用户可能还想看），但本次不采用
+  }
   if(q.err||q.pct===undefined) return { pct:null, price:null, date:null, src:null, err:q.err||"无行情" };
   /* ★★★ 定投窗口（14:40-15:00）里，超过 2 分钟的行情**不参与计算**。
      用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
@@ -5674,6 +5705,16 @@ document.addEventListener("input", e=>{
   }
   if(inp.dataset.k==="mpct" || inp.dataset.k==="mpct2" || inp.dataset.k==="mpct3"){
     if(inp.value==="") delete it.mpctAt; else it.mpctAt=Date.now();
+    /* ★ 2026-12-10：手填涨跌记下「哪一天填的」。
+       chgOf 只在 mpctDay == 期望日期时才用手填值，
+       否则视为过期 → 回去取实时行情。
+       不这么做的话，导入/手填过一次就会永远压制自动获取（用户踩过的坑）。 */
+    if(inp.value===""){
+      delete it.mpctDay;
+    }else{
+      const t=new Date(),q=x=>String(x).padStart(2,"0");
+      it.mpctDay = `${t.getFullYear()}${q(t.getMonth()+1)}${q(t.getDate())}`;
+    }
   }
   save();
   if(inp.classList.contains("chip")){ inp.className="chip "+chipClass(num(inp.value)); }
@@ -7752,6 +7793,16 @@ if($("#pasteApply")) $("#pasteApply").onclick = ()=>{
     const it = state.list1.find(x=>x.id === p.____id);
     if(!it) return;
     it.mpct = String(p.pct);
+    /* ★★★ 2026-12-10：手填/导入的涨跌必须带「哪一天的」。
+       用户实测：导入过一次之后，那些值会一直生效，
+       第二天还显示昨天的涨跌 —— 因为 chgOf 里 `it.mpct` 优先级最高，
+       无条件返回，绕过了所有日期校验。
+
+       这里记一个 mpctDay（8 位日期）。chgOf 只在「这一天 == 期望日期」时才用，
+       否则视为过期、回去取实时行情。
+       ★ 手填分支（用户在格子里敲的）也会写 mpctDay，见输入事件处理。 */
+    it.mpctDay = (()=>{ const t=new Date(),q=x=>String(x).padStart(2,"0");
+                        return `${t.getFullYear()}${q(t.getMonth()+1)}${q(t.getDate())}`; })();
     if(p.price && p.price > 0) it.mprice = String(p.price);
     n++;
   });

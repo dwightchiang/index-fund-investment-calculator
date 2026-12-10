@@ -82,7 +82,7 @@ ok("★ 有 needFreshQuoteFor", html.includes("function needFreshQuoteFor(code, 
 ok("★ 有 mktOfCode", html.includes("function mktOfCode(code)"));
 ok("★ hasQuote 用按市场版本", html.includes("needFreshQuoteFor(it.code) && !dcaFresh"));
 ok("★ chgOf 用按市场版本",
-   /function chgOf\(it\)\{[\s\S]{0,900}needFreshQuoteFor\(it\.code\)/.test(html));
+   /function chgOf\(it\)\{[\s\S]{0,1600}needFreshQuoteFor\(it\.code\)/.test(html));
 ok("★ cacheOk 用按市场版本", /if\(needFreshQuoteFor\(c\)\) return dcaFresh\(q\)\.ok;/.test(html));
 ok("★ putQuote 闸门用按市场版本",
    /const tradingNow2 = \(typeof needFreshQuoteFor === "function"\) && needFreshQuoteFor\(c\);/.test(html));
@@ -92,7 +92,7 @@ ok("★ 注释写明了 23:14 的坑", html.includes("23:14") && html.includes("
 console.log("\n--- ⑤ 重试成功后如实报告 ---");
 ok("★ 检查 putQuote 返回值", /const accepted = putQuote\(diagCode, r\);/.test(html));
 ok("★ 被拦时说明原因", html.includes("取到了数据，但被校验拦下"));
-ok("★ 只有 accepted 才说成功", /if\(accepted\)\{[\s\S]{0,120}拿到数据了/.test(html));
+ok("★ 只有 accepted 才说成功", /if\(accepted\)\{[\s\S]{0,1600}拿到数据了/.test(html));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);

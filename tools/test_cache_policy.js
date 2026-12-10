@@ -90,7 +90,7 @@ console.log("\n--- ④ 源码：盘中禁用缓存的接线 ---");
 ok("★ cacheOk 按市场强制重取",
    /if\(needFreshQuoteFor\(c\)\) return dcaFresh\(q\)\.ok;/.test(html));
 ok("★ chgOf 在盘中拦旧数据（计算层）",
-   /function chgOf\(it\)\{[\s\S]{0,900}needFreshQuoteFor\(it\.code\)/.test(html));
+   /function chgOf\(it\)\{[\s\S]{0,1600}needFreshQuoteFor\(it\.code\)/.test(html));
 ok("★ putQuote 盘中拒收非当天",
    /盘中数据不是今天的/.test(html));
 ok("★ putQuote 盘中拒收无日期",
