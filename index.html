@@ -227,8 +227,10 @@
     <span id="status">加载中…</span>
     <!-- 后台补全队列的进度（补全 93xxxx/Hxxxxx 这类只有东财有的代码） -->
     <span id="status2" style="font-size:11px;color:var(--dim);margin-left:6px"></span>
+    <button class="mini" id="btnMode" title="切换定投窗口判定：严格（2分钟）/ 兜底（14:45后即可）"
+            style="margin-left:auto;padding:4px 10px;font-size:12px;flex:none">严格</button>
     <button class="mini" id="btnPaste" title="粘贴同花顺/OCR 的文字，一键导入涨跌"
-            style="margin-left:auto;padding:4px 10px;font-size:12px;flex:none">导入</button>
+            style="padding:4px 10px;font-size:12px;flex:none">导入</button>
     <button class="mini" id="btnLog" title="查看本次会话的行情拉取日志（失败原因可复制反馈）"
             style="padding:4px 10px;font-size:12px;flex:none">日志</button>
     <button class="primary" id="btnRefresh" title="重新拉取定投+回撤的全部行情（涨跌幅）"
@@ -333,9 +335,9 @@
     <div class="phead"><span class="t">设置</span></div>
     <!-- ★ 2026-12-10：定投窗口的判定模式（用户设计） -->
     <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">定投窗口（14:40-15:00）判定</div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">⚙ 定投窗口判定（14:40-15:00）</div>
       <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
-        两种模式都**拒绝 14:45 之前**的行情（那条是硬底线）。<br>
+        两种模式都<b>拒绝 14:45 之前</b>的行情（那条是硬底线）。<br>
         <b>严格</b>：必须 2 分钟内的新数据，否则显示输入框。<br>
         <b>兜底</b>：当天 14:45 之后的行情都显示，并标注「N 分钟前」。
       </div>
@@ -550,7 +552,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10L";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10M";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -7438,12 +7440,30 @@ function syncDcaModeBtns(){
   const a = $("#dcaModeStrict"), b = $("#dcaModeFallback");
   if(a) a.classList.toggle("primary", mode === "strict");
   if(b) b.classList.toggle("primary", mode === "fallback");
+  /* 状态栏那个小按钮：显示当前模式，点一下切换 */
+  const mb = $("#btnMode");
+  if(mb){
+    mb.textContent = mode === "fallback" ? "兜底" : "严格";
+    mb.title = mode === "fallback"
+      ? "当前：兜底（14:45 后的行情都显示）— 点一下切回严格"
+      : "当前：严格（必须 2 分钟内）— 点一下切到兜底";
+    mb.classList.toggle("on", mode === "fallback");
+  }
 }
 if($("#dcaModeStrict")) $("#dcaModeStrict").onclick = ()=>{
   state.dcaMode = "strict"; save(); syncDcaModeBtns(); render();
 };
 if($("#dcaModeFallback")) $("#dcaModeFallback").onclick = ()=>{
   state.dcaMode = "fallback"; save(); syncDcaModeBtns(); render();
+};
+/* 状态栏一键切换（不用进设置页找） */
+if($("#btnMode")) $("#btnMode").onclick = ()=>{
+  state.dcaMode = (state.dcaMode === "fallback") ? "strict" : "fallback";
+  save(); syncDcaModeBtns(); render();
+  const s2 = $("#status");
+  if(s2) s2.textContent = (state.dcaMode === "fallback")
+    ? "已切到兜底：14:45 之后的行情都显示（14:45 前的仍拒绝）"
+    : "已切到严格：必须 2 分钟内的行情";
 };
 syncDcaModeBtns();
 

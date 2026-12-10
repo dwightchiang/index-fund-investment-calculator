@@ -134,5 +134,16 @@ ok("★ 设置页有切换按钮", html.includes('id="dcaModeStrict"') && html.i
 ok("★ 默认 strict", /state\.dcaMode === "fallback"\) \? "fallback" : "strict"/.test(html));
 ok("★ dcaFresh 在窗口内走 fallback", /inWin && dcaModeNow\(\) === "fallback"/.test(html));
 
+
+// ============ ⑧ 状态栏一键切换 ============
+console.log("\n--- ⑧ 状态栏入口 ---");
+ok("★ 状态栏有 btnMode 按钮", html.includes('id="btnMode"'));
+ok("★ 点击切换 dcaMode", /state\.dcaMode = \(state\.dcaMode === "fallback"\) \? "strict" : "fallback";/.test(html));
+ok("★ 按钮文字跟随模式", /mb\.textContent = mode === "fallback" \? "兜底" : "严格"/.test(html));
+ok("★ 切换后提示当前模式", html.includes("已切到兜底") && html.includes("已切到严格"));
+ok("★ 兜底模式按钮高亮", /mb\.classList\.toggle\("on", mode === "fallback"\)/.test(html));
+ok("★ 设置页标题更醒目", html.includes("⚙ 定投窗口判定"));
+ok("★ 说明里不用 Markdown 的 **", !/两种模式都\*\*/.test(html));
+
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);
