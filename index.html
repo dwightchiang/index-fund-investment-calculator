@@ -537,7 +537,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10h";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10i";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2273,6 +2273,26 @@ function needFreshQuoteFor(code, now){
   if(typeof marketTrading === "function") return marketTrading(prof.id, t);
   return false;
 }
+/* ★ 2026-12-10 新增：该代码所属市场「今天是否已经开过盘」（按代码，不是全局）。
+   用于 hasQuote 的日期校验：
+     开过盘 → 行情必须是今天的
+     没开盘 → 行情必须是最近已收盘交易日的
+   与 spotQuote 里的 marketOpenedToday 同一套判断，但按 it.code 走策略表。 */
+function marketOpenedTodayAt(code, now){
+  const t = now || new Date();
+  const mk = (typeof marketOf === "function") ? marketOf(code) : "A";
+  const hm = t.getHours()*60 + t.getMinutes();
+  const wd = t.getDay();
+  if(mk === "A" || mk === "HK"){
+    return wd>=1 && wd<=5 && hm >= 570;         // 09:30 之后
+  }
+  if(mk === "US"){
+    if(hm >= 1290) return wd>=1 && wd<=5;       // 21:30 之后
+    if(hm < 360)   return wd>=2 && wd<=6;       // 凌晨算前一天那场
+    return false;
+  }
+  return false;
+}
 /* 一条报价在定投窗口里够不够新鲜。
    返回 { ok, why } —— why 用于日志和界面提示。 */
 /* 一条报价够不够新鲜。
@@ -2821,6 +2841,26 @@ function hasQuote(it){
   if(!(q && !q.err)) return false;
   // ★ 用户手动录入的数据（spot.json 里 src 含"手动"）视为已确认，不做新鲜度校验
   if(q.manual) return true;
+  /* ★★★ 2026-12-10 最后一道防线：**日期必须对得上**。
+     用户实测：CS电池(931719) 显示 +1.06%、创成长(399296) 显示 -1.80%，
+     而当天真值是 +2.55% / +4.33%。这两个值正好是 spot.json 里 12-09 的残留。
+
+     spotQuote() 内部其实已经会拒绝非当天数据，putQuote() 的盘中闸门也会拒。
+     但只要有**任何一条路径**漏判（比如代理把旧值包上了新的 ts），
+     旧数据就会显示出来。所以在这里再拦一次：
+       · 该市场「今天已经开过盘」→ 行情日期必须是今天
+       · 否则（今天还没开盘）→ 必须是最近一个已收盘交易日
+     这一步很便宜（只比较 8 位数字），但能挡住整类错误。 */
+  if(typeof marketOpenedTodayAt === "function"){
+    const d8 = String(q.date||"").replace(/[^\d]/g,"");
+    if(d8.length === 8){
+      const want = marketOpenedTodayAt(it.code)
+        ? (()=>{ const t=new Date(),p=x=>String(x).padStart(2,"0");
+                 return `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`; })()
+        : lastClosedTradingYmdDash().replace(/-/g,"");
+      if(d8 !== want) return false;
+    }
+  }
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
   if(typeof needFreshQuote === "function" && typeof dcaFresh === "function"
      && needFreshQuoteFor(it.code) && !dcaFresh(q).ok) return false;
