@@ -654,9 +654,30 @@ export default {
     // 逐个数据源单独试，看谁给了什么价（排查"两个客户端数据不一样"用）
     if (path === "/dbg") {
       const c = (url.searchParams.get("code") || "").toUpperCase();
-      const emSecids = [/^H\d{5}$/.test(c) || /^(93|95)/.test(c) || c.startsWith("005")
-                        ? "2." + c
-                        : (c.startsWith("98") ? "0." + c : c)];
+      /* ★★★ 2026-12-10 修复：HS 开头的港股要映射到东财的市场号。
+         原来这里只处理 H\d{5}（华证）/ 93 / 95 / 98，
+         HS 开头直接透传 → 东财收到裸 "HSTECH" → 一律 404。
+
+         实测（12-10 13:0x）Worker /dbg?code=HSTECH：
+           emSecid: "HSTECH"     ← 没有市场号
+           东财: push2delay.eastmoney.com HTTP 502
+         而东财对港股指数的正确 secid 是 **124.HSTECH**（我 12-10 凌晨实测过
+         quote.eastmoney.com 的 URL 就是 2.H11136 / 124.HSTECH 这种格式）。
+
+         映射表（东财港股指数市场号 = 124）：
+           HSTECH / HS2083 → 124.HSTECH   （恒生科技）
+           HSI             → 124.HSI      （恒生指数）
+           HSCEI           → 124.HSCEI    （国企指数）
+           HSIII           → 124.HSIII    （恒生综合） */
+      const HK_EM = {
+        HSTECH: "124.HSTECH", HS2083: "124.HSTECH", HSTI: "124.HSTECH",
+        HSI: "124.HSI", HSCEI: "124.HSCEI", HSIII: "124.HSIII",
+      };
+      const emSecids = [HK_EM[c]
+        ? HK_EM[c]
+        : (/^H\d{5}$/.test(c) || /^(93|95)/.test(c) || c.startsWith("005")
+            ? "2." + c
+            : (c.startsWith("98") ? "0." + c : c))];
       const cands = [
         ["腾讯", () => tx((c[0] === "0" || c[0] === "5" ? "sh" : "sz") + c)],
         ["雪球", () => xq(c)],

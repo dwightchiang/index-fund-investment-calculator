@@ -537,7 +537,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10j";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10k";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1293,8 +1293,15 @@ function fetchersFor(code){
   if(dig6 && /^(93|95|005)/.test(c)) add("em2", ()=>fetchEM("2."+c));
   if(dig6 && /^98/.test(c))    add("em0", ()=>fetchEM("0."+c));   // 国证 98xxxx 在东财是深市 0.
   if(/^H\d{5}$/.test(c))       add("em2", ()=>fetchEM("2."+c));
-  if(c==="HS2083"||c==="HSTECH") add("hktech", ()=>fetchTX("hkHSTECH"));
-  if(/^HS/.test(c) && c!=="HS2083") add("emhk", ()=>fetchEM("100."+c));
+  if(c==="HS2083"||c==="HSTECH"||c==="HSTI") add("hktech", ()=>fetchTX("hkHSTECH"));
+  /* ★ 2026-12-10 修正：东财港股指数市场号是 **124**，不是 100。
+     实测：东财 quote 页 URL 是 2.H11136 / 124.HSTECH 这种格式；
+     Worker /dbg?code=HSTECH 显示 emSecid="HSTECH"（没有市场号）→ 一律 502。
+     现在页面和 Worker 都用 124。 */
+  if(/^HS/.test(c) && c!=="HS2083" && c!=="HSTECH"){
+    const HKEM = { HSI:"124.HSI", HSCEI:"124.HSCEI", HSIII:"124.HSIII" };
+    add("emhk", ()=>fetchEM(HKEM[String(c).toUpperCase()] || ("124."+c)));
+  }
   if(/^[A-Z]{2,6}$/.test(c) && !/^HS/.test(c)){
     add("us", ()=>fetchTX("us"+c));
     add("emus", ()=>fetchEM("105."+c));
