@@ -525,7 +525,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1042,7 +1042,13 @@ async function emItem(secid){
       host=h;
       try{
         await loadScript(`https://${h}/api/qt/ulist.np/get?secids=${secid}`
-          +`&fields=f2,f3,f12,f13,f14,f18&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 6000);
+          /* ★★★ 2026-12-10：必须带上 f124（该行情的时间戳，秒级 epoch）。
+             原来只请求 f2,f3,f12,f13,f14,f18 —— 没有时间戳，
+             于是 fetchEM 算不出日期，date 恒为空，
+             盘中「日期闸门」就以「无日期，无法确认是今天」把数据全部拒收。
+             日志实证：12-10 09:34 931139/931068/H11136 等全是这个原因（0ms，数据已经拿到了）。
+             f124 = 最新成交时间；f86 是 stock/get 的时间戳，两个都带上做兜底。 */
+          +`&fields=f2,f3,f12,f13,f14,f18,f124,f86&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 6000);
         if(payload) break;
       }catch(e){ /* 换镜像 */ }
       if(!payload) emMarkFail();      // ★ 每个镜像失败都记一笔（并发下才能及时熔断）
@@ -1086,7 +1092,10 @@ function emStockGet(secid){
       const d=payload&&payload.data;
       if(!d || !d.f43){ reject(new Error("东财 stock/get 无数据("+host+")")); return; }
       const scale = Math.abs(d.f43)>1e5 ? 100 : 1;   // 有时返回整数分
-      resolve({ f2:d.f43/scale, f3:d.f170/scale, f18:d.f60/scale, f14:d.f58||"" });
+      /* ★ 2026-12-10：把 f86（时间戳）一并返回。
+         原来请求了 f86，但这里没带出来 → fetchEM 算不出日期 → 盘中全被拒收。 */
+      resolve({ f2:d.f43/scale, f3:d.f170/scale, f18:d.f60/scale, f14:d.f58||"",
+                f86:d.f86, f124:d.f86 });
     })();
   });
 }
