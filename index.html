@@ -552,7 +552,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10M";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10N";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5027,6 +5027,22 @@ function renderMon(){
 
 function render(){
   if(drag) return;   // 拖动排序进行中，不要重建 DOM
+  /* ★★★ 2026-12-10 修复「纳指100 的下拉菜单还没开始选就缩回去了」：
+     重绘会 `box.innerHTML = html1` **整块替换** DOM，
+     原生 <select> 的下拉弹层一旦 DOM 被替换就会立刻关闭 ——
+     用户点开「盘后加减 / 韭圈儿算法」下拉，还没选就缩回去。
+
+     这里加一道硬保护：如果有 select 正被操作（焦点在 select 上，
+     或它所在的展开面板刚被点开），**跳过这次重绘**，
+     把重绘推迟到用户操作结束（blur / change 之后再画）。
+     面板状态 openPanels 本来就能恢复 .show，但原生下拉弹层恢复不了。 */
+  const aeSel = document.activeElement;
+  if(aeSel && aeSel.tagName === "SELECT"
+     && aeSel.closest && aeSel.closest("#list1,#list2,#list3")){
+    progPending = true;
+    setTimeout(()=>{ progPending=false; if(!progTimer) renderSoon(); }, 600);
+    return;
+  }
   // 重绘前记住焦点输入框，重绘后恢复 —— 打字永远不被行情刷新打断
   const ae=document.activeElement;
   const fi=(ae && ae.dataset && ae.dataset.id)
@@ -6243,8 +6259,17 @@ function renderSoon(){
   progTimer=setTimeout(()=>{
     progTimer=null;
     const a=document.activeElement;
-    // 用户正在输入框里打字：先不重画，但要记住「有活没干」，等他一停就补画
-    if(a && (a.tagName==="INPUT"||a.tagName==="TEXTAREA") && a.closest("#list1,#list2,#list3")){
+    /* ★★★ 2026-12-10 修复「纳指100 的下拉菜单还没开始选就缩回去了」：
+       原来只保护 INPUT / TEXTAREA，**没有保护 SELECT**。
+       纳指100（jc 行）的展开面板里有「盘后加减」「韭圈儿算法」两个 <select>：
+       点开下拉 → 触发 renderSoon → DOM 重建 → 下拉直接消失。
+       现在把 SELECT 也算作「用户正在操作，先别重画」，
+       并且检查整个展开面板里是否有聚焦元素（不只是 input）。
+       补充：contenteditable 也算。 */
+    const inList = a && a.closest && a.closest("#list1,#list2,#list3");
+    const busyTag = a && (a.tagName==="INPUT" || a.tagName==="TEXTAREA" || a.tagName==="SELECT");
+    const busy = inList && (busyTag || a.isContentEditable);
+    if(busy){
       progPending=true;
       setTimeout(()=>{ progPending=false; if(!progTimer) renderSoon(); }, 1200);
       return;
