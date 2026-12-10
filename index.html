@@ -331,6 +331,19 @@
   <!-- ④ 设置 -->
   <section class="pane" id="pane-s4">
     <div class="phead"><span class="t">设置</span></div>
+    <!-- ★ 2026-12-10：定投窗口的判定模式（用户设计） -->
+    <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">定投窗口（14:40-15:00）判定</div>
+      <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
+        两种模式都**拒绝 14:45 之前**的行情（那条是硬底线）。<br>
+        <b>严格</b>：必须 2 分钟内的新数据，否则显示输入框。<br>
+        <b>兜底</b>：当天 14:45 之后的行情都显示，并标注「N 分钟前」。
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="mini" id="dcaModeStrict" style="flex:1">严格（2 分钟）</button>
+        <button class="mini" id="dcaModeFallback" style="flex:1">兜底（14:45 后即可）</button>
+      </div>
+    </div>
     <!-- ★ 2026-12-10：分位口径切换（用户要求「留一个切换开关」） -->
     <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
       <div style="font-size:13px;font-weight:600;margin-bottom:6px">恒生科技分位口径</div>
@@ -537,7 +550,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10k";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10L";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2215,6 +2228,85 @@ function fetchLogText(limit, mode){
      其它时段 → 保持原有规则（宽松）
 */
 const DCA_WINDOW = { startHm: 1440, endHm: 1500, maxAgeMs: 2*60*1000 };
+/* ★★★ 2026-12-10：不同市场的「新鲜」标准不一样。
+   用户实测恒生科技：
+       ts=1796879520 → 13:12:00，而现在是 13:27 → 滞后 15 分钟
+       诊断面板显示 ✅ hktech 3569.45 1.32% 26ms（**请求只用了 26ms，数据确实拿到了**）
+       但 dcaFresh 的 2 分钟门限把它判成过期 → 显示输入框
+
+   原因：腾讯对**港股指数**给的是客户端推送快照，不像 A 股那样逐笔更新。
+   实测滞后 10-15 分钟是常态，不是数据坏了。
+
+   所以阈值按市场分开：
+       A股   2 分钟   （逐笔，快；14:40-15:00 定投窗口尤其要严）
+       港股  20 分钟  （推送快照，慢但连续）
+       美股  20 分钟  （夜间+延迟，同样宽松）
+   注：这只是「界面上判不判过期」，时间戳本身仍然记录、日志里能看到。 */
+const FRESH_MAX_MS = {
+  A:  2 * 60 * 1000,
+  HK: 20 * 60 * 1000,
+  US: 20 * 60 * 1000,
+};
+
+/* ==========================================================================
+   定投窗口的两种判定模式（2026-12-10 用户设计）
+
+   用户原话：
+     「加一个开关：
+      默认：交易日 14:40-15:00，两分钟没有新行情数据，判定过期，显示行情数据框；
+      兜底：交易日 14:40-15:00，只要是当日 14:45 以后的行情数据都直接显示行情，
+            只是标记是多久以前的数据；14:45 以前的数据，也绝不显示，
+            直接显示输入框。」
+
+   两种模式的差别只在**定投窗口内**（14:40-15:00）：
+     strict    → 必须 ≤2 分钟（默认，最严）
+     fallback  → 只要数据是当天 14:45 之后的就显示，但标注「N 分钟前」
+
+   ★ 为什么 fallback 是 14:45 而不是更早：
+     14:40 开始决策，14:45 之后的价格已经非常接近收盘价，
+     即使滞后十几分钟，对金额影响也在可接受范围（通常 <1%）。
+     而 14:45 之前的数据可能还带着上午的趋势，方向都可能反，绝不能用。
+
+   ★ 两种模式**都**拒绝 14:45 之前的数据 —— 这条是硬底线，不受开关影响。
+   ========================================================================== */
+const DCA_FALLBACK = {
+  fromHm: 1445,          // 只接受当天 14:45 之后的行情
+  maxAgeMs: 20*60*1000,  // 但也不能太离谱（20 分钟外的仍判过期）
+};
+/* 当前模式：state.dcaMode = "strict"（默认）| "fallback" */
+function dcaModeNow(){
+  return (state && state.dcaMode === "fallback") ? "fallback" : "strict";
+}
+/* 定投窗口内，某条行情在「兜底模式」下够不够格显示。
+   返回 { ok, why }。 */
+function dcaFallbackFresh(q, now){
+  const t = now || Date.now();
+  if(!q || q.err) return { ok:false, why:"无行情" };
+  let stamp = +q.ts || 0;
+  if(stamp > 0 && stamp < 1e11) stamp *= 1000;
+  if(!stamp) stamp = +q.at || 0;
+  if(!stamp) return { ok:false, why:"无时间戳" };
+  const d = new Date(stamp);
+  // ① 必须是今天（跨天的数据绝不显示）
+  const td = new Date(t);
+  if(d.getFullYear() !== td.getFullYear()
+     || d.getMonth() !== td.getMonth()
+     || d.getDate() !== td.getDate()){
+    return { ok:false, why:"不是今天的行情" };
+  }
+  // ② 必须 ≥ 14:45（硬底线，两种模式都要守）
+  const hm = d.getHours()*100 + d.getMinutes();
+  if(hm < DCA_FALLBACK.fromHm){
+    return { ok:false, why:`行情早于 14:45（${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}）` };
+  }
+  // ③ 也不能太旧（20 分钟外）
+  const age = t - stamp;
+  if(age > DCA_FALLBACK.maxAgeMs){
+    const m = Math.round(age/60000);
+    return { ok:false, why:`行情已 ${m} 分钟` };
+  }
+  return { ok:true, why:"", ageMs: age, stampMs: stamp };
+}
 /* ★★★ 什么时候要求「≤2 分钟的新鲜行情」？
    （2026-12-09 按用户澄清重构）
 
@@ -2318,19 +2410,40 @@ function marketOpenedTodayAt(code, now){
           这才是"多久之前取到的"，比源时间戳更贴近需求
        ③ 两者都没有 → 才算"无法确认"
 */
-function dcaFresh(q, now){
+function dcaFresh(q, now, code){
   const t = now || Date.now();
   if(!q || q.err) return { ok:false, why:"无行情" };
   let stamp = +q.ts || 0;
   if(stamp > 0 && stamp < 1e11) stamp *= 1000;     // 秒 → 毫秒
   if(!stamp) stamp = +q.at || 0;                    // ★ 退回「取到的时刻」
   if(!stamp){
-    return { ok:false, why:"无时间戳（无法确认≤2分钟）" };
+    return { ok:false, why:"无时间戳（无法确认新鲜度）" };
   }
+  /* ★ 2026-12-10：阈值按市场区分（A股 2 分钟 / 港股·美股 20 分钟）。
+     港股的腾讯快照实测滞后 10-15 分钟（请求本身只要 26ms，数据是真的），
+     用 2 分钟门限会把正常数据判成过期。详见 FRESH_MAX_MS 的注释。 */
+  const mk = (code && typeof marketOf === "function") ? marketOf(code) : "A";
+  /* ★★★ 定投窗口内，按当前模式判定：
+       strict   → 走下面的市场阈值（A股 2 分钟）
+       fallback → 只要求「今天 14:45 之后 + 不超过 20 分钟」
+     都在窗口内才切换，窗口外一律用市场阈值。 */
+  const kode = code || "";
+  const prof = (kode && typeof profileOf === "function") ? profileOf(kode) : null;
+  const inWin = (()=>{
+    if(!prof || !prof.dcaWindow) return false;
+    const d = new Date(t); const hm = d.getHours()*100 + d.getMinutes();
+    const wd = d.getDay();
+    return wd>=1 && wd<=5 && hm >= prof.dcaWindow.startHm && hm < prof.dcaWindow.endHm;
+  })();
+  if(inWin && dcaModeNow() === "fallback" && typeof dcaFallbackFresh === "function"){
+    return dcaFallbackFresh(q, t);
+  }
+  const limit = (FRESH_MAX_MS[mk] || DCA_WINDOW.maxAgeMs);
   const age = t - stamp;
-  if(age > DCA_WINDOW.maxAgeMs){
+  if(age > limit){
     const m = Math.max(1, Math.round(age/60000));
-    return { ok:false, why:`行情已 ${m} 分钟（超过 2 分钟）` };
+    const lim = Math.round(limit/60000);
+    return { ok:false, why:`行情已 ${m} 分钟（超过 ${lim} 分钟）` };
   }
   if(age < -60000){
     // 时间戳在未来超过 1 分钟 → 数据有问题，不采信
@@ -2877,7 +2990,7 @@ function hasQuote(it){
   }
   // typeof 防御：测试沙箱里可能没注入这组函数，不能因此抛错
   if(typeof needFreshQuote === "function" && typeof dcaFresh === "function"
-     && needFreshQuoteFor(it.code) && !dcaFresh(q).ok) return false;
+     && needFreshQuoteFor(it.code) && !dcaFresh(q, null, it.code).ok) return false;
   return true;
 }
 /* 在定投窗口里被判"不够新鲜"时，给出具体原因（给界面/日志用） */
@@ -2886,7 +2999,7 @@ function quoteStaleWhy(it){
   if(!q) return "";
   if(q.err) return q.err;
   if(!needFreshQuoteFor(it.code)) return "";
-  const r = dcaFresh(q);
+  const r = dcaFresh(q, null, it.code);
   return r.ok ? "" : r.why;
 }
 function chgOf(it){
@@ -2925,7 +3038,7 @@ function chgOf(it){
   if(typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
      && needFreshQuoteFor(it.code)          // ★ 按该指数所属市场判断，不用全局
      && !q.manual){                        // ★ 手动录入的不做新鲜度校验
-    const fr = dcaFresh(q);
+    const fr = dcaFresh(q, null, it.code);
     if(!fr.ok){
       return { pct:null, price:null, date:null, src:null,
                err:fr.why, staleQuote:true };
@@ -6217,7 +6330,7 @@ async function refreshQuotes(scope, force){
        用户要求「超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」，
        以及「后台可以继续尝试，查到了就显示」。
        所以这里先于所有其它规则生效 —— 2 分钟一到就必须去重取。 */
-    if(needFreshQuoteFor(c)) return dcaFresh(q).ok;
+    if(needFreshQuoteFor(c)) return dcaFresh(q, null, c).ok;
     const age = now0 - q.at;
     if(mktLive(c)) return age < 90000;          // ① 正在交易 → 90 秒
     if(isLunch && mktOf(c)==="A") return age < 10*60*1000;   // ② A股午休
@@ -6529,7 +6642,7 @@ setInterval(()=>{
     if(!it || !it.code) return;
     if(NO_QUOTE.has(it.code)) return;
     const q = quotes[it.code];
-    if(!dcaFresh(q).ok) need.push(it.code);
+    if(!dcaFresh(q, null, it.code).ok) need.push(it.code);
   });
   if(!need.length) return;
   $("#status").textContent = `定投窗口重试 ${need.length} 支…`;
@@ -7315,6 +7428,24 @@ $("#btnRefresh").onclick=async ()=>{
   else { refreshQuotes("main", true); }
 };
 $("#btnReload").onclick=async ()=>{ const ok=await loadPercentiles(true); render(); alert(ok?"分位已更新":"没读到数据文件（本地打开时正常）"); };
+
+/* ---------- 定投窗口判定模式切换 ----------
+   严格（默认）：必须 2 分钟内的行情，否则输入框
+   兜底：当天 14:45 之后的行情都显示（标注 N 分钟前）
+   两种模式都拒绝 14:45 之前的数据（硬底线）。 */
+function syncDcaModeBtns(){
+  const mode = (state.dcaMode === "fallback") ? "fallback" : "strict";
+  const a = $("#dcaModeStrict"), b = $("#dcaModeFallback");
+  if(a) a.classList.toggle("primary", mode === "strict");
+  if(b) b.classList.toggle("primary", mode === "fallback");
+}
+if($("#dcaModeStrict")) $("#dcaModeStrict").onclick = ()=>{
+  state.dcaMode = "strict"; save(); syncDcaModeBtns(); render();
+};
+if($("#dcaModeFallback")) $("#dcaModeFallback").onclick = ()=>{
+  state.dcaMode = "fallback"; save(); syncDcaModeBtns(); render();
+};
+syncDcaModeBtns();
 
 /* ---------- 恒生科技分位口径切换 ----------
    danjuan（默认）：只用蛋卷 PE/PB（日更、时点一致）

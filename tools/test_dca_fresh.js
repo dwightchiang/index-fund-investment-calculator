@@ -73,11 +73,11 @@ ok("★ ★ chgOf 也会检查（计算层不能漏）",
 ok("★ chgOf 拦截时返回 pct:null（不进合计）",
    /err:fr\.why, staleQuote:true/.test(html));
 ok("★ cacheOk 在需要新鲜时强制重取",
-   /if\(needFreshQuoteFor\(c\)\) return dcaFresh\(q\)\.ok;/.test(html));
+   html.includes("return dcaFresh(q, null, c).ok;"));
 ok("★ 有新鲜度专用重试循环",
    /if\(!autoOn \|\| !needFreshQuote\(\)\) return;/.test(html));
 ok("★ 重试只挑缺新鲜行情的",
-   /if\(!dcaFresh\(q\)\.ok\) need\.push\(it\.code\)/.test(html));
+   html.includes("if(!dcaFresh(q, null, it.code).ok) need.push(it.code)"));
 ok("★ 重试间隔 45 秒（远小于 2 分钟）",
    /\}, 45000\);/.test(html));
 ok("★ 页面不可见时跳过重试",
