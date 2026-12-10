@@ -72,6 +72,100 @@ TARGETS = {
     "hstech": ("恒生科技", "HSTECH"),
 }
 
+# ============================================================================
+# 蛋卷（雪球）估值源 —— 2026-12-10 新增
+# ----------------------------------------------------------------------------
+# 用户要求：「https://danjuanfunds.com/dj-valuation-table-detail/HKHSTECH
+#           暂时获取雪球的数据吧，PE百分位和PB百分位应该是日更，
+#           只是没有PS百分位」
+#
+# 实测（2026-12-10 12:20）：
+#   GET https://danjuanfunds.com/djapi/index_eva/detail/HKHSTECH
+#   {
+#     "index_code": "HKHSTECH", "name": "恒生科技",
+#     "pe": 17.0012, "pb": 1.9745,
+#     "pe_percentile": 0.0239,      ← 注意是**小数**，2.39%
+#     "pb_percentile": 0.0246,
+#     "ts": 1796745600000,          ← 2026-12-09（每天更新）
+#     "date": "12-09"
+#   }
+#
+# 和 baifenwei 的区别：
+#   baifenwei  周更，但给 PE/PB/PS **三个**分位
+#   蛋卷        日更，只给 PE/PB 两个分位（没有 PS）
+#
+# 策略：**优先用蛋卷**（日更，更适合定投决策）；蛋卷失败再退回 baifenwei。
+#       两者都没有 PS 时，min_pct 就是 min(pe_pct, pb_pct)。
+# ============================================================================
+DANJUAN_TARGETS = {
+    # 我们内部的 code → 蛋卷的 index_code
+    "HSTECH": "HKHSTECH",
+}
+
+
+def fetch_danjuan(index_code: str, retries: int = 3) -> dict:
+    """拉蛋卷估值。返回 {pe, pb, pe_pct, pb_pct, date} 或 {}。"""
+    url = f"https://danjuanfunds.com/djapi/index_eva/detail/{index_code}"
+    headers = {
+        "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0"),
+        "Referer": "https://danjuanfunds.com/",
+    }
+    last = None
+    for _ in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            body = urllib.request.urlopen(req, timeout=20).read().decode(
+                "utf-8", "ignore")
+            j = json.loads(body)
+            d = j.get("data") or {}
+            if not d or d.get("pe") is None:
+                last = ValueError("蛋卷无 data")
+                time.sleep(1.5)
+                continue
+
+            def pct100(v):
+                """蛋卷给的是 0.0239 这种小数，转成 2.39（百分数）。"""
+                if v is None:
+                    return None
+                try:
+                    f = float(v)
+                except (TypeError, ValueError):
+                    return None
+                # 小于 1.5 的一律当小数（分位不可能是 0.5% 以下还带百分号）
+                return round(f * 100, 2) if abs(f) <= 1.5 else round(f, 2)
+
+            out = {
+                "pe": d.get("pe"),
+                "pb": d.get("pb"),
+                "pe_pct": pct100(d.get("pe_percentile")),
+                "pb_pct": pct100(d.get("pb_percentile")),
+                "date": "",
+                "src": url,
+                "source": "danjuan",
+            }
+            ts = d.get("ts")
+            if isinstance(ts, (int, float)) and ts > 1e12:
+                dtm = dt.datetime.fromtimestamp(ts / 1000)
+                out["date"] = dtm.strftime("%Y-%m-%d")
+            elif d.get("date"):
+                # 蛋卷还可能只给 "12-09" 这种
+                md = str(d["date"])
+                if re.fullmatch(r"\d{2}-\d{2}", md):
+                    out["date"] = f"{dt.date.today().year}-{md}"
+                else:
+                    out["date"] = md
+            if out["pe_pct"] is not None or out["pb_pct"] is not None:
+                return out
+            last = ValueError("蛋卷分位为空")
+        except Exception as exc:          # noqa: BLE001
+            last = exc
+        time.sleep(1.5)
+    if last:
+        print(f"  [蛋卷] {index_code} 失败：{type(last).__name__}")
+    return {}
+
+
 
 def fetch(url: str, retries: int = 3) -> str:
     last = None
@@ -156,13 +250,32 @@ def build_item(slug: str, name: str, code: str) -> dict:
 
     item: dict = {"name": name, "code": code, "src": url}
 
+    # ★★★ 2026-12-10：先问蛋卷（日更），拿到的字段**优先覆盖** baifenwei（周更）。
+    #   蛋卷只有 PE/PB 分位，没有 PS —— 所以 ps_pct 仍用 baifenwei 的。
+    dj_code = DANJUAN_TARGETS.get(code)
+    dj = fetch_danjuan(dj_code) if dj_code else {}
+    if dj:
+        for k in ("pe", "pb", "pe_pct", "pb_pct", "date"):
+            if dj.get(k) is not None:
+                item[k] = dj[k]
+        item["dj_src"] = dj.get("src")
+        item["dj_date"] = dj.get("date")
+        print(f"  [蛋卷] {dj_code} ✓ {dj.get('date')} "
+              f"PE {dj.get('pe')}({dj.get('pe_pct')}%) "
+              f"PB {dj.get('pb')}({dj.get('pb_pct')}%)")
+
+    # 蛋卷已经给过的字段，后面 baifenwei 不许覆盖（日更数据优先）
+    dj_owned = set(k for k in ("pe", "pb", "pe_pct", "pb_pct", "date")
+                   if dj.get(k) is not None)
+
     hist = parse_history(body)
     if hist:
         last = hist[-1]
-        item["date"] = str(last.get("date") or "")
+        if "date" not in dj_owned:
+            item["date"] = str(last.get("date") or "")
         for k in ("pe_pct", "pb_pct", "ps_pct"):
             v = last.get(k)
-            if isinstance(v, (int, float)):
+            if isinstance(v, (int, float)) and k not in dj_owned:
                 item[k] = round(float(v), 2)
         if isinstance(last.get("point"), (int, float)):
             item["point"] = float(last["point"])
@@ -174,7 +287,7 @@ def build_item(slug: str, name: str, code: str) -> dict:
     # 兜底/补充：HTML 里的当前 PE/PB/PS 绝对值
     cur = parse_current_values(body)
     for k in ("pe", "pb", "ps"):
-        if k in cur:
+        if k in cur and k not in dj_owned:
             item[k] = cur[k]
 
     # ★★★ 2026-12-10 修复：日期要取「历史序列」和「当前值」里较新的那个
@@ -189,7 +302,11 @@ def build_item(slug: str, name: str, code: str) -> dict:
     #   而顶部当前值是每日更新的，后者才是「这份数据代表哪一天」。
     hist_date = str(item.get("date") or "")
     cur_date = str(cur.get("date") or "")
-    if cur_date and (not hist_date or cur_date > hist_date):
+    if "date" in dj_owned:
+        # 蛋卷（日更）已经给了日期 → 直接采用，不再和 baifenwei 比
+        item["date"] = str(dj["date"])
+        item["date_from"] = "danjuan"
+    elif cur_date and (not hist_date or cur_date > hist_date):
         item["date"] = cur_date
         item["date_from"] = "current"      # 记录来源，便于排查
     elif hist_date:
@@ -202,12 +319,33 @@ def build_item(slug: str, name: str, code: str) -> dict:
         if k not in item and k in cur:
             item[k] = cur[k]
 
-    # 三个百分位取最低
-    #   键名用完整前缀（pe/pb/ps），别写成 k[0] —— 那只会取到首字母 "p"
+    # ★★★ 2026-12-10 用户要求：**不要 baifenwei 的 PS 分位了**，只用蛋卷的 PE/PB。
+    #
+    #   原话：「不要 baifenwei 的 PS 百分位数据了，只要蛋卷的两个数据，
+    #          取较小的那个，或者留一个切换开关」
+    #
+    #   理由：baifenwei 是周更的，混进来一个「一周前」的 PS 分位，
+    #   会让 min_pct 忽高忽低 —— 而蛋卷的 PE/PB 是日更的、时点一致，
+    #   两者取较小才是有意义的"最低分位"。
+    #
+    #   pct_mode 说明（写进 JSON，页面可以据此切换展示）：
+    #     "danjuan"  → 只用蛋卷 PE/PB（默认）
+    #     "all"      → PE/PB/PS 三者取最低（旧行为，保留兼容）
     pcts = {}
-    for key in ("pe_pct", "pb_pct", "ps_pct"):
+    mode = (item.get("pct_mode") or "danjuan").lower()
+    keys = ("pe_pct", "pb_pct") if mode != "all" else ("pe_pct", "pb_pct", "ps_pct")
+    for key in keys:
         if isinstance(item.get(key), (int, float)):
             pcts[key[:2].upper()] = item[key]
+    if not pcts:
+        # 蛋卷失败时退回旧行为（至少有数可用）
+        mode = "all"
+        item["pct_mode"] = "all"
+        for key in ("pe_pct", "pb_pct", "ps_pct"):
+            if isinstance(item.get(key), (int, float)):
+                pcts[key[:2].upper()] = item[key]
+    else:
+        item["pct_mode"] = mode
     if pcts:
         which = min(pcts, key=lambda x: pcts[x])
         item["min_pct"] = round(pcts[which], 2)

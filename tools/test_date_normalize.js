@@ -85,8 +85,8 @@ ok("★ 涨跌来自 quotes（实时行情）",
    /function chgOf\(it\)\{[\s\S]{0,300}quotes\[it\.code\]/.test(html));
 ok("★ 分位来自 BFW/韭圈儿/蛋卷（不是行情）",
    /function minPctOf\(it\)\{[\s\S]{0,200}effPct\(it\)/.test(html));
-ok("★ effPct 里 BFW 的 min_pct 不依赖 quotes",
-   /const b=\(BFW\.items\|\|\{\}\)[\s\S]{0,300}bMin = \(typeof b\.min_pct/.test(html));
+ok("★ effPct 里 BFW 的分位按口径从 pe_pct/pb_pct 取（不依赖 quotes）",
+   /const b=\(BFW\.items\|\|\{\}\)[\s\S]{0,700}\["pe_pct","pb_pct"\]/.test(html));
 ok("状态区把分位日期与行情日期分别标注",
    html.includes("分位 ${b.date") && html.includes("行情 ${dateLabel"));
 

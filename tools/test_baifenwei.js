@@ -38,8 +38,8 @@ ok("★ 有盘中定时刷新（10 分钟）",
 ok("★ 有直连源站兜底（fetchBaifenweiLive）",
    html.includes("function fetchBaifenweiLive") &&
    html.includes("baifenwei.com/index/"));
-ok("★ effPct 会读 BFW 的 min_pct",
-   /const bMin = \(typeof b\.min_pct==="number"/.test(html));
+ok("★ effPct 按当前口径从 BFW 的 pe_pct/pb_pct 取最低",
+   /const use = \(mode === "all"\) \? \["pe_pct","pb_pct","ps_pct"\] : \["pe_pct","pb_pct"\]/.test(html));
 ok("★ SEED_VER 升到 10", /const SEED_VER = 10/.test(html));
 ok("★ 迁移时只追加、不复活删掉的行",
    html.includes("const haveBfw = new Set"));
@@ -91,23 +91,23 @@ m.setBFW({ items: { HSTECH: { name: "恒生科技", date: "2026-12-04",
                               min_pct: 0.1, min_which: "PS" } } });
 m.setQuotes({ HSTECH: { pct: 0, price: 3469.14, date: "20261204" } });
 
-eq("minPctOf 读到 BFW 的 min_pct", m.minPctOf(hs), 0.1);
+eq("★ minPctOf 只用 PE/PB 取最低（pe 1.5 / pb 0.3 → 0.3）", m.minPctOf(hs), 0.3);
 let r = m.calc1(hs);
-eq("分位 0.1 + 涨跌 0 → score = 4.9", Math.round(r.score * 100) / 100, 4.9);
-eq("金额 = 4.9 × 10 = ¥49", r.amount, 49);
+eq("分位 0.3 + 涨跌 0 → score = 4.7", Math.round(r.score * 100) / 100, 4.7);
+eq("金额 = 4.7 × 10 = ¥47", r.amount, 47);
 eq("分位 <5 → tag=hit（绿色触发）", r.tag, "hit");
 
 // 当日跌 1.38%（真实值）
 m.setQuotes({ HSTECH: { pct: -1.38, price: 3469.14, date: "20261204" } });
 r = m.calc1(hs);
-eq("分位 0.1 + 跌 1.38% → score = 6.28", Math.round(r.score * 100) / 100, 6.28);
-eq("金额 = ¥63（calc1 用 Math.round，62.8 → 63）", r.amount, 63);
+eq("分位 0.3 + 跌 1.38% → score = 6.08", Math.round(r.score * 100) / 100, 6.08);
+eq("金额 = ¥61（calc1 用 Math.round，60.8 → 61）", r.amount, 61);
 
 // 当日涨 2%
 m.setQuotes({ HSTECH: { pct: 2, price: 3469.14, date: "20261204" } });
 r = m.calc1(hs);
-eq("分位 0.1 + 涨 2% → score = 2.9", Math.round(r.score * 100) / 100, 2.9);
-eq("金额 = ¥29", r.amount, 29);
+eq("分位 0.3 + 涨 2% → score = 2.7", Math.round(r.score * 100) / 100, 2.7);
+eq("金额 = ¥27（2.7 × 10）", r.amount, 27);
 
 // 5–10 段：黄色 near
 m.setBFW({ items: { HSTECH: { date: "2026-12-04", min_pct: 7.5 } } });
@@ -179,7 +179,7 @@ if (fs.existsSync("data/baifenwei.json")) {
   ok("JSON 里有 HSTECH", !!j.items && !!j.items.HSTECH, JSON.stringify(Object.keys(j.items || {})));
   ok("★ 有 min_pct（三个取最低）", typeof it.min_pct === "number", String(it.min_pct));
   ok("★ 有 min_which（哪个指标最低）", !!it.min_which, String(it.min_which));
-  ok("min_pct = min(三个)", it.min_pct === Math.min(it.pe_pct, it.pb_pct, it.ps_pct),
+ok("★ min_pct = min(PE, PB)（默认不含 PS）", it.min_pct === Math.min(it.pe_pct, it.pb_pct),
      `${it.min_pct} vs ${Math.min(it.pe_pct, it.pb_pct, it.ps_pct)}`);
 }
 ok("★ 有 Actions 工作流 update-baifenwei.yml",

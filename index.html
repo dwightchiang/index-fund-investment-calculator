@@ -331,6 +331,18 @@
   <!-- ④ 设置 -->
   <section class="pane" id="pane-s4">
     <div class="phead"><span class="t">设置</span></div>
+    <!-- ★ 2026-12-10：分位口径切换（用户要求「留一个切换开关」） -->
+    <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">恒生科技分位口径</div>
+      <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
+        蛋卷（雪球）<b>日更</b>，只给 PE / PB 两个分位；baifenwei <b>周更</b>，多一个 PS。<br>
+        默认只用蛋卷的 PE/PB 取较小值（时点一致、每天更新）。
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="mini" id="pctModeDanjuan" style="flex:1">蛋卷 PE/PB（推荐）</button>
+        <button class="mini" id="pctModeAll" style="flex:1">含 PS（三者取最低）</button>
+      </div>
+    </div>
     <div class="row" style="padding:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="btnReload">重新拉分位</button>
@@ -525,7 +537,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-10g";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-10h";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2511,8 +2523,20 @@ function effPct(it){
   const a=(AUTO.items||{})[it.code]||(AUTO.items||{})[txCode(it.code)||it.code]||{};
   const L=state.last[it.code]||{};
   const jPe = j.pe_pct ?? null, jPb = j.pb_pct ?? null;
-  // baifenwei 的「最低分位」= min(PE, PB, PS)，直接当 pe 用（pb 置空避免重复取 min）
-  const bMin = (typeof b.min_pct==="number" && isFinite(b.min_pct)) ? b.min_pct : null;
+  /* ★★★ 2026-12-10：baifenwei 行的「最低分位」要按当前口径算。
+       默认（danjuan）：只用蛋卷日更的 PE/PB 取较小值
+       all            ：PE/PB/PS 三者取最低（PS 来自 baifenwei 周更）
+     原来无条件用 b.min_pct（它可能含 PS），导致切换开关对**金额**不起作用。 */
+  const bFrac = (()=>{
+    if(!b || typeof b !== "object") return null;
+    const mode = (state.pctMode === "all") ? "all" : "danjuan";
+    const use = (mode === "all") ? ["pe_pct","pb_pct","ps_pct"] : ["pe_pct","pb_pct"];
+    const vals = use.map(k => b[k]).filter(v => typeof v === "number" && isFinite(v));
+    if(vals.length) return Math.min(...vals);
+    // 没有分位字段时退回 min_pct（兼容旧数据文件）
+    return (typeof b.min_pct === "number" && isFinite(b.min_pct)) ? b.min_pct : null;
+  })();
+  const bMin = bFrac;
   return { pe: num(it.pe) ?? jPe ?? bMin ?? a.pe_pct ?? L.pe ?? null,
            pb: num(it.pb) ?? jPb ?? a.pb_pct ?? L.pb ?? null,
            src: (num(it.pe)!==null||num(it.pb)!==null) ? "手填"
@@ -2734,8 +2758,32 @@ function bfwRaw(it){
 }
 function bfwMinTxt(it){
   const b = bfwRaw(it);
-  if(!b || typeof b.min_pct!=="number" || !isFinite(b.min_pct)) return "";
-  return (Math.round(b.min_pct*100)/100).toString();
+  if(!b) return "";
+  /* ★★★ 2026-12-10 用户要求：可以切换「用哪几个分位取最低」
+       "danjuan"（默认）→ 只用蛋卷的 PE/PB（日更、时点一致）
+       "all"            → PE/PB/PS 三者取最低（旧行为，PS 来自 baifenwei 周更）
+
+     切换存在 state.pctMode，默认 danjuan。
+     数据文件里也有 pct_mode 记录抓取时用的模式，供参考。 */
+  const mode = (state.pctMode === "all") ? "all" : "danjuan";
+  let use = (mode === "all") ? ["pe_pct", "pb_pct", "ps_pct"] : ["pe_pct", "pb_pct"];
+  const vals = use.map(k => b[k]).filter(v => typeof v === "number" && isFinite(v));
+  if(!vals.length) return "";
+  const m = Math.min(...vals);
+  return (Math.round(m*100)/100).toString();
+}
+/* 当前用的是哪个指标（PE/PB/PS），用于界面提示 */
+function bfwWhichTxt(it){
+  const b = bfwRaw(it);
+  if(!b) return "";
+  const mode = (state.pctMode === "all") ? "all" : "danjuan";
+  const use = (mode === "all") ? ["pe_pct", "pb_pct", "ps_pct"] : ["pe_pct", "pb_pct"];
+  let best = null, bestV = Infinity;
+  use.forEach(k => {
+    const v = b[k];
+    if(typeof v === "number" && isFinite(v) && v < bestV){ bestV = v; best = k.slice(0,2).toUpperCase(); }
+  });
+  return best || "";
 }
 /* 百分位站的数据日期（YYYY-MM-DD），没有则 "" */
 function bfwDate(it){
@@ -7179,6 +7227,26 @@ $("#btnRefresh").onclick=async ()=>{
   else { refreshQuotes("main", true); }
 };
 $("#btnReload").onclick=async ()=>{ const ok=await loadPercentiles(true); render(); alert(ok?"分位已更新":"没读到数据文件（本地打开时正常）"); };
+
+/* ---------- 恒生科技分位口径切换 ----------
+   danjuan（默认）：只用蛋卷 PE/PB（日更、时点一致）
+   all           ：PE/PB/PS 三者取最低（PS 来自 baifenwei 周更）
+   用户要求：「不要 baifenwei 的 PS 百分位数据了，只要蛋卷的两个数据，
+             取较小的那个，或者留一个切换开关」 */
+function syncPctModeBtns(){
+  const mode = (state.pctMode === "all") ? "all" : "danjuan";
+  const a = $("#pctModeDanjuan"), b = $("#pctModeAll");
+  if(a) a.classList.toggle("primary", mode === "danjuan");
+  if(b) b.classList.toggle("primary", mode === "all");
+}
+if($("#pctModeDanjuan")) $("#pctModeDanjuan").onclick = ()=>{
+  state.pctMode = "danjuan"; save(); syncPctModeBtns(); render();
+};
+if($("#pctModeAll")) $("#pctModeAll").onclick = ()=>{
+  state.pctMode = "all"; save(); syncPctModeBtns(); render();
+};
+syncPctModeBtns();
+
 /* 手动触发清理（兜底：一次性迁移可能已经跑过、或判据没命中） */
 $("#btnCleanup").onclick=()=>{
   const before=state.list1.length;

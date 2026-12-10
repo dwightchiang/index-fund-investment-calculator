@@ -94,15 +94,15 @@ const rowHtml = (function(){
 })();
 console.log("  恒生科技行长度:", rowHtml.length);
 
-check("★ 渲染结果里有分位数字 0.1%", rowHtml.includes("0.1%"),
+check("★ 渲染结果里有分位数字 0.3%（只用 PE/PB 取最低）", rowHtml.includes("0.3%"),
       (rowHtml.match(/pcttxt[^>]*>([^<]*)/) || [])[1] || rowHtml.slice(0, 300));
 check("★ 分位格是文字（pcttxt）而不是 input",
-      /class="chg flat pcttxt"[^>]*>\s*0\.1%/.test(rowHtml),
+      /class="chg flat pcttxt"[^>]*>\s*0\.3%/.test(rowHtml),
       (rowHtml.match(/<div class="chg[^>]*>[^<]*/) || [])[0] || rowHtml.slice(0, 300));
 check("有 data-editmin（点一下可手填覆盖）", rowHtml.includes("data-editmin"));
 
 // 金额应该是 (5−0.1+1.38)*10 = 62.8 → round 63
-check("★ 金额 ¥63（实时涨跌已参与）", rowHtml.includes("¥63"),
+check("★ 金额 ¥61（分位 0.3 + 跌 1.38% → 6.08 × 10）", rowHtml.includes("¥61"),
       (rowHtml.match(/class="amt[^"]*">([^<]*)/) || [])[1]);
 
 // 没有数据时应该回到输入框
