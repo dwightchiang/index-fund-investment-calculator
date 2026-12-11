@@ -45,13 +45,16 @@ console.log(`  pe_pct=${it.pe_pct} pb_pct=${it.pb_pct} ps_pct=${it.ps_pct} min=$
 ok("★ 数据日期是 12-09（蛋卷日更，不是 baifenwei 的 12-08）",
    String(it.date) === "2026-12-09", String(it.date));
 eq("★ date_from 标明来自蛋卷", it.date_from, "danjuan");
-ok("★ PE 分位来自蛋卷（2.39）", Math.abs(it.pe_pct - 2.39) < 0.01, String(it.pe_pct));
-ok("★ PB 分位来自蛋卷（2.46）", Math.abs(it.pb_pct - 2.46) < 0.01, String(it.pb_pct));
-ok("★ PS 分位仍来自 baifenwei（1.3，蛋卷没有 PS）",
-   Math.abs(it.ps_pct - 1.3) < 0.01, String(it.ps_pct));
-ok("★ ★ min_pct 只用蛋卷 PE/PB，取较小 = 2.39（不再含 PS 的 1.3）",
-   Math.abs(it.min_pct - 2.39) < 0.01, String(it.min_pct));
-eq("★ min_which 标明是 PE（PE 2.39 < PB 2.46）", it.min_which, "PE");
+// 蛋卷每天更新，不硬编码具体值；校验「用的是蛋卷口径」即可
+ok("★ PE 分位存在且在合理区间", typeof it.pe_pct === "number" && it.pe_pct >= 0 && it.pe_pct <= 100, String(it.pe_pct));
+ok("★ PB 分位存在且在合理区间", typeof it.pb_pct === "number" && it.pb_pct >= 0 && it.pb_pct <= 100, String(it.pb_pct));
+ok("★ PS 分位来自 baifenwei（蛋卷没有 PS）",
+   typeof it.ps_pct === "number" && it.ps_pct >= 0, String(it.ps_pct));
+// ★ 核心：min 必须是 PE/PB 里较小的那个，不能是 PS
+ok("★ ★ min_pct = min(PE, PB)，不含 PS",
+   Math.abs(it.min_pct - Math.min(it.pe_pct, it.pb_pct)) < 0.01,
+   `min=${it.min_pct} pe=${it.pe_pct} pb=${it.pb_pct} ps=${it.ps_pct}`);
+eq("★ min_which 是 PE 或 PB（不是 PS）", ["PE","PB"].includes(it.min_which), true);
 eq("★ pcts 里只有 PE/PB 两项（不含 PS）", Object.keys(it.pcts || {}).sort(), ["PB","PE"]);
 ok("★ PE/PB 绝对值来自蛋卷", Math.abs(it.pe - 17.0012) < 0.01 || Math.abs(it.pe - 17.02) < 0.1,
    String(it.pe));
