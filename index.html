@@ -584,7 +584,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-11c";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-11d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -660,6 +660,14 @@ let JIUCAI = { generated_at:"", items:{} };   // 韭圈儿十年分位（data/ji
 /* 百分位站（baifenwei.com）：PE/PB/PS 三个十年百分位，取最低当「最低分位」
    data/baifenwei.json 由 tools/fetch_baifenwei.py 每个交易日拉一次。 */
 let BFW = { updated:"", items:{} };
+/* ★ 雪球（蛋卷）纳指100 估值（data/danjuan.json）
+   2026-12-11 用户要求：「纳指100改成雪球基金获取PE百分位和PE，
+   之前的计算公式不用改，我发现韭菜圈的数据可能滞后」
+   实测：
+     韭圈儿 jiucai.json NDX.GI: PE 25.115, 百分位 13.15%, 日期 12-09
+     雪球   danjuan      NDX   : PE 24.178, 百分位  7.36%, 日期 12-10
+   雪球日更、新一天，所以 NDX 的分位值优先用雪球。公式（calcJC）不变。 */
+let DANJUAN = { updated:"", items:{} };
 /* 盘后涨跌（纳斯达克100）：QIV 纯盘后 / 期货。
    QIV 官方站没有 CORS，必须经代理（Worker /api/qiv 或 serve.py）。
    取不到就走期货（新浪 hf_NQ，浏览器端 JSONP 可直连）。 */
@@ -2155,16 +2163,29 @@ function markPctTime(){ setTimeLabels(); }
 /* 顶部显示「韭圈儿分位拿到了哪一天」——让"是否已获取到前一交易日的分位"一眼可见 */
 function markJcTime(){
   const el=$("#jcTime"); if(!el) return;
+  /* ★ 2026-12-11：纳指100 的分位可能来自**雪球**（日更，优先）或韭圈儿。
+     这里显示「实际用的是哪个源 + 哪一天」，方便核对。 */
   const rows=JC_ROWS.map(r=>{
+    const dj=(DANJUAN.items||{})[r.code];
+    const useDj = dj && dj.date && (typeof isDanjuanFresh==="function") && isDanjuanFresh({code:r.code,jc:r.jc});
+    if(useDj){
+      const pct = (dj.pe_pct!==undefined) ? ` ${dj.pe_pct}%` : "";
+      return `${r.name} 雪球 ${dj.date}${pct}`;
+    }
     const d=jiucaiDate({ code:r.code, jc:r.jc });
-    return d ? `${r.name} ${d}` : `${r.name} —`;
+    return d ? `${r.name} 韭圈儿 ${d}` : `${r.name} —`;
   });
-  const okAll=JC_ROWS.every(r=>{ const d=jiucaiDate({code:r.code,jc:r.jc}); return d && isJcFresh({code:r.code,jc:r.jc}); });
+  const okAll=JC_ROWS.every(r=>{
+    const dj=(DANJUAN.items||{})[r.code];
+    if(dj && dj.date && (typeof isDanjuanFresh==="function") && isDanjuanFresh({code:r.code,jc:r.jc})) return true;
+    const d=jiucaiDate({code:r.code,jc:r.jc});
+    return d && isJcFresh({code:r.code,jc:r.jc});
+  });
   const pulled = state.jcPulledAt ? new Date(state.jcPulledAt) : null;
   const pulledTxt = pulled
     ? `　·　本次刷新 ${String(pulled.getHours()).padStart(2,"0")}:${String(pulled.getMinutes()).padStart(2,"0")}`
     : "";
-  el.innerHTML = `韭圈儿分位：${rows.join("；")}`
+  el.innerHTML = `分位：${rows.join("；")}`
     + (okAll
         ? `　<span style="color:var(--green)">✓ 已是前一交易日</span>`
         : `　<span style="color:var(--amber)">⚠ 还没更新到前一交易日</span>`)
@@ -2691,12 +2712,22 @@ async function loadPercentiles(force){
   }
 }
 function effPct(it){
-  // 手填优先 → 韭圈儿（jiucai.json）→ 百分位站 baifenwei → 蛋卷 → 上次记住的
+  // 手填优先 → 雪球（蛋卷，日更）→ 韭圈儿 → 百分位站 baifenwei → 蛋卷 → 上次记住的
   const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
   const b=(BFW.items||{})[it.code]||(BFW.items||{})[it.bfw||""]||{};
   const a=(AUTO.items||{})[it.code]||(AUTO.items||{})[txCode(it.code)||it.code]||{};
   const L=state.last[it.code]||{};
   const jPe = j.pe_pct ?? null, jPb = j.pb_pct ?? null;
+  /* ★★★ 2026-12-11：雪球（蛋卷）优先。
+     用户发现韭圈儿数据滞后（12-09 vs 雪球 12-10），要求纳指100 改用雪球。
+     雪球日更、PE百分位和 PE 都更及时；公式（calcJC）不变，只是分位值来源换了。
+     只在**日期更新**时采用 —— 雪球挂了或没数据时退回韭圈儿，不会用旧值。
+     ★ typeof 防御：测试沙箱可能没注入 DANJUAN，不能因此抛错。 */
+  const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code]||{};
+  const djFresh = (typeof isDanjuanFresh === "function" && typeof DANJUAN!=="undefined")
+                  && isDanjuanFresh(it);
+  const dPe = djFresh ? (dj.pe_pct ?? null) : null;
+  const dPb = djFresh ? (dj.pb_pct ?? null) : null;
   /* ★★★ 2026-12-10：baifenwei 行的「最低分位」要按当前口径算。
        默认（danjuan）：只用蛋卷日更的 PE/PB 取较小值
        all            ：PE/PB/PS 三者取最低（PS 来自 baifenwei 周更）
@@ -2711,9 +2742,11 @@ function effPct(it){
     return (typeof b.min_pct === "number" && isFinite(b.min_pct)) ? b.min_pct : null;
   })();
   const bMin = bFrac;
-  return { pe: num(it.pe) ?? jPe ?? bMin ?? a.pe_pct ?? L.pe ?? null,
-           pb: num(it.pb) ?? jPb ?? a.pb_pct ?? L.pb ?? null,
+  return { pe: num(it.pe) ?? dPe ?? jPe ?? bMin ?? a.pe_pct ?? L.pe ?? null,
+           pb: num(it.pb) ?? dPb ?? jPb ?? a.pb_pct ?? L.pb ?? null,
            src: (num(it.pe)!==null||num(it.pb)!==null) ? "手填"
+              : (dPe!==null||dPb!==null) ? "雪球"
+
               : (jPe!==null||jPb!==null) ? "韭圈儿"
               : (bMin!==null) ? "百分位"
               : ((a.pe_pct??null)!==null||(a.pb_pct??null)!==null) ? "蛋卷" : "" };
@@ -3589,6 +3622,47 @@ async function loadJiucai(force){
   // 记下「这次读到了数据」的时间（界面顶部显示「本次刷新 HH:MM」用）
   state.jcPulledAt = Date.now();
   return !!(JIUCAI.items && Object.keys(JIUCAI.items).length);
+}
+/* ---------- 雪球（蛋卷）纳指100 估值（data/danjuan.json）----------
+   ★ 2026-12-11 用户要求改用雪球：韭圈儿数据滞后一天。
+   雪球日更，所以 NDX 的 PE / PE百分位 优先用它，公式不变。 */
+const DJD_CACHE = "dca-danjuan-cache";
+let DJDFileAt = 0;
+async function loadDanjuan(force){
+  // ① 本地缓存顶着（秒开）
+  if(!force){
+    try{
+      const c=JSON.parse(localStorage.getItem(DJD_CACHE)||"null");
+      if(c && c.at && Date.now()-c.at < 6*3600*1000 && c.data) DANJUAN=c.data;
+    }catch(e){}
+  }
+  // ② 读仓库文件（Actions 每个交易日刷新），取日期更新的那份
+  if(force || Date.now()-(DJDFileAt||0) > 10*60*1000){
+    try{
+      const r=await fetchWithTimeout("data/danjuan.json?_="+Date.now(), 12000);
+      if(r.ok){
+        const j=await r.json();
+        if(j && j.items){
+          Object.keys(j.items).forEach(k=>{
+            const f=j.items[k], old=DANJUAN.items[k];
+            if(f && (!old || (f.date||"") >= (old.date||""))) DANJUAN.items[k]=f;
+          });
+          if(!DANJUAN.items || !Object.keys(DANJUAN.items).length) DANJUAN=j;
+          DJDFileAt = Date.now();
+        }
+      }
+    }catch(e){}
+  }
+  try{ localStorage.setItem(DJD_CACHE, JSON.stringify({at:Date.now(), data:DANJUAN})); }catch(e){}
+  state.djdPulledAt = Date.now();
+  return !!(DANJUAN.items && Object.keys(DANJUAN.items).length);
+}
+/* 判断雪球的 NDX 数据够不够新（拿不到日期就视为不可用，避免误用旧值） */
+function isDanjuanFresh(it){
+  const d=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
+  if(!d || !d.date) return false;
+  if(typeof lastClosedTradingYmdDash !== "function") return false;
+  return String(d.date) >= lastClosedTradingYmdDash();
 }
 /* 韭圈儿专用公式：分位越高越不投，越低系数越大
    ≥20 → 0（不投）；10–20 → 5；5–10 → 10；<5 → 20
@@ -8512,7 +8586,7 @@ render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
 // ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：
 //   开盘打开页面就拉，不等 11:30。拿不到会自己直连源站补。
-Promise.all([loadPercentiles(), loadJiucai(), loadBaifenwei()]).then(()=>{
+Promise.all([loadPercentiles(), loadJiucai(), loadBaifenwei(), loadDanjuan()]).then(()=>{
   cleanupPollutedLast();
   render();
 });

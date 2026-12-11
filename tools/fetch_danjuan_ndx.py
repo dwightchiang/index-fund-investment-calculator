@@ -1,0 +1,142 @@
+# -*- coding: utf-8 -*-
+"""
+拉雪球（蛋卷）的纳指100（NDX）估值，写进 data/danjuan.json。
+
+背景（2026-12-11，用户要求）：
+    「纳指100帮我改成雪球基金获取PE百分位和PE，之前的计算公式不用改，
+      我发现韭菜圈的数据可能滞后」
+
+实测对比：
+    韭圈儿 jiucai.json  NDX.GI: PE 25.115, 百分位 13.15%, 日期 12-09
+    雪球   danjuan      NDX   : PE 24.178, 百分位 7.36%, 日期 12-10  ← 日更
+
+雪球是日更的，比韭圈儿新一天，所以纳指100 改用雪球的数据。
+公式（calcJC）不变，只是分位值来源换了。
+
+接口：
+    GET https://danjuanfunds.com/djapi/index_eva/detail/NDX
+    → { "data": { "index_code":"NDX", "name":"纳指100",
+                    "pe": 24.1779, "pe_percentile": 0.0736,
+                    "ts": 1796832000000, "date":"12-10", ... } }
+
+注意 pe_percentile 是**小数**（0.0736 = 7.36%），要转成百分数。
+"""
+import datetime as dt
+import json
+import pathlib
+import re
+import sys
+import time
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+OUT = ROOT / "data" / "danjuan.json"
+
+UA = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0"),
+    "Referer": "https://danjuanfunds.com/",
+}
+
+# 纳指100 在雪球的 index_code
+TARGETS = {
+    "NDX": "NDX",
+}
+
+
+def fetch(url: str, retries: int = 3) -> str:
+    last = None
+    for _ in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            return urllib.request.urlopen(req, timeout=20).read().decode(
+                "utf-8", "ignore")
+        except Exception as exc:          # noqa: BLE001
+            last = exc
+            time.sleep(1.5)
+    raise last
+
+
+def pct100(v):
+    """雪球给的是 0.0736 这种小数，转成 7.36（百分数）。"""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    # 小于 1.5 的一律当小数（分位不可能是 0.5% 以下还带百分号）
+    return round(f * 100, 2) if abs(f) <= 1.5 else round(f, 2)
+
+
+def norm_date(v, today=None) -> str:
+    """归一成 YYYY-MM-DD。雪球可能给 '12-10' 或毫秒时间戳。"""
+    if not v:
+        return ""
+    if isinstance(v, (int, float)) and v > 1e11:
+        return dt.datetime.fromtimestamp(v / 1000).strftime("%Y-%m-%d")
+    s = str(v).strip()
+    m = re.fullmatch(r"\d{2}-\d{2}", s)
+    if m:
+        return f"{(today or dt.date.today()).year}-{s}"
+    m2 = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", s)
+    if m2:
+        return s
+    m3 = re.fullmatch(r"\d{8}", s)
+    if m3:
+        return f"{s[0:4]}-{s[4:6]}-{s[6:8]}"
+    return ""
+
+
+def build_item(index_code: str) -> dict:
+    url = f"https://danjuanfunds.com/djapi/index_eva/detail/{index_code}"
+    body = fetch(url)
+    j = json.loads(body)
+    d = j.get("data") or {}
+    if not d or d.get("pe") is None:
+        raise ValueError("雪球无数据")
+
+    today = dt.date.today()
+    item = {
+        "name": d.get("name") or index_code,
+        "code": index_code,
+        "src": url,
+        "source": "danjuan",
+        "pe": d.get("pe"),
+        "pb": d.get("pb"),
+        "pe_pct": pct100(d.get("pe_percentile")),
+        "pb_pct": pct100(d.get("pb_percentile")),
+        "date": norm_date(d.get("date") or d.get("ts"), today),
+    }
+    return item
+
+
+def main() -> int:
+    items = {}
+    for code, dj_code in TARGETS.items():
+        try:
+            it = build_item(dj_code)
+            items[code] = it
+            print(f"  {code:8} ✓ {it['date']}  PE {it['pe']}({it['pe_pct']}%)  "
+                  f"PB {it['pb']}({it['pb_pct']}%)")
+        except Exception as exc:          # noqa: BLE001
+            print(f"  {code:8} ✗ {type(exc).__name__}: {exc}")
+
+    if not items:
+        print("全部失败，不写文件")
+        return 1
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    out = {
+        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "source": "https://danjuanfunds.com/djapi/index_eva/detail/NDX",
+        "items": items,
+    }
+    OUT.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\n已写入 {OUT}（成功 {len(items)}/{len(TARGETS)}）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
