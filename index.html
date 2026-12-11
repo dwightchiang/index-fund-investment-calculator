@@ -584,7 +584,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-11d";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-11e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3795,9 +3795,32 @@ function peCoefOf(pe){
 }
 /* 韭圈儿的原始 PE（不做期货修正） */
 function jcPeRaw(it){
+  /* ★★★ 2026-12-11 修复：PE 也要优先用雪球（蛋卷）！
+     用户：「没有获取到雪球的PE 吗？我现在以PE来计算金额」
+           「把韭菜圈的来源换成雪球的来源」
+
+     问题：jlAlgoOf 默认是 "pe" → calcJC 走 calcPE → 读 jcPeRaw。
+      但 jcPeRaw 原来**只读 JIUCAI（韭圈儿）**，完全没看 DANJUAN，
+      所以页面仍按韭圈儿的 PE 25.115 算，不是雪球的 24.178。
+
+     现在：雪球（日更）优先，取不到再退回韭圈儿。
+     和 effPct 的分位取值顺序保持一致。 */
+  const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
+  if(dj && typeof dj.pe==="number" && isFinite(dj.pe) && dj.pe>0){
+    const fresh = (typeof isDanjuanFresh==="function") && isDanjuanFresh(it);
+    if(fresh) return dj.pe;
+  }
   const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
   const v=j.pe;
   return (typeof v==="number" && isFinite(v) && v>0) ? v : null;
+}
+/* 当前 PE 来自哪个源（界面显示用） */
+function jcPeSrc(it){
+  const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
+  if(dj && typeof dj.pe==="number" && dj.pe>0
+     && (typeof isDanjuanFresh==="function") && isDanjuanFresh(it)) return "雪球";
+  const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
+  return (typeof j.pe==="number" && j.pe>0) ? "韭圈儿" : "";
 }
 /* 期货涨跌用哪个口径：用户可以在行内 ⚙ 里选
      "fut"      → 相对昨日结算（AH.futPost）★默认
@@ -3842,6 +3865,9 @@ function calcPE(it){
   const basepe = manualPe !== null && manualPe>0 ? manualPe : peRaw;
   const o = {
     algo:"pe", peRaw:basepe, peManual:(manualPe!==null&&manualPe>0),
+    /* ★ 2026-12-11：标出 PE 来自哪个源（雪球 日更 / 韭圈儿） */
+    peSrc: (manualPe!==null&&manualPe>0) ? "手填"
+            : ((typeof jcPeSrc==="function") ? jcPeSrc(it) : ""),
     futPct:null, pe:null, tier:null, tierLabel:"", coef:0,
     amount:0, tag:"off", text:"", ah:null, ahAdj:0,
   };
