@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-11T02:50:42+08:00",
+ "updated": "2026-12-11T09:53:32+08:00",
  "source": "baifenwei.com（PE/PB/PS 近 10 年百分位）",
  "basis": "min_pct = min(pe_pct, pb_pct, ps_pct)，定投公式用它当「最低分位」",
  "items": {
