@@ -43,8 +43,17 @@ const sandbox = {
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k),
   },
-  // 只让 jiucai.json 成功
+  /* ★ 2026-12-11：分位/PE 的数据源改成雪球（蛋卷）→ data/danjuan.json
+     （原来的 data/jiucai.json 不再用于 PE/分位） */
   fetch: (url) => {
+    if (String(url).includes("danjuan.json")) {
+      const dj = JSON.parse(fs.readFileSync("data/danjuan.json", "utf8"));
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: async () => dj,
+        text: async () => JSON.stringify(dj),
+      });
+    }
     if (String(url).includes("jiucai.json")) {
       return Promise.resolve({
         ok: true, status: 200,
@@ -84,10 +93,13 @@ setTimeout(() => {
     console.log(`✅ 清单里有：${ndx.name}  code=${ndx.code} jc=${ndx.jc} formula=${ndx.formula}`);
 
     vm.runInContext("JIUCAI = " + JSON.stringify(jiucai), sandbox);
+    const dj = JSON.parse(fs.readFileSync("data/danjuan.json", "utf8"));
+    vm.runInContext("DANJUAN = " + JSON.stringify(dj), sandbox);
 // ★ 本测试测旧算法（分位档位）；纳指100 现在默认 PE 阶梯
 vm.runInContext("state.jcAlgo=\"pct\"", sandbox);
     const r = vm.runInContext("calcRow(state.list1.find(x=>x.code==='NDX'))", sandbox);
-    const wantPct = jiucai.items["NDX.GI"].pe_pct;
+    /* ★ 2026-12-11：分位来源改成雪球（蛋卷）data/danjuan.json（key "NDX"） */
+    const wantPct = dj.items["NDX"].pe_pct;
     // 期望金额按公式现算：(20-分位)×系数
     const wantCoef = wantPct >= 20 ? 0 : wantPct >= 10 ? 5 : wantPct >= 5 ? 10 : 20;
     const wantAmt = Math.round((20 - wantPct) * wantCoef * 100) / 100;

@@ -12,6 +12,7 @@ const harness = `
 let state = { list1: [], order: [], sort: "order" };
 let quotes = {};
 const AUTO = { items: {} };
+const DANJUAN = { items:{} };
 const JIUCAI = { items: {} };
 function num(v){ if(v===null||v===undefined||v==="") return null; const n=+v; return Number.isFinite(n)?n:null; }
 function txCode(c){ return c; }

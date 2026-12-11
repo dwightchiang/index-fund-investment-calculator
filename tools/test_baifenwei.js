@@ -32,7 +32,7 @@ ok("★ 有 BFW_ROWS（恒生科技行定义）", html.includes("const BFW_ROWS"
 ok("★ 恒生科技用 HSTECH 代码", /name:"恒生科技",\s*code:"HSTECH",\s*bfw:"HSTECH"/.test(html));
 ok("★ 有 loadBaifenwei 加载函数", html.includes("function loadBaifenwei"));
 ok("★ 启动时就加载（不等 11:30）",
-   /Promise\.all\(\[loadPercentiles\(\), loadJiucai\(\), loadBaifenwei\(\)(, loadDanjuan\(\))?\]\)/.test(html));
+   /Promise\.all\(\[loadPercentiles\(\)(, loadJiucai\(\))?, loadBaifenwei\(\), loadDanjuan\(\)\]\)/.test(html));
 ok("★ 有盘中定时刷新（10 分钟）",
    /10\*60\*1000/.test(html) && /loadBaifenwei\(\)\.catch/.test(html));
 ok("★ 有直连源站兜底（fetchBaifenweiLive）",

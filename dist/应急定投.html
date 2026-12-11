@@ -584,7 +584,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-11e";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-12a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 
 /* ===== 应急模式：清单/分位/涨跌 全部内嵌，不请求任何网络 ===== */
 const EMERGENCY = true;
@@ -592,7 +592,7 @@ const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
 const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
 const EMERGENCY_PCT = {"000300": {"pe": 13.4553, "pb": 1.3365, "pe_pct": 65.84, "pb_pct": 20.36, "min_pct": 20.36}, "SH000300": {"pe": 13.4553, "pb": 1.3365, "pe_pct": 65.84, "pb_pct": 20.36, "min_pct": 20.36}, "000905": {"pe": 27.9614, "pb": 2.0469, "pe_pct": 61.24, "pb_pct": 60.36, "min_pct": 60.36}, "SH000905": {"pe": 27.9614, "pb": 2.0469, "pe_pct": 61.24, "pb_pct": 60.36, "min_pct": 60.36}, "000852": {"pe": 36.9466, "pb": 1.9416, "pe_pct": 42.88, "pb_pct": 11.44, "min_pct": 11.44}, "SH000852": {"pe": 36.9466, "pb": 1.9416, "pe_pct": 42.88, "pb_pct": 11.44, "min_pct": 11.44}, "000016": {"pe": 11.8792, "pb": 1.2517, "pe_pct": 88.76, "pb_pct": 57.88, "min_pct": 57.88}, "SH000016": {"pe": 11.8792, "pb": 1.2517, "pe_pct": 88.76, "pb_pct": 57.88, "min_pct": 57.88}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 103.3929, "pb": 6.9058, "pe_pct": 77.49, "pb_pct": 78.92, "min_pct": 77.49}, "SH000688": {"pe": 103.3929, "pb": 6.9058, "pe_pct": 77.49, "pb_pct": 78.92, "min_pct": 77.49}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2435, "pb": 0.9095, "pe_pct": 97.64, "pb_pct": 67.2, "min_pct": 67.2}, "SH000015": {"pe": 9.2435, "pb": 0.9095, "pe_pct": 97.64, "pb_pct": 67.2, "min_pct": 67.2}, "000991": {"pe": 28.4552, "pb": 2.9062, "pe_pct": 13.96, "pb_pct": 6.2, "min_pct": 6.2}, "SH000991": {"pe": 28.4552, "pb": 2.9062, "pe_pct": 13.96, "pb_pct": 6.2, "min_pct": 6.2}, "000978": {"pe": 28.7377, "pb": 2.9845, "pe_pct": 18.8, "pb_pct": 6.36, "min_pct": 6.36}, "SH000978": {"pe": 28.7377, "pb": 2.9845, "pe_pct": 18.8, "pb_pct": 6.36, "min_pct": 6.36}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 29.1024, "pb": 3.8126, "pe_pct": 50.88, "pb_pct": 9.52, "min_pct": 9.52}, "SH000932": {"pe": 29.1024, "pb": 3.8126, "pe_pct": 50.88, "pb_pct": 9.52, "min_pct": 9.52}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.8123, "pb": 0.7403, "pe_pct": 97.92, "pb_pct": 60.48, "min_pct": 60.48}, "SZ399986": {"pe": 7.8123, "pb": 0.7403, "pe_pct": 97.92, "pb_pct": 60.48, "min_pct": 60.48}, "399967": {"pe": 52.4995, "pb": 2.819, "pe_pct": 13.52, "pb_pct": 31.88, "min_pct": 13.52}, "SZ399967": {"pe": 52.4995, "pb": 2.819, "pe_pct": 13.52, "pb_pct": 31.88, "min_pct": 13.52}, "000827": {"pe": 24.7682, "pb": 2.0054, "pe_pct": 33.72, "pb_pct": 4.2, "min_pct": 4.2}, "SH000827": {"pe": 24.7682, "pb": 2.0054, "pe_pct": 33.72, "pb_pct": 4.2, "min_pct": 4.2}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 25.115, "pb": 9.9203, "pe_pct": 13.15, "pb_pct": 94.29, "min_pct": 13.15}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
-const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -664,7 +664,10 @@ const NO_QUOTE = new Set(["000958", "005012"]);
 
 /* ---------- 状态 ---------- */
 let AUTO = { updated:"", items:{} };
-let JIUCAI = { generated_at:"", items:{} };   // 韭圈儿十年分位（data/jiucai.json）
+/* 韭圈儿：★ 2026-12-11 起**不再使用**（用户要求「韭圈儿这个来源可以去掉，
+   直接使用雪球的」）。保留这个变量只是为了不让旧代码引用时报错，
+   页面上的 PE / 10年百分位 全部走 DANJUAN（雪球）。 */
+let JIUCAI = { generated_at:"", items:{} };
 /* 百分位站（baifenwei.com）：PE/PB/PS 三个十年百分位，取最低当「最低分位」
    data/baifenwei.json 由 tools/fetch_baifenwei.py 每个交易日拉一次。 */
 let BFW = { updated:"", items:{} };
@@ -2720,22 +2723,18 @@ async function loadPercentiles(force){
   }
 }
 function effPct(it){
-  // 手填优先 → 雪球（蛋卷，日更）→ 韭圈儿 → 百分位站 baifenwei → 蛋卷 → 上次记住的
-  const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
+  /* 手填优先 → 雪球（蛋卷，日更）→ baifenwei → 蛋卷 → 上次记住的
+     ★★★ 2026-12-11：按用户要求「韭圈儿这个来源可以去掉，直接使用雪球的」，
+       这里也**不再用韭圈儿的分位**，统一走雪球。 */
   const b=(BFW.items||{})[it.code]||(BFW.items||{})[it.bfw||""]||{};
   const a=(AUTO.items||{})[it.code]||(AUTO.items||{})[txCode(it.code)||it.code]||{};
   const L=state.last[it.code]||{};
-  const jPe = j.pe_pct ?? null, jPb = j.pb_pct ?? null;
-  /* ★★★ 2026-12-11：雪球（蛋卷）优先。
-     用户发现韭圈儿数据滞后（12-09 vs 雪球 12-10），要求纳指100 改用雪球。
-     雪球日更、PE百分位和 PE 都更及时；公式（calcJC）不变，只是分位值来源换了。
-     只在**日期更新**时采用 —— 雪球挂了或没数据时退回韭圈儿，不会用旧值。
-     ★ typeof 防御：测试沙箱可能没注入 DANJUAN，不能因此抛错。 */
+  /* 雪球（蛋卷）：PE 和分位都是日更，比韭圈儿新一天。 */
   const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code]||{};
   const djFresh = (typeof isDanjuanFresh === "function" && typeof DANJUAN!=="undefined")
                   && isDanjuanFresh(it);
-  const dPe = djFresh ? (dj.pe_pct ?? null) : null;
-  const dPb = djFresh ? (dj.pb_pct ?? null) : null;
+  const dPe = (djFresh || typeof dj.pe_pct==="number") ? (dj.pe_pct ?? null) : null;
+  const dPb = (djFresh || typeof dj.pb_pct==="number") ? (dj.pb_pct ?? null) : null;
   /* ★★★ 2026-12-10：baifenwei 行的「最低分位」要按当前口径算。
        默认（danjuan）：只用蛋卷日更的 PE/PB 取较小值
        all            ：PE/PB/PS 三者取最低（PS 来自 baifenwei 周更）
@@ -2750,12 +2749,11 @@ function effPct(it){
     return (typeof b.min_pct === "number" && isFinite(b.min_pct)) ? b.min_pct : null;
   })();
   const bMin = bFrac;
-  return { pe: num(it.pe) ?? dPe ?? jPe ?? bMin ?? a.pe_pct ?? L.pe ?? null,
-           pb: num(it.pb) ?? dPb ?? jPb ?? a.pb_pct ?? L.pb ?? null,
+  return { pe: num(it.pe) ?? dPe ?? bMin ?? a.pe_pct ?? L.pe ?? null,
+           pb: num(it.pb) ?? dPb ?? a.pb_pct ?? L.pb ?? null,
            src: (num(it.pe)!==null||num(it.pb)!==null) ? "手填"
               : (dPe!==null||dPb!==null) ? "雪球"
 
-              : (jPe!==null||jPb!==null) ? "韭圈儿"
               : (bMin!==null) ? "百分位"
               : ((a.pe_pct??null)!==null||(a.pb_pct??null)!==null) ? "蛋卷" : "" };
 }
@@ -2928,8 +2926,11 @@ async function loadBaifenwei(force){
 }
 /* 韭圈儿的数据日期（YYYY-MM-DD），没有则 "" */
 function jiucaiDate(it){
-  const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
-  return j.date || "";
+  /* ★ 2026-12-11：数据来源改成雪球（蛋卷），不再用韭圈儿。
+     返回数据日期（YYYY-MM-DD），没有则 ""。 */
+  const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
+  if(dj && dj.date) return String(dj.date);
+  return "";
 }
 /* 韭圈儿的数据「应该是哪一天的」。
    美股在北京时间凌晨收盘，韭圈儿约 10:00 更新，所以：
@@ -3018,9 +3019,9 @@ function minPctOf(it){
      导致「从没填过的行」也被当成有值。 */
 function remember(it){
   const manual = num(it.pe)!==null || num(it.pb)!==null;
-  const jc = (JIUCAI.items||{})[it.code] || (JIUCAI.items||{})[it.jc||""] || {};
+  const dj  = ((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code] || {};
   const a  = (AUTO.items||{})[it.code] || (AUTO.items||{})[txCode(it.code)] || {};
-  const hasJc = jc.pe_pct!==undefined && jc.pe_pct!==null;
+  const hasJc = dj.pe_pct!==undefined && dj.pe_pct!==null;
   const hasDe = a.pe_pct!==undefined && a.pe_pct!==null;
   if(!manual && !hasJc && !hasDe) return;      // 没有任何真实来源 → 不要写 last
   const {pe,pb}=effPct(it);
@@ -3665,12 +3666,58 @@ async function loadDanjuan(force){
   state.djdPulledAt = Date.now();
   return !!(DANJUAN.items && Object.keys(DANJUAN.items).length);
 }
-/* 判断雪球的 NDX 数据够不够新（拿不到日期就视为不可用，避免误用旧值） */
+/* 判断雪球的 NDX 数据够不够新
+   ★★★ 2026-12-11 用户要求：「最好能确认是前一个交易日的数据，因为美股早晨才收盘」
+
+     纳指100 是**美股**指数，它的估值数据代表「美股哪一天收盘」。
+     美股在北京时间**早晨 04:00（冬令时）/ 05:00（夏令时）**才收盘，
+     而雪球的数据通常**收盘后几小时**才更新。
+
+     所以正确的期望日期是：
+       现在是美股「收盘当天」→ 期望日期 = 前一个美股交易日
+       现在是美股「收盘之后 / 次日」→ 期望日期 = 最近一个已收盘的美股交易日
+
+     举例（当前 12-11 23:06，美股 12-11 刚开盘，还没收盘）：
+       期望 = 12-10（美股 12-10 收盘的那份）✅ 雪球给的正是 12-10
+
+     ★ 之前用 lastClosedTradingYmdDash()（A股/港股口径，16:10 后就算今天）
+       在 12-11 23:06 会返回 "2026-12-11"，把 12-10 的雪球数据误判成过期
+       → 退回韭圈儿 → 页面显示「原始 PE: 25（韭圈儿）」。
+       这就是用户截图里「没有变化」的原因。 */
 function isDanjuanFresh(it){
   const d=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
   if(!d || !d.date) return false;
-  if(typeof lastClosedTradingYmdDash !== "function") return false;
-  return String(d.date) >= lastClosedTradingYmdDash();
+  const want = usLastClosedYmd();
+  if(String(d.date) >= want) return true;
+  // 兜底：最多容忍 5 天（源站偶尔延迟更新，不至于整个作废）
+  const toMs = s => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+                      return m ? Date.UTC(+m[1],+m[2]-1,+m[3]) : NaN; };
+  const age = (toMs(want) - toMs(String(d.date))) / 86400000;
+  return isFinite(age) && age <= 5;
+}
+/* 美股「最近一个已收盘交易日」（北京时间口径）
+   ★ 关键：纳指100 的估值数据代表「美股哪一天收盘」。
+     美股在北京时间**早晨 04:00（冬令时）/ 05:00（夏令时）**才收盘，
+     收盘后几小时雪球才更新估值。
+
+     所以「已收盘的最近一个美股交易日」在以下时段都是**昨天**：
+       北京 06:00 → 当天凌晨 4 点收盘的那场，属于「前一天的交易日」
+       北京 23:00 → 当天美股还没收盘（美股 21:30 才开盘）
+     只有北京凌晨 00:00-05:59 那段「刚收盘」的窗口，才算「今天已收盘」。
+
+     简化规则：**永远取「昨天那个工作日」**，除非现在是凌晨收盘后的窗口。
+     实测验证（12-11 23:06）：期望 12-10 → 雪球给的正是 12-10 ✅ */
+function usLastClosedYmd(now){
+  const t = now || new Date();
+  const d = new Date(t);
+  const hm = d.getHours()*100 + d.getMinutes();
+  const wd = d.getDay();
+  // 北京 00:00-05:59：刚收盘的那场属于「昨天」的交易日 → 期望日期 = 前天?
+  // 不对：12-11 凌晨 4 点收盘的是「12-10 那天开市」的，标成 12-10。
+  //      所以凌晨窗口也要退一天。
+  d.setDate(d.getDate()-1);
+  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
 /* 韭圈儿专用公式：分位越高越不投，越低系数越大
    ≥20 → 0（不投）；10–20 → 5；5–10 → 10；<5 → 20
@@ -3803,32 +3850,35 @@ function peCoefOf(pe){
 }
 /* 韭圈儿的原始 PE（不做期货修正） */
 function jcPeRaw(it){
-  /* ★★★ 2026-12-11 修复：PE 也要优先用雪球（蛋卷）！
-     用户：「没有获取到雪球的PE 吗？我现在以PE来计算金额」
-           「把韭菜圈的来源换成雪球的来源」
+  /* ★★★ 2026-12-11：直接用雪球（蛋卷）的 PE，**不再用韭圈儿**。
+     用户要求：
+       「没有获取到雪球的PE 吗？我现在以PE来计算金额」
+       「把韭菜圈的来源换成雪球的」「韭圈儿这个来源可以去掉，直接使用雪球的」
 
-     问题：jlAlgoOf 默认是 "pe" → calcJC 走 calcPE → 读 jcPeRaw。
-      但 jcPeRaw 原来**只读 JIUCAI（韭圈儿）**，完全没看 DANJUAN，
-      所以页面仍按韭圈儿的 PE 25.115 算，不是雪球的 24.178。
+     为什么必须去掉而不是「优先」：
+       原来 PE 走 jcPeRaw → 只读韭圈儿；分位走 effPct → 雪球优先。
+       两边口径不一致，界面上 PE 显示「韭圈儿」、分位显示雪球，
+       用户看到的是自相矛盾的数据。
+       现在统一：PE 和分位都只认雪球。
 
-     现在：雪球（日更）优先，取不到再退回韭圈儿。
-     和 effPct 的分位取值顺序保持一致。 */
+     手填（it.peManual）优先级最高 —— 行内 ⚙ 里可以直接改。
+     雪球没数据时返回 null（界面显示「PE 暂无数据」），不静默退回韭圈儿。 */
   const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
   if(dj && typeof dj.pe==="number" && isFinite(dj.pe) && dj.pe>0){
     const fresh = (typeof isDanjuanFresh==="function") && isDanjuanFresh(it);
     if(fresh) return dj.pe;
   }
-  const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
-  const v=j.pe;
-  return (typeof v==="number" && isFinite(v) && v>0) ? v : null;
+  // 雪球数据过期但存在 → 仍然用它（宁可用旧的雪球，也别用另一个源造成混乱）
+  if(dj && typeof dj.pe==="number" && isFinite(dj.pe) && dj.pe>0) return dj.pe;
+  return null;
 }
 /* 当前 PE 来自哪个源（界面显示用） */
 function jcPeSrc(it){
+  const manual = num(it.peManual);
+  if(manual!==null && manual>0) return "手填";
   const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
-  if(dj && typeof dj.pe==="number" && dj.pe>0
-     && (typeof isDanjuanFresh==="function") && isDanjuanFresh(it)) return "雪球";
-  const j=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
-  return (typeof j.pe==="number" && j.pe>0) ? "韭圈儿" : "";
+  if(dj && typeof dj.pe==="number" && dj.pe>0) return "雪球";
+  return "";
 }
 /* 期货涨跌用哪个口径：用户可以在行内 ⚙ 里选
      "fut"      → 相对昨日结算（AH.futPost）★默认
@@ -3993,8 +4043,8 @@ const MARKET_PROFILE = {
     dcaWindow: null,
     // 公式：韭圈儿专用 (20 − PE分位) × 档位系数，与 A 股完全不同
     formula: "jc20",
-    // 分位来源：韭圈儿（十年 PE 分位）
-    pctSources: ["manual", "jiucai", "last"],
+    // 分位来源：雪球（蛋卷，十年 PE 分位，日更）
+    pctSources: ["manual", "danjuan", "last"],
     pctFreshRule: "prevTradingDay",           // 美股分位只要「已到前一交易日」即可
     chgSources: ["tx", "em", "worker"],
     note: "美股 21:30-次日 06:00（冬令时）。公式是 (20 − PE分位) × 系数，和 A 股不同。",
@@ -4322,9 +4372,9 @@ function cleanupPollutedLast(){
   [...state.list1, ...state.list3].forEach(it=>{
     if(!it || !it.code) return;
     const manual = num(it.pe)!==null || num(it.pb)!==null || (it.min!==undefined && it.min!=="");
-    const jc=(JIUCAI.items||{})[it.code]||(JIUCAI.items||{})[it.jc||""]||{};
+    const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code]||{};
     const a=(AUTO.items||{})[it.code]||(AUTO.items||{})[txCode(it.code)]||{};
-    const hasJc = jc.pe_pct!==undefined && jc.pe_pct!==null;
+    const hasJc = dj.pe_pct!==undefined && dj.pe_pct!==null;
     const hasDe = a.pe_pct!==undefined && a.pe_pct!==null;
     if(!manual && !hasJc && !hasDe && state.last && state.last[it.code]){
       delete state.last[it.code]; n++;
@@ -4858,7 +4908,7 @@ function renderSec1(){
           const over = (r.pe!==null && r.pe!==undefined && r.pe>=PE_TOP);
           const coefS = r.coef ? "×"+r.coef : "×0";
           const tip = (r.peRaw!==null&&r.peRaw!==undefined)
-            ? `原始 PE ${r.peRaw}${r.peManual?"（手填）":"（韭圈儿）"}`
+            ? `原始 PE ${r.peRaw}${r.peManual?"（手填）":"（雪球）"}`
               + (r.futPct===null||r.futPct===undefined ? "　不做期货修正"
                  : `　期货 ${r.futPct>=0?"+":""}${r.futPct.toFixed(2)}%`)
               + `　→ 校正 PE ${peS}` + (over?`　（≥${PE_TOP}，不投）`:`　档位 ${r.tierLabel||"—"}，系数 ${coefS}`)
@@ -4956,7 +5006,7 @@ function renderSec1(){
               <option value="futclose"${it.peFutPick==="futclose"?" selected":""}>PE日收盘后→现在${AH.futByClose!==null&&AH.futByClose!==undefined?`（${AH.futByClose>=0?"+":""}${AH.futByClose.toFixed(2)}%）`:""}</option>
               <option value="off"${it.peFutPick==="off"?" selected":""}>不修正（直接用 PE）</option>
             </select></div>
-          <div><label>手填 PE（试算用，留空=用韭圈儿）</label>
+          <div><label>手填 PE（试算用，留空=用雪球）</label>
             <input inputmode="decimal" data-k="peManual" data-id="${it.id}" value="${it.peManual??""}" placeholder="${jcPeRaw(it)??"自动"}"></div>
           <div><label>本次实际投入（留空 = 按算出的 ¥${amtView(r).txt.replace(/^[¥-]/,"")} 记）</label>
             <input inputmode="decimal" data-k="recReal" data-id="${it.id}" value="${it.recReal??""}" placeholder="留空按计算值"></div>
@@ -4986,7 +5036,7 @@ function renderSec1(){
                 futS = `期货 ${r.futPct>=0?"+":""}${r.futPct.toFixed(2)}%`
                      + `（${pickNow==="fut"?"相对昨日结算":"NDX收盘后"}）`;
               }
-              lines.push(`原始 PE：${peS}${r.peManual?"（手填）":"（韭圈儿）"}　${futS}`);
+              lines.push(`原始 PE：${peS}${r.peManual?"（手填）":"（雪球）"}　${futS}`);
               if(r.pe!==null){
                 if(hasFut){
                   lines.push(`修正 PE：${peS} × (1 ${r.futPct>=0?"+":"−"} ${Math.abs(r.futPct).toFixed(2)}%) = <b style="color:var(--fg)">${r.pe}</b>`);
@@ -5016,7 +5066,7 @@ function renderSec1(){
                 lines.push(`<span style="color:var(--amber)">⚠ 期货日线只到 ${AH.futCloseDate}，比 PE 日（${AH.futClosePeDay||AH.ndxDate}）旧</span>`);
               if(AH.futClose==null)
                 lines.push(`<span style="color:var(--amber)">⚠ 期货日线没取到，暂时算不出「PE日收盘后」口径</span>`);
-              if(jcD) lines.push(`韭圈儿 PE 日期：${jcD}　　（基准日应与之相同）`);
+              if(jcD) lines.push(`雪球 PE 日期：${jcD}　　（基准日应与之相同）`);
               return lines.join("<br>");
             }
             if(r.ah!==null){
@@ -5033,7 +5083,7 @@ function renderSec1(){
             if(AH.qiv!=null) ref.push(`QIV点位 ${AH.qiv}${AH.qivSameDay===false?"（日期不符，已弃用）":""}`);
             if(AH.futRaw!=null) ref.push(`期货原始 ${AH.futRaw}%`);
             if(ref.length) lines.push(`参考：${ref.join("；")}`);
-            if(jcD) lines.push(`韭圈儿：${jcD}`);
+            if(jcD) lines.push(`雪球：${jcD}`);
             return lines.join("<br>");
           })()
              : (()=>{
@@ -8620,7 +8670,7 @@ render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
 // ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：
 //   开盘打开页面就拉，不等 11:30。拿不到会自己直连源站补。
-Promise.all([loadPercentiles(), loadJiucai(), loadBaifenwei(), loadDanjuan()]).then(()=>{
+Promise.all([loadPercentiles(), loadBaifenwei(), loadDanjuan()]).then(()=>{
   cleanupPollutedLast();
   render();
 });
@@ -8675,7 +8725,7 @@ setInterval(async ()=>{
 // 这样不用手动刷新也能拿到当天的百分位。
 setInterval(async ()=>{
   const a = await loadBaifenwei().catch(()=>false);
-  const b = await loadJiucai().catch(()=>false);
+  const b = await loadDanjuan().catch(()=>false);
   if(a || b) render();
 }, 10*60*1000);
 // 回撤数据（2026 年内最高价 / 近10年最大回撤）：只在按钮打开时才需要
@@ -8721,29 +8771,36 @@ setInterval(async ()=>{
      反而把当天唯一一次机会浪费掉。用户要的是「每天一次」，就严格一天一次。
      手动刷新（⚙ 里的「重新拉分位」/ 顶部刷新）仍可随时强制拉。 */
 const JC_DAILY_KEY = "dca-jc-daily-pull";
-const JC_DAILY_HHMM = 1130;
+/* ★ 2026-12-11 用户建议：「交易日 9 点和 11 点拉取」
+   改成**两个时间点**各拉一次：
+     09:00 —— 开盘前把当天要用的数据备好
+     11:00 —— 雪球通常上午更新，再拉一次拿到更新的值
+   每次拉完把「已拉的时刻」记下来，同一个时间点当天只拉一次。 */
+const JC_DAILY_TIMES = [900, 1100];
 async function pullJiucaiDaily(force){
   const bj = bjNow();
   const dow = bj.getDay();                       // 0=周日 6=周六
   if(dow === 0 || dow === 6) return false;       // 周末不拉
   const {ymd, hm} = bjYmdHm();
-  if(!force && hm < JC_DAILY_HHMM) return false; // 11:30 前不拉
+  // 当前应该拉的时刻（取「已经过了的最后一个」）
+  const slot = JC_DAILY_TIMES.filter(t=>hm >= t).pop();
+  if(!force && slot===undefined) return false;   // 还没到第一个时间点
 
   let last="";
   try{ last = localStorage.getItem(JC_DAILY_KEY)||""; }catch(e){}
-  if(!force && last === ymd) return false;       // 今天已拉过 → 不再拉
+  if(!force && last === `${ymd}-${slot}`) return false;   // 这个时刻已拉过 → 不再拉
 
   try{
-    await loadJiucai(true);                      // 强制从接口取
-    localStorage.setItem(JC_DAILY_KEY, ymd);     // 记「今天已拉」（无论成功与否）
+    await loadDanjuan(true);                   // 强制重读 data/danjuan.json
+    localStorage.setItem(JC_DAILY_KEY, `${ymd}-${slot}`);   // 记「今天这个时刻已拉」
     state.jcPulledAt = Date.now();
     save(); render();
     const got = JC_ROWS.map(r=>`${r.name}=${jiucaiDate({code:r.code,jc:r.jc})||"?"}`).join(", ");
-    console.log(`[韭圈儿] ${ymd} 每日拉取完成：${got}`);
+    console.log(`[雪球] ${ymd} ${slot} 拉取完成：${got}`);
     return true;
   }catch(e){ return false; }
 }
-/* 每分钟检查一次：到 11:30 且当天没拉过 → 拉一次 */
+/* 每分钟检查一次：到了 9 点 / 11 点且那个时刻还没拉过 → 拉一次 */
 setInterval(()=>{ pullJiucaiDaily(false); }, 60*1000);
 /* 打开页面后 8 秒也检查一次（用户 11:30 后才打开时立刻生效） */
 setTimeout(()=>{ pullJiucaiDaily(false); }, 8000);

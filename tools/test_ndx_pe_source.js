@@ -37,16 +37,17 @@ const M = mk(true, DJ, JC);
 eq("★ ★ PE 来自雪球 24.1779（不是韭圈儿 25.115）", M.jcPeRaw(row), 24.1779);
 eq("★ 来源标注「雪球」", M.jcPeSrc(row), "雪球");
 
-console.log("\n--- ② 雪球不可用时退回韭圈儿 ---");
+console.log("\n--- ② 雪球不可用时：**不再退回韭圈儿**（用户要求去掉韭圈儿）---");
 {
   const M2 = mk(false, { items: {} }, JC);
-  eq("★ 雪球无数据 → 用韭圈儿 25.115", M2.jcPeRaw(row), 25.115);
-  eq("★ 来源标注「韭圈儿」", M2.jcPeSrc(row), "韭圈儿");
+  eq("★ 雪球无数据 → null（不静默用别的源）", M2.jcPeRaw(row), null);
+  eq("★ 来源标注为空", M2.jcPeSrc(row), "");
 }
 {
-  // 雪球日期太旧（12-09，而要求 >= 12-10）→ 也算不可用
+  // 雪球日期太旧（12-09）→ 仍用它（宁可用旧的雪球，也别用另一个源造成混乱）
   const M3 = mk(true, { items: { NDX: { pe: 24.1779, date: "2026-12-09" } } }, JC);
-  eq("★ 雪球日期过期 → 退回韭圈儿", M3.jcPeRaw(row), 25.115);
+  eq("★ 雪球日期过期 → 仍用雪球的 24.1779（不切到别的源）", M3.jcPeRaw(row), 24.1779);
+  eq("★ 来源仍是「雪球」", M3.jcPeSrc(row), "雪球");
 }
 
 console.log("\n--- ③ 备用：都没有 → null（显示「PE 暂无数据」） ---");

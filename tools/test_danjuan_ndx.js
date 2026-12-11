@@ -61,8 +61,8 @@ ok("★ 有 loadDanjuan 函数", html.includes("async function loadDanjuan"));
 ok("★ 有 isDanjuanFresh 新鲜度判断", html.includes("function isDanjuanFresh"));
 ok("★ 启动时并行加载", /loadBaifenwei\(\), loadDanjuan\(\)\]\)/.test(html));
 ok("★ 读 data/danjuan.json", html.includes('data/danjuan.json'));
-ok("★ effPct 里雪球优先于韭圈儿",
-   /dPe\s*\?\?\s*jPe/.test(html) || /num\(it\.pe\) \?\? dPe \?\? jPe/.test(html));
+ok("★ effPct 里雪球优先（且**不再用韭圈儿**）",
+   /num\(it\.pe\) \?\? dPe \?\? bMin/.test(html) && !/jPe/.test(html));
 ok("★ 来源标注「雪球」", html.includes('? "雪球"'));
 ok("★ 有缓存（减少请求）", html.includes("dca-danjuan-cache"));
 ok("★ typeof 防御（沙箱不缺依赖）",
@@ -84,7 +84,7 @@ const wf = fs.readFileSync(".github/workflows/update-danjuan.yml", "utf8");
 ok("★ 有 update-danjuan.yml", !!wf);
 ok("★ 调用抓取脚本", wf.includes("python tools/fetch_danjuan_ndx.py"));
 ok("★ 提交 data/danjuan.json", wf.includes("git add data/danjuan.json"));
-ok("★ 有三个定时", (wf.match(/- cron:/g) || []).length === 3);
+ok("★ 有两个定时（9点/11点）", (wf.match(/- cron:/g) || []).length === 2);
 ok("★ 说明写明了改用雪球的理由", wf.includes("滞后"));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);

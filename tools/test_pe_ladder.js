@@ -12,6 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const html = fs.readFileSync("index.html", "utf8");
+const { DANJUAN_SRC } = require("./_deps.js");
 
 function slice(from, to) {
   const a = html.indexOf(from), b = html.indexOf(to, a + 1);
@@ -23,6 +24,7 @@ const harness = `
 let state = { list1:[], order:[], sort:"order", jcAlgo:"pe", recs:[] };
 let quotes = {};
 const AUTO = { items:{} };
+const DANJUAN = { items:{} };
 const JIUCAI = { items:{} };
 let AH = { qivPost:null, qqqPost:null, futPost:null, fut:null,
            futByClose:null, futClose:null, futCloseDate:"", futPrice:null };
@@ -32,6 +34,11 @@ function num(v){ if(v===null||v===undefined||v==="") return null;
 function txCode(c){ return c; }
 function save(){} function render(){} function scheduleCloudPush(){}
 function proxyUsable(){ return false; }
+/* ★ 2026-12-11：PE 取值与美股新鲜度判断改用**共享模块**（tools/_deps.js 的 DANJUAN_SRC），
+   避免字符串切片在文件尾部取不到。
+   ★ 注意：calcPE / peFutPctOf 原本就在下面 effPct→chgOf 那段切片里，不要再单独切，
+   否则会把 calcPE 切窄、丢掉 peFutPctOf（期货口径 + fut15 迁移）。 */
+${DANJUAN_SRC}
 ${slice("function effPct", "function chgOf")}
 ${slice("function chgOf", "/* ---------- 计算")}
 ${slice("const AH_K", "function afterHoursWhyNo")}
@@ -46,7 +53,7 @@ module.exports = {
   peTierOf, peTierLabel, peCoefOf, calcPE, jcPeRaw, calcJC, amtView, calcRow,
   recAdd, recGroupByTier, sortRecs,
   setAH: o => Object.assign(AH, o||{}),
-  setJC: o => Object.assign(JIUCAI, o||{}),
+  setJC: o => { Object.assign(JIUCAI, o||{}); Object.assign(DANJUAN, o||{}); },
   setAlgo: a => { state.jcAlgo = a; },
   getAlgo: () => state.jcAlgo,
   getState: () => state,
@@ -101,19 +108,19 @@ const cases = [
   [21.0, 168.75,  675],
 ];
 for (const [pe, coef, amt] of cases) {
-  m.setJC({ items:{ "NDX.GI":{ pe } } });
+  m.setJC({ items:{ "NDX":{ pe } } });
   const r = m.calcPE({ ...ndx, peFutPick:"off" });
   eq(`PE ${pe} → 系数 ×${coef}`, r.coef, coef);
   eq(`PE ${pe} → 金额 ¥${amt}`, r.amount, amt);
 }
 // 不封顶
-m.setJC({ items:{ "NDX.GI":{ pe:20 } } });
+m.setJC({ items:{ "NDX":{ pe:20 } } });
 const r20 = m.calcPE({ ...ndx, peFutPick:"off" });
 ok("★ PE 20 不封顶，继续放大（×253.125）", Math.abs(r20.coef - 253.125) < 1e-6, "得到 ×"+r20.coef);
 eq("PE 20 金额 ¥1265.63", r20.amount, 1265.63);
 
 // PE ≥ 25 不投
-m.setJC({ items:{ "NDX.GI":{ pe:25 } } });
+m.setJC({ items:{ "NDX":{ pe:25 } } });
 const r25 = m.calcPE({ ...ndx, peFutPick:"off" });
 eq("★ PE 25.0 → 金额 0（不投）", r25.amount, 0);
 eq("PE 25.0 → 系数 0", r25.coef, 0);
@@ -123,7 +130,7 @@ ok("PE 25 时金额显示「PE≥25 不投」",
 
 // ============ 3. 期货修正 ============
 console.log("\n--- 期货修正 ---");
-m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
+m.setJC({ items:{ "NDX":{ pe:24.71 } } });
 m.setAH({ futByClose:-1, fut:null, futPost:null });
 const rf = m.calcPE({ ...ndx, peFutPick:"futclose" });
 eq("★ 修正PE = PE × (1 + 期货%)：24.71 × (1−1%) = 24.46", rf.pe, 24.46);
@@ -170,7 +177,7 @@ eq("★ 期货日线没取到时 futclose 为 null（不编 0%）",
 
 // ============ 4. 不乘单位倍数 ============
 console.log("\n--- 不乘单位 ---");
-m.setJC({ items:{ "NDX.GI":{ pe:24.0 } } });
+m.setJC({ items:{ "NDX":{ pe:24.0 } } });
 m.setAH({ fut:null, futPost:null });
 const itU = { ...ndx, peFutPick:"off", unit:20 };   // 单位故意设 20
 const rU = m.calcPE(itU);
@@ -178,7 +185,7 @@ eq("★ 单位=20 时 PE 算法金额不变（仍是 50，不乘单位）", rU.a
 
 // ============ 5. 手填 PE 优先 ============
 console.log("\n--- 手填 PE ---");
-m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
+m.setJC({ items:{ "NDX":{ pe:24.71 } } });
 const rM = m.calcPE({ ...ndx, peFutPick:"off", peManual:"23.5" });
 eq("★ 手填 PE 优先于韭圈儿", rM.peRaw, 23.5);
 eq("手填 23.5 → 23-24 档", rM.tierLabel, "23-24");
@@ -186,7 +193,7 @@ ok("手填时标注 peManual", rM.peManual === true);
 
 // ============ 6. 旧算法完整保留、可切回 ============
 console.log("\n--- 旧算法 ---");
-m.setJC({ items:{ "NDX.GI":{ pe:24.71, pe_pct:4 } } });
+m.setJC({ items:{ "NDX":{ pe:24.71, pe_pct:4 } } });
 m.setAlgo("pct");
 const rOld = m.calcJC({ ...ndx, min:"4", ahPick:"off" });
 eq("★ 切到旧算法：走 (20−分位)×系数", rOld.algo, undefined);
@@ -202,7 +209,7 @@ ok("旧算法代码还在（jcAlgo==='pct' 分支没删）",
 // ============ 7. 定投记录 ============
 console.log("\n--- 定投记录 ---");
 m.getState().recs = [];
-m.setJC({ items:{ "NDX.GI":{ pe:24.71 } } });
+m.setJC({ items:{ "NDX":{ pe:24.71 } } });
 m.setAH({ fut:null, futPost:null });
 m.setList([ndx]);
 const r0 = m.calcRow({ ...ndx, peFutPick:"off" });
@@ -215,11 +222,11 @@ eq("默认算法标记为 pe", rec.algo, "pe");
 ok("有定投日期", /^\d{4}-\d{2}-\d{2}$/.test(rec.ymd), rec.ymd);
 
 // 再记两条：一条改实际投入（限购）
-m.setJC({ items:{ "NDX.GI":{ pe:23.5 } } });
+m.setJC({ items:{ "NDX":{ pe:23.5 } } });
 const r1 = m.calcRow({ ...ndx, peFutPick:"off" });
 const rec1 = m.recAdd(ndx, r1);
 rec1.real = 100;                                  // 限购：算出 112.5，实际只投 100
-m.setJC({ items:{ "NDX.GI":{ pe:23.2 } } });
+m.setJC({ items:{ "NDX":{ pe:23.2 } } });
 const r2 = m.calcRow({ ...ndx, peFutPick:"off" });
 m.recAdd(ndx, r2);
 
@@ -331,7 +338,7 @@ ok("★ 记为已投会读这个输入框",
 
 // 逻辑层面：recAdd 默认 real = calc，手填后 real 变成填的数
 m.getState().recs = [];
-m.setJC({ items:{ "NDX.GI":{ pe:23.5 } } });
+m.setJC({ items:{ "NDX":{ pe:23.5 } } });
 m.setAH({ futByClose:null, futPost:null, fut:null });
 m.setList([ndx]);
 const rBase = m.calcRow({ ...ndx, peFutPick:"off" });
@@ -360,7 +367,7 @@ ok("★ 实际投入合计 = 算出值 + 100",
 console.log("\n--- 旧配置 fut15 迁移 ---");
 
 // 复现用户场景：AH.fut=null、futPost=-2.19、PE=25.93
-m.setJC({ items:{ 'NDX.GI':{ pe:25.93 } } });
+m.setJC({ items:{ 'NDX':{ pe:25.93 } } });
 m.setAH({ futByClose:-0.17, futClose:27097.25, futCloseDate:'2026-12-04',
           futPost:-2.19, fut:null, futPrice:27050.73 });
 const rMig = m.calcPE({ ...ndx, peFutPick:'fut15' });
@@ -427,7 +434,7 @@ const rC = m.calcPE({ ...ndx, peFutPick:"futclose" });
 eq("★ 两口径同源时应给出相同修正 PE", rS.pe, rC.pe);
 
 // PE 25.93 + 期货 −1.64% → 25.50（实测值）
-m.setJC({ items:{ 'NDX.GI':{ pe:25.93 } } });
+m.setJC({ items:{ 'NDX':{ pe:25.93 } } });
 m.setAH({ futPost:-1.64, futByClose:-1.64 });
 const r253 = m.calcPE({ ...ndx });
 eq("★ PE 25.93 × (1−1.64%) = 25.50", r253.pe, 25.50);

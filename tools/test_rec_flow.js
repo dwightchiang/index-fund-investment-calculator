@@ -78,7 +78,7 @@ const check = (name, cond, extra) => {
 // 造一个 PE ≥ 25 的场景（用户当前的真实情况）
 vm.runInContext(`
   state.jcAlgo = "pe";
-  JIUCAI = { items: { "NDX.GI": { pe: 25.93, date: "2026-12-03" } } };
+  DANJUAN = { items: { "NDX": { pe: 25.93, date: "2026-12-03" } } };
   AH = { futByClose:-0.17, futClose:27097.25, futCloseDate:"2026-12-04",
          futPost:-2.19, fut:null, futPrice:27050.73 };
   const nd = state.list1.find(x=>x.code==="NDX");
@@ -149,7 +149,7 @@ check("★ 删完面板显示「暂无记录」", mem2 && mem2.innerHTML.include
 
 // —— 场景 5：留空时按计算值记（PE 调到 24.5，金额 >0）
 vm.runInContext(`
-  JIUCAI.items["NDX.GI"].pe = 24.5;
+  DANJUAN.items["NDX"].pe = 24.5;
   state.recs = [];
 `, sandbox);
 alerts.length = 0;

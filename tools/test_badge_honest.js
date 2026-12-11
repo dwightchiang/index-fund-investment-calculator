@@ -58,7 +58,7 @@ setTimeout(() => {
     (function(){
       // 造一个干净环境
       AUTO = { items: {} };
-      JIUCAI = { items: {} };
+      DANJUAN = { items: {} };
       state.last = { "886042": { pe: 55.38, pb: 56.26 } };   // 被污染的旧值
 
       const it = { id:"t1", code:"886042", name:"存储芯片", min:"", unit:10, pe:"", pb:"", mpct:"" };
@@ -98,7 +98,7 @@ setTimeout(() => {
   const b4 = vm.runInContext(`
     (function(){
       AUTO = { items: {} };
-      JIUCAI = { items: { "NDX.GI": { pe_pct: 5.15, date: "2026-11-23" } } };
+      DANJUAN = { items: { "NDX": { pe_pct: 5.15, date: "2026-11-23" } } };
       return pctBadge({ id:"t4", code:"NDX", formula:"jc20", jc:"NDX.GI", min:"", unit:10, pe:"", pb:"" });
     })()
   `, sandbox);
@@ -108,7 +108,7 @@ setTimeout(() => {
   const r = vm.runInContext(`
     (function(){
       AUTO = { items: {} };
-      JIUCAI = { items: {} };
+      DANJUAN = { items: {} };
       state.last = {};
       const it = { id:"t5", code:"999999", name:"无源指数", min:"", unit:10, pe:"", pb:"" };
       // 连续 remember 三次（模拟多次 render）
@@ -123,7 +123,7 @@ setTimeout(() => {
   const todo = vm.runInContext(`
     (function(){
       AUTO = { items: {} };
-      JIUCAI = { items: {} };
+      DANJUAN = { items: {} };
       state.last = { "886042": { pe: 55, pb: 56 } };
       return isTodo({ id:"t6", code:"886042", min:"", unit:10, pe:"", pb:"" });
     })()
@@ -134,7 +134,7 @@ setTimeout(() => {
   const clean = vm.runInContext(`
     (function(){
       AUTO = { items: {} };
-      JIUCAI = { items: {} };
+      DANJUAN = { items: {} };
       state.last = { "886042": { pe:55, pb:56 }, "399997": { pe:3.2, pb:1.1 } };
       state.lastCleanVer = 0;
       state.list1 = [

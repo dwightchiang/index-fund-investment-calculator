@@ -81,18 +81,18 @@ setTimeout(() => {
 
   // ---- isJcFresh ----
   const mk = (d) => ({ code:"NDX", formula:"jc20", jc:"NDX.GI" });
-  vm.runInContext(`JIUCAI = { items: { "NDX.GI": { pe_pct: 18.86, date: "2026-11-18" } } }`, sandbox);
+  vm.runInContext(`DANJUAN = { items: { "NDX": { pe_pct: 18.86, date: "2026-11-18" } } }`, sandbox);
   let f = vm.runInContext(`isJcFresh({code:"NDX",jc:"NDX.GI"}, new Date(2026,10,19,10,30))`, sandbox);
   check("① 11-19 10:30，数据 11-18 → 新鲜（显示纯文字）", f, true);
 
-  vm.runInContext(`JIUCAI = { items: { "NDX.GI": { pe_pct: 18.86, date: "2026-11-17" } } }`, sandbox);
+  vm.runInContext(`DANJUAN = { items: { "NDX": { pe_pct: 18.86, date: "2026-11-17" } } }`, sandbox);
   f = vm.runInContext(`isJcFresh({code:"NDX",jc:"NDX.GI"}, new Date(2026,10,19,10,30))`, sandbox);
   check("② 11-19 10:30，数据仍是 11-17 → 不新鲜（退回输入框）", f, false);
 
   f = vm.runInContext(`isJcFresh({code:"NDX",jc:"NDX.GI"}, new Date(2026,10,19,9,30))`, sandbox);
   check("③ 11-19 09:30，数据 11-17 → 新鲜（10点前就这份）", f, true);
 
-  vm.runInContext(`JIUCAI = { items: {} }`, sandbox);
+  vm.runInContext(`DANJUAN = { items: {} }`, sandbox);
   f = vm.runInContext(`isJcFresh({code:"NDX",jc:"NDX.GI"}, new Date(2026,10,19,10,30))`, sandbox);
   check("④ 没数据 → 不新鲜（输入框）", f, false);
 

@@ -34,6 +34,13 @@ const sandbox = {
   localStorage: { getItem: k => store.has(k) ? store.get(k) : null,
                   setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
   fetch: (url) => {
+    /* ★ 2026-12-11：数据源改成雪球（蛋卷）→ data/danjuan.json
+       （原来的 data/jiucai.json 不再用于 PE/分位） */
+    if (String(url).includes("danjuan.json")) {
+      const dj = JSON.parse(fs.readFileSync("data/danjuan.json", "utf8"));
+      return Promise.resolve({ ok: true, status: 200, json: async () => dj,
+                               text: async () => JSON.stringify(dj) });
+    }
     if (String(url).includes("jiucai.json")) {
       return Promise.resolve({ ok: true, status: 200, json: async () => jiucai,
                                text: async () => JSON.stringify(jiucai) });
@@ -60,10 +67,13 @@ vm.createContext(sandbox);
 vm.runInContext(code, sandbox, { filename: "inline" });
 
 setTimeout(() => {
+  /* ★ 2026-12-11：数据源改成雪球（蛋卷）→ data/danjuan.json（key 是 "NDX"） */
+  const dj = JSON.parse(fs.readFileSync("data/danjuan.json", "utf8"));
+  vm.runInContext("DANJUAN = " + JSON.stringify(dj), sandbox);
   vm.runInContext("JIUCAI = " + JSON.stringify(jiucai), sandbox);
 
   // 分位值随数据变化，用文件里的实际值做期望
-  const wantPct = String(jiucai.items["NDX.GI"].pe_pct);
+  const wantPct = String(dj.items["NDX"].pe_pct);
 
   // fmtAutoPct 应返回当前分位
   const v = vm.runInContext("fmtAutoPct(state.list1.find(x=>x.code==='NDX'))", sandbox);

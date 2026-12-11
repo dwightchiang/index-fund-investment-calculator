@@ -55,7 +55,7 @@ setTimeout(() => {
   // ---- ① markJcTime ----
   const today = vm.runInContext("nyToday()", sandbox);
   vm.runInContext(`
-    JIUCAI = { items: { "NDX.GI": { name:"纳斯达克100", pe_pct:15.45, date:"${today}" } } };
+    DANJUAN = { items: { "NDX": { name:"纳斯达克100", pe_pct:15.45, date:"${today}" } } };
     state.jcPulledAt = new Date(2026,10,23,11,31).getTime();
     markJcTime();
   `, sandbox);
@@ -67,7 +67,7 @@ setTimeout(() => {
 
   // 过期数据 → 警示
   vm.runInContext(`
-    JIUCAI = { items: { "NDX.GI": { name:"纳斯达克100", pe_pct:15.45, date:"2026-11-17" } } };
+    DANJUAN = { items: { "NDX": { name:"纳斯达克100", pe_pct:15.45, date:"2026-11-17" } } };
     markJcTime();
   `, sandbox);
   const txt2 = vm.runInContext(`$("#jcTime").innerHTML`, sandbox);
@@ -75,7 +75,7 @@ setTimeout(() => {
   check("④ 数据旧了 → 显示警告", txt2.includes("还没更新到前一交易日"), true);
 
   // 没有数据
-  vm.runInContext(`JIUCAI = { items:{} }; markJcTime();`, sandbox);
+  vm.runInContext(`DANJUAN = { items:{} }; markJcTime();`, sandbox);
   const txt3 = vm.runInContext(`$("#jcTime").innerHTML`, sandbox);
   check("⑤ 没数据 → 显示 —", txt3.includes("—"), true);
 

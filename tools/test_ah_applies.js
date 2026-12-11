@@ -58,7 +58,7 @@ setTimeout(() => {
   // 准备：纳指100 分位 14.54 → 系数 5 → 基础 (20-14.54)*5 = 27.3
   vm.runInContext(`
     AUTO={items:{}};
-    JIUCAI={items:{"NDX.GI":{name:"纳斯达克100",pe_pct:14.54,date:"2026-11-24"}}};
+    DANJUAN={items:{"NDX":{name:"纳斯达克100",pe_pct:14.54,date:"2026-11-24"}}};
     AH={qivPost:1.34, qiv:26209.11, qivSameDay:true, qiq:null,
         qqqPost:0.20, futPost:-1.25, fut:0.5, futRaw:-2.99,
         ndxDate:"2026-11-24", ndxClose:26214.17, ndxPct:-1.99,

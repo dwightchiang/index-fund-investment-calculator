@@ -57,7 +57,7 @@ setTimeout(() => {
     /* ★ 本测试测的是「分位档位」旧算法；纳指100 现在默认 PE 阶梯，故显式切回 */
 state.jcAlgo = "pct";
 state.ahOn = false;
-    JIUCAI = { items: { "NDX.GI": { name:"纳斯达克100", pe_pct:16.16, date:"2026-11-19" } } };
+    DANJUAN = { items: { "NDX": { name:"纳斯达克100", pe_pct:16.16, date:"2026-11-19" } } };
     AH = { qivPost: 1.34, qiv: -4.27, fut: -5.03, at: Date.now(), src:"QIV" };
     const nd = state.list1.find(x=>x.code==="NDX");
     nd.min = "";
@@ -177,7 +177,7 @@ state.ahOn = false;
   // ---- 分位≥20 不投（盘后也不能救）----
   r = vm.runInContext(`
     (function(){
-      JIUCAI = { items: { "NDX.GI": { pe_pct:25, date:"2026-11-19" } } };
+      DANJUAN = { items: { "NDX": { pe_pct:25, date:"2026-11-19" } } };
       AH.qivPost = -2;
       const nd = state.list1.find(x=>x.code==="NDX");
       nd.min = "";

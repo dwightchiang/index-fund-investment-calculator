@@ -9,6 +9,7 @@ function slice(from, to) {
 }
 
 const harness = `
+let DANJUAN = { items:{} };
 let JIUCAI = { items: {} };
 let BFW = { updated: "", items: {} };   // 百分位站（baifenwei）桩
 let AH = { qivPost: null, qiv: null, fut: null, at: 0, src: "" };
@@ -22,7 +23,7 @@ ${slice("function jiucaiDate", "function minPctOf")}
 ${slice("function minPctOf", "function remember")}
 module.exports = {
   jcCoef, calcJC, minPctOf, effPct, jiucaiDate,
-  setJiucai: j => { JIUCAI = { items: j }; },
+  setJiucai: j => { JIUCAI = { items: j }; DANJUAN = { items: j }; },
 };
 `;
 
@@ -48,7 +49,7 @@ check("分位 0 → 系数 20", m.jcCoef(0), 20);
 check("分位 null → 系数 0", m.jcCoef(null), 0);
 
 // 实际数据：纳斯达克100 分位 18.86 → (20-18.86)*5 = 5.7
-m.setJiucai({ "NDX.GI": { name: "纳斯达克100", pe_pct: 18.86, pb_pct: 96.67, date: "2026-11-17" } });
+m.setJiucai({ "NDX": { name: "纳斯达克100", pe_pct: 18.86, pb_pct: 96.67, date: "2026-11-17" } });
 let it = { code: "NDX", jc: "NDX.GI", name: "纳斯达克100", min: "" };
 check("韭圈儿能读到分位", m.minPctOf(it), 18.86);
 check("韭圈儿日期", m.jiucaiDate(it), "2026-11-17");

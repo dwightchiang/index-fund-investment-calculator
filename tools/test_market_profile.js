@@ -47,7 +47,7 @@ eq("★ 美股没有定投窗口", US.dcaWindow, null);
 // 数据源
 eq("★ A股分位来源 manual/auto/last", A.pctSources, ["manual", "auto", "last"]);
 eq("★ 港股分位来源含 bfw", HK.pctSources, ["manual", "bfw", "last"]);
-eq("★ 美股分位来源含 jiucai", US.pctSources, ["manual", "jiucai", "last"]);
+eq("★ 美股分位来源含 danjuan", US.pctSources, ["manual", "danjuan", "last"]);
 ok("★ 三个市场的分位来源各不相同",
    new Set([A.pctSources.join(), HK.pctSources.join(), US.pctSources.join()]).size === 3);
 
