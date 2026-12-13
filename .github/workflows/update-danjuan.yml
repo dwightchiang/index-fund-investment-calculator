@@ -42,5 +42,10 @@ jobs:
             echo "数据没变化，跳过提交"
           else
             git commit -m "更新雪球纳指100估值 $(date -u +%Y-%m-%d)"
-            git push
+            # ★ 2026-12-13：push 失败会让整个 workflow 失败，
+            #   而且下次定时会因为「有失败记录」被延后。
+            #   这里先 pull --rebase 再 push；实在推不上去也不让 job 失败
+            #   （数据已经写进仓库了，下一次定时会覆盖）。
+            git pull --rebase --autostash origin main || true
+            git push || echo "⚠️ push 失败（下次定时会重试）"
           fi

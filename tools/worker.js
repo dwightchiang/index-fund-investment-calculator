@@ -623,6 +623,79 @@ export default {
          0 最新  1 涨跌%  2 买  3 卖  4 最高  5 最低  6 时间
          7 昨结  8 昨收  9..11 备用  12 日期  13 名称
        页面用法：盘后涨跌 = 最新/昨结 − 1（期货「昨结」= 上一交易日收盘时的价） */
+    /* ---------- 雪球（蛋卷）指数估值 ---------- 2026-12-13
+       为什么需要代理：蛋卷的接口没有 CORS 头，浏览器直连会被拦；
+         而且它要求 Referer 是 danjuanfunds.com 自己。
+       → 放在 Worker 里代取，页面就不用等 GitHub Actions 刷新文件。
+
+       用法：GET /danjuan?code=NDX
+       返回：{ ok:true, code, name, pe, pb, pe_pct, pb_pct, date }
+              pe_pct / pb_pct 是**百分数**（雪球原始给的是小数） */
+    if (path === "/danjuan") {
+      const t0 = Date.now();
+      const raw = (url.searchParams.get("code") || "NDX").trim().toUpperCase();
+      if (!/^[A-Z0-9]{2,10}$/.test(raw)) {
+        return new Response(JSON.stringify({ error: "bad-code", code: raw }), {
+          status: 400,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
+        });
+      }
+      try {
+        const apiUrl = `https://danjuanfunds.com/djapi/index_eva/detail/${raw}`;
+        const resp = await fetch(apiUrl, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                          + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0",
+            "Referer": "https://danjuanfunds.com/",
+          },
+        });
+        const txt = await resp.text();
+        let j = null;
+        try { j = JSON.parse(txt); } catch (e) { /* 非 JSON */ }
+        const d = (j && j.data) || null;
+        if (!d || d.pe === undefined || d.pe === null) {
+          return new Response(JSON.stringify({
+            ok: false, error: "no-data", code: raw, ms: Date.now() - t0,
+          }), { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+        }
+        // 雪球给的是小数（0.0876 → 8.76）
+        const pct100 = (v) => {
+          if (v === null || v === undefined) return null;
+          const f = Number(v);
+          if (!isFinite(f)) return null;
+          return Math.abs(f) <= 1.5 ? Math.round(f * 100 * 100) / 100
+                                    : Math.round(f * 100) / 100;
+        };
+        const out = {
+          ok: true, code: raw, name: d.name || raw,
+          pe: d.pe, pb: d.pb,
+          pe_pct: pct100(d.pe_percentile),
+          pb_pct: pct100(d.pb_percentile),
+          date: (() => {
+            if (d.ts && d.ts > 1e11) {
+              const dt = new Date(d.ts);
+              const p = (x) => String(x).padStart(2, "0");
+              return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+            }
+            if (d.date) {
+              const s = String(d.date);
+              if (/^\d{2}-\d{2}$/.test(s)) return `${new Date().getFullYear()}-${s}`;
+              return s;
+            }
+            return "";
+          })(),
+          ms: Date.now() - t0,
+        };
+        return new Response(JSON.stringify(out), {
+          headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({
+          ok: false, error: String((e && e.message) || e), code: raw, ms: Date.now() - t0,
+        }), { headers: { "Content-Type": "application/json; charset=utf-8", ...cors } });
+      }
+    }
+
     if (path === "/fut") {
       const t0 = Date.now();
       // 用户可能传 hf_NQ / HF_NQ；校验时统一大写，请求新浪时用**规范大小写** hf_NQ

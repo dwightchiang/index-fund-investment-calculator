@@ -385,6 +385,7 @@
     <div class="row" style="padding:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="btnReload">重新拉分位</button>
+        <button id="btnDanjuan" title="立刻从雪球（蛋卷）拉纳指100 的 PE 和 PE百分位，不用等定时任务">拉雪球 PE</button>
         <button id="btnCleanup" title="删掉版本升级时被误加回来的预置行（没填过任何数据的）">清理多余预置行</button>
         <button id="btnDiag">行情诊断</button>
         <button id="btnBulk">批量导入/改分位</button>
@@ -584,7 +585,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-12a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-13a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3656,6 +3657,21 @@ async function loadDanjuan(force){
   }
   try{ localStorage.setItem(DJD_CACHE, JSON.stringify({at:Date.now(), data:DANJUAN})); }catch(e){}
   state.djdPulledAt = Date.now();
+  /* ★ 2026-12-13：数据过期时自动经 Worker 拉一次雪球实时值。
+     起因：GitHub Actions 的 cron 有时不触发（新建 workflow 尤其容易，
+     实测 update-danjuan 连续几天 0 次运行），文件停在旧日期，
+     纳指100 就一直显示输入框。
+     这里自动兜底一次，用户不用手动点。 */
+  const needLive = (()=>{
+    const it = (DANJUAN.items||{}).NDX;
+    if(!it || !it.date) return true;                       // 完全没有 → 拉
+    if(typeof isDanjuanFresh === "function") return !isDanjuanFresh({code:"NDX"});
+    return false;
+  })();
+  if(needLive && !state._djdLiveTried){
+    state._djdLiveTried = Date.now();                     // 每次会话只试一次
+    setTimeout(()=>{ pullDanjuanNow(true); }, 1200);
+  }
   return !!(DANJUAN.items && Object.keys(DANJUAN.items).length);
 }
 /* 判断雪球的 NDX 数据够不够新
@@ -7644,6 +7660,55 @@ $("#btnRefresh").onclick=async ()=>{
 };
 $("#btnReload").onclick=async ()=>{ const ok=await loadPercentiles(true); render(); alert(ok?"分位已更新":"没读到数据文件（本地打开时正常）"); };
 
+/* ---------- 拉取雪球（蛋卷）纳指100 的 PE / PE百分位 ---------- 2026-12-13
+   为什么需要这个：
+     雪球接口没有 CORS，浏览器不能直连 → 必须经 Worker 代取。
+     平时靠 GitHub Actions 写 data/danjuan.json，但 Actions 的 cron
+     有时好几天不触发（新建 workflow 尤其容易），数据会过期，
+     纳指100 就一直显示输入框。
+   所以给一个「手动/自动」都能用的即时通道。 */
+async function fetchDanjuanLive(code){
+  const base = proxyBase();
+  if(!base) throw new Error("还没配置代理地址（设置页填 Worker 地址）");
+  const r = await fetchWithTimeout(base + "/danjuan?code=" + encodeURIComponent(code||"NDX"), 20000);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  if(!j || !j.ok) throw new Error((j && j.error) || "雪球没返回数据");
+  return j;
+}
+/* 把雪球数据写进 DANJUAN，并刷新界面 */
+async function pullDanjuanNow(silent){
+  const btn = $("#btnDanjuan");
+  const old = btn ? btn.textContent : "";
+  if(btn) btn.textContent = "拉取中…";
+  try{
+    const j = await fetchDanjuanLive("NDX");
+    const item = {
+      name: j.name || "纳指100", code: j.code || "NDX",
+      src: "https://danjuanfunds.com/djapi/index_eva/detail/" + (j.code || "NDX"),
+      source: "danjuan",
+      pe: j.pe, pb: j.pb, pe_pct: j.pe_pct, pb_pct: j.pb_pct, date: j.date,
+    };
+    DANJUAN.items = DANJUAN.items || {};
+    const oldItem = DANJUAN.items[item.code];
+    // 只在「日期更新」或「同一天但值变了」时覆盖
+    if(!oldItem || (item.date||"") >= (oldItem.date||"")) DANJUAN.items[item.code] = item;
+    try{ localStorage.setItem(DJD_CACHE, JSON.stringify({at:Date.now(), data:DANJUAN})); }catch(e){}
+    state.djdPulledAt = Date.now();
+    render();
+    if(!silent) alert(`雪球已更新：纳指100 PE ${item.pe}（百分位 ${item.pe_pct}%，${item.date}）`);
+    console.log("[雪球] 拉到", JSON.stringify(item));
+    return true;
+  }catch(e){
+    console.warn("[雪球] 拉取失败", e);
+    if(!silent) alert("拉取失败：" + ((e && e.message) || e));
+    return false;
+  }finally{
+    if(btn) btn.textContent = old || "拉雪球 PE";
+  }
+}
+if($("#btnDanjuan")) $("#btnDanjuan").onclick = ()=>{ pullDanjuanNow(false); };
+
 /* ---------- 腾讯云 OCR 访问点（Region）选择 ---------- */
 const OCR_REGION_SEL = "#ocrRegionSel";
 function syncOcrRegionSel(){
@@ -7828,7 +7893,14 @@ $("#btnCopy").onclick=async ()=>{
   // ★ 必须逐行 try/catch：jc20 行（纳指100）的 calcRow 不返回 chg，
   //   直接写 r.chg.pct 会抛 TypeError，整个 forEach 中断 →
   //   复制按钮看起来"没反应、也没报错"。这里做健壮处理。
-  state.list1.forEach(it=>{
+  // ★★ 2026-12-13：按**当前选择的排序方式**排列（用户要求）。
+  //   原来用 state.list1.forEach（自定义顺序），
+  //   页面显示用的是 viewOrder()（受排序下拉控制）→ 两边不一致。
+  const rows1 = (typeof viewOrder === "function") ? viewOrder() : state.list1;
+  const sortName = ({order:"自定义顺序", name:"按名称", pctile:"按分位",
+                      pct:"按涨跌幅", amt:"按金额"})[state.sort||"order"] || "自定义顺序";
+  L[0] = `定投 ${new Date().toLocaleString("zh-CN")}（按${sortName}排列）`;
+  rows1.forEach(it=>{
     try{
       const r=calcRow(it);
       if(r.tag==="na" || r.amount===0 || r.amount===undefined) return;

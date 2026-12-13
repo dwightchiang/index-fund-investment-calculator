@@ -42,8 +42,11 @@ console.log("\n--- ③ data/baifenwei.json 实际内容 ---");
 console.log(`  date=${it.date} date_from=${it.date_from} pe=${it.pe} pb=${it.pb}`);
 console.log(`  pe_pct=${it.pe_pct} pb_pct=${it.pb_pct} ps_pct=${it.ps_pct} min=${it.min_pct}`);
 
-ok("★ 数据日期是 12-09（蛋卷日更，不是 baifenwei 的 12-08）",
-   String(it.date) === "2026-12-09", String(it.date));
+// 蛋卷每天更新，不硬编码具体日期；校验「日期格式对 + 不比 baifenwei 旧」
+ok("★ 数据日期格式正确（YYYY-MM-DD）", /^\d{4}-\d{2}-\d{2}$/.test(String(it.date)), String(it.date));
+ok("★ 数据日期不比 baifenwei 旧",
+   String(it.date) >= String(((JSON.parse(fs.readFileSync("data/baifenwei.json","utf8")).items||{}).HSTECH||{}).date || ""),
+   String(it.date));
 eq("★ date_from 标明来自蛋卷", it.date_from, "danjuan");
 // 蛋卷每天更新，不硬编码具体值；校验「用的是蛋卷口径」即可
 ok("★ PE 分位存在且在合理区间", typeof it.pe_pct === "number" && it.pe_pct >= 0 && it.pe_pct <= 100, String(it.pe_pct));
