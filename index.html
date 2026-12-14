@@ -587,7 +587,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-14a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-14b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -4327,8 +4327,12 @@ function pctBadge(it, now){
     const fresh=pctFresh(it, now);
     const c=it.minAt ? coveredDay(numMs(it.minAt)) : null;
     const cd=c ? `${WK[c.getDay()]}(${ymd(c).slice(4,6)}-${ymd(c).slice(6,8)})` : "手填";
-    return fresh ? `<span class="fb fb-ok" title="${cd} 数据已更新">✓</span>`
-                 : `<span class="fb fb-stale" title="${cd} 的数据，需更新">!</span>`;
+    /* ★ 2026-12-14：CSV 导入的，悬停额外说明「来源 CSV + 是哪个指标」，
+       方便一眼看出哪些分位是自动导入的、哪个指标最低。 */
+    const csvNote = (it.minFrom==="csv")
+      ? `　（CSV 导入${it.minMetric?` · 最低指标 ${it.minMetric}`:""}）` : "";
+    return fresh ? `<span class="fb fb-ok" title="${cd} 数据已更新${csvNote}">✓</span>`
+                 : `<span class="fb fb-stale" title="${cd} 的数据，需更新${csvNote}">!</span>`;
   }
   const ad=autoYmdOf(it);
   if(ad){
@@ -4954,7 +4958,10 @@ function renderSec1(){
       ? `<div class="chg flat pcttxt" title="${autoDate} 数据（点一下可手填覆盖）" data-editmin="${it.id}">${autoPct}%</div>`
       : `<input inputmode="decimal" data-k="min" data-id="${it.id}" value="${it.min??""}"
                placeholder="${autoPct?"分位(旧"+autoDate+")":"分位"}">`;
-    const manualNote = (it.mpctAt ? ` · 手填涨跌 ${fmtAt(it.mpctAt)}` : (it.minAt ? ` · 手填分位 ${fmtAt(it.minAt)}` : ""))
+    /* ★ 2026-12-14：分位来源的说明要能区分「手填」和「CSV 导入」 */
+    const manualNote = (it.mpctAt ? ` · 手填涨跌 ${fmtAt(it.mpctAt)}`
+                      : (it.minAt ? ` · ${it.minFrom==="csv" ? "CSV 导入" : "手填"}分位 ${fmtAt(it.minAt)}` : ""))
+      + (it.minFrom==="csv" && it.minMetric ? ` · 最低指标 ${it.minMetric}` : "")
       + (autoDate ? ` · ${autoDate}` : "");
     return `<div class="row ${r.tag} ${rowSel(it)?"picked":""}" data-id="${it.id}">
       <div class="grid">
