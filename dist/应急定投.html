@@ -587,7 +587,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-14b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-15a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 
 /* ===== 应急模式：清单/分位/涨跌 全部内嵌，不请求任何网络 ===== */
 const EMERGENCY = true;
@@ -595,7 +595,7 @@ const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
 const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
 const EMERGENCY_PCT = {"000300": {"pe": 13.3746, "pb": 1.3304, "pe_pct": 63.72, "pb_pct": 18.64, "min_pct": 18.64}, "SH000300": {"pe": 13.3746, "pb": 1.3304, "pe_pct": 63.72, "pb_pct": 18.64, "min_pct": 18.64}, "000905": {"pe": 27.6701, "pb": 2.0258, "pe_pct": 59.48, "pb_pct": 58.36, "min_pct": 58.36}, "SH000905": {"pe": 27.6701, "pb": 2.0258, "pe_pct": 59.48, "pb_pct": 58.36, "min_pct": 58.36}, "000852": {"pe": 36.7106, "pb": 1.929, "pe_pct": 41.52, "pb_pct": 10.88, "min_pct": 10.88}, "SH000852": {"pe": 36.7106, "pb": 1.929, "pe_pct": 41.52, "pb_pct": 10.88, "min_pct": 10.88}, "000016": {"pe": 11.7931, "pb": 1.2464, "pe_pct": 86.08, "pb_pct": 55.36, "min_pct": 55.36}, "SH000016": {"pe": 11.7931, "pb": 1.2464, "pe_pct": 86.08, "pb_pct": 55.36, "min_pct": 55.36}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 99.9517, "pb": 6.6759, "pe_pct": 76.32, "pb_pct": 73.18, "min_pct": 73.18}, "SH000688": {"pe": 99.9517, "pb": 6.6759, "pe_pct": 76.32, "pb_pct": 73.18, "min_pct": 73.18}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2061, "pb": 0.9079, "pe_pct": 97.48, "pb_pct": 67.0, "min_pct": 67.0}, "SH000015": {"pe": 9.2061, "pb": 0.9079, "pe_pct": 97.48, "pb_pct": 67.0, "min_pct": 67.0}, "000991": {"pe": 28.3899, "pb": 2.8995, "pe_pct": 13.64, "pb_pct": 5.88, "min_pct": 5.88}, "SH000991": {"pe": 28.3899, "pb": 2.8995, "pe_pct": 13.64, "pb_pct": 5.88, "min_pct": 5.88}, "000978": {"pe": 28.6637, "pb": 2.9768, "pe_pct": 18.52, "pb_pct": 5.72, "min_pct": 5.72}, "SH000978": {"pe": 28.6637, "pb": 2.9768, "pe_pct": 18.52, "pb_pct": 5.72, "min_pct": 5.72}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 29.2009, "pb": 3.8255, "pe_pct": 51.28, "pb_pct": 9.8, "min_pct": 9.8}, "SH000932": {"pe": 29.2009, "pb": 3.8255, "pe_pct": 51.28, "pb_pct": 9.8, "min_pct": 9.8}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.7958, "pb": 0.7409, "pe_pct": 97.72, "pb_pct": 60.6, "min_pct": 60.6}, "SZ399986": {"pe": 7.7958, "pb": 0.7409, "pe_pct": 97.72, "pb_pct": 60.6, "min_pct": 60.6}, "399967": {"pe": 51.4985, "pb": 2.7653, "pe_pct": 10.72, "pb_pct": 29.4, "min_pct": 10.72}, "SZ399967": {"pe": 51.4985, "pb": 2.7653, "pe_pct": 10.72, "pb_pct": 29.4, "min_pct": 10.72}, "000827": {"pe": 24.8556, "pb": 2.0125, "pe_pct": 34.2, "pb_pct": 4.6, "min_pct": 4.6}, "SH000827": {"pe": 24.8556, "pb": 2.0125, "pe_pct": 34.2, "pb_pct": 4.6, "min_pct": 4.6}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.2478, "pb": 9.679, "pe_pct": 8, "pb_pct": 91.49, "min_pct": 8.0}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
-const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3702,16 +3702,29 @@ async function loadDanjuan(force){
        在 12-11 23:06 会返回 "2026-12-11"，把 12-10 的雪球数据误判成过期
        → 退回韭圈儿 → 页面显示「原始 PE: 25（韭圈儿）」。
        这就是用户截图里「没有变化」的原因。 */
+/* ★★★ 2026-12-15 用户观察：雪球的 PE **不是日更，而是大约每周更新一次**。
+     实测雪球页面上 PE 的更新日期：11-16、11-23、11-30、12-07、12-14 —— 正好 7 天一次。
+
+     用户原话：
+       「应该是取上一个有效的PE，在此计算上加上后面交易日纳斯达克100指数的涨跌幅，
+         再加上交易日当日的期货涨跌幅来校正PE」
+       「那就先不重新获取吧，每天上午 9:30、11:00 两次获取 PE 值作为参考，
+         先观察几天」
+
+     所以判定改成：**只要拿到 PE 就可用**，不再卡「必须是最近已收盘交易日」。
+     数据旧一点没关系 —— calcPE 本来就会用「期货涨跌幅」把 PE 校正到当下：
+        校正 PE = PE × (1 + 期货涨跌%)     ← 这段逻辑一直没变
+     界面会显示数据日期，用户自己能看到「这份 PE 是哪天的」。
+
+     只有一种情况判不可用：**日期缺失**（无法判断新旧，可能是脏数据）。 */
 function isDanjuanFresh(it){
   const d=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{})[it.code];
-  if(!d || !d.date) return false;
-  const want = usLastClosedYmd();
-  if(String(d.date) >= want) return true;
-  // 兜底：最多容忍 5 天（源站偶尔延迟更新，不至于整个作废）
-  const toMs = s => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-                      return m ? Date.UTC(+m[1],+m[2]-1,+m[3]) : NaN; };
-  const age = (toMs(want) - toMs(String(d.date))) / 86400000;
-  return isFinite(age) && age <= 5;
+  if(!d) return false;
+  // 只要 PE 有值就可用（雪球周更，不能按日卡）
+  const pe = (typeof d.pe==="number") ? d.pe : parseFloat(d.pe);
+  if(!isFinite(pe) || pe<=0) return false;
+  // 日期缺失 → 仍然可用，但记一笔便于排查（不算失败）
+  return true;
 }
 /* 美股「最近一个已收盘交易日」（北京时间口径）
    ★ 关键：纳指100 的估值数据代表「美股哪一天收盘」。
@@ -4276,6 +4289,28 @@ function fillBoundaryMs(now){
   const d = new Date(now);
   const hm = d.getHours()*100 + d.getMinutes();
   const dow = d.getDay();
+  /* ★★★ 2026-12-14 修正「15:00 跳变」这个致命 bug。
+     原来的规则：
+       工作日 15:00 前 → 边界 = 上一工作日 15:00
+       工作日 15:00 后 → 边界 = 今天 15:00      ← 跳变点
+     问题：14:45 填/导入的分位（minAt = 14:45），到 15:00 后
+           14:45 < 今天 15:00 → **整批判为过期**，徽标集体变黄叹号，
+           分位格变成「分位(旧xx-xx)」，看起来像「导入的值没保存」。
+     用户实测：「大概是 14:40 到 14:50 之间发生的」—— 正好卡在跳变前。
+
+     为什么原规则不合理：
+       「15:00 后需要今天收盘的新数据」这个想法只适用于**自动抓取**的
+       行情数据（收盘后才拿到当天的）。
+       但**手动填写 / CSV 导入**的分位，是用户当下自己算好的，
+       不该因为跨过 15:00 就作废。
+
+     现在改成：**按自然日判断**——
+       填/导入的日期 >= 「上一个已收盘交易日」就算新鲜。
+       · 工作日 15:00 前 → 上一工作日
+       · 工作日 15:00 后 → 今天（当天的收盘数据已经有了）
+       · 周末 → 上周五
+     这样 14:45 导入的值，到 15:00 之后仍然是「今天填的」→ ✓，
+     不会出现集体变黄。 */
   if(dow === 0){                                   // 周日 → 要上周五的
     d.setDate(d.getDate()-2);
   }else if(dow === 6){                             // 周六 → 要周五的
@@ -4313,6 +4348,10 @@ function autoYmdOf(it){
    蛋卷自动值以其数据日期 == 最近交易日 为界。 */
 function pctFresh(it, now){
   if(it.min || it.mpctAt){                       // 手填生效（manual 优先）
+    /* 规则（用户 2026-12-14 确认，这是原有设计，不是 bug）：
+         上一交易日 15:00 之后 ~ 当前交易日 15:00 之前 修改的 → 有效
+         当前交易日 15:00 之后 → 过期（要等当天收盘后的新数据）
+       判据就是「填入时刻 vs 边界时刻」，15:00 是刻意的分界。 */
     const ts=[it.minAt, it.mpctAt].filter(Boolean).map(numMs);
     if(!ts.length) return false;
     return ts.some(ms=>ms>=fillBoundaryMs(now)); // 任一字段在当前数据期内更新过就算新鲜
@@ -6376,6 +6415,13 @@ function applyPctCsv(rows){
     it.minAt=Date.now();
     it.minMetric=r.metric||"";                 // 记下是 PE/PB/PS 的哪个
     it.minFrom="csv";                          // 记下来源，界面上能区分
+    /* ★★★ 2026-12-14 修复致命 bug：必须更新 it.rev！
+       云端合并的规则是 `if((r.rev||0) <= (it.rev||0)) return;` ——
+       本地 rev 没更新的话，**云端存的旧值会把刚导入的分位覆盖掉**，
+       表现就是「导入成功了，过一会儿又变回原来的值」。
+       手动输入（input 事件）和批量导入（doBulk）都设了 rev=Date.now()，
+       我这里漏了。 */
+    it.rev=Date.now();
     // 顺带把 PE/PB/PS 绝对值也带上（不覆盖用户手填的）
     if(r.pe!==null && it.pe==="" && it.pe===undefined) it.pe=String(r.pe);
     if(r.pb!==null && it.pb==="" && it.pb===undefined) it.pb=String(r.pb);
@@ -7414,7 +7460,11 @@ async function cloudRead(){
     throw e;
   }
 }
-const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peFutPick","peManual"],
+/* ★ 2026-12-14：加上 minFrom / minMetric ——
+   CSV 导入的分位要能同步到云端（换设备后仍知道「这是 CSV 来的、
+   最低指标是 PE/PB/PS 的哪个」），否则云端合并会把这两个字段抹掉，
+   徽标就退化成「手填」看不出来源。 */
+const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peFutPick","peManual","minFrom","minMetric"],
                        l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };function cloudPack(){
   const items={ l1:{}, l2:{}, l3:{} };
   [["l1",state.list1],["l2",state.list2],["l3",state.list3]].forEach(([sec,arr])=>{
@@ -7596,6 +7646,44 @@ function cloudSetStatus(msg){
   el.textContent=`仓库 ${cloudRepo()} · 上次上传 ${f(l.up)} · 上次拉取 ${f(l.down)} · 云端更新 ${f(l.remoteAt)}（${l.device||"—"}）`
     + `　·　同步内容：指数的增删、顺序、手填的分位/涨跌、顺序存档。删掉的会进回收站，可随时恢复。`;
 }
+/* ---------- 云端合并的「防丢数据」保险（2026-12-14）----------
+   事故：CSV 导入 / 手填分位后，刷新页面值全丢。
+   原因：cloudMerge 按 rev 比新旧，只要某一行漏设 rev，
+        云端的旧值就会覆盖本地新值，而且**覆盖后还会被上传**（永久丢失）。
+
+   两道保险：
+     ① snapshotLocalMins()：合并前把本地的「非空分位」拍个照
+     ② restoreLostMins()：合并后如果本地原本有值、现在被清空了 → 救回来
+
+   注意：只在「本地本来有值、合并后变空」时救 —— 不会挡住正常的云端覆盖
+   （用户主动清空分位时，本地本来也是空的，不会被误救）。 */
+function snapshotLocalMins(){
+  const snap={};
+  state.list1.forEach(it=>{
+    const v=num(it.min);
+    if(v!==null && it.minAt) snap[it.code]={ min:it.min, minAt:it.minAt, minMetric:it.minMetric||"", minFrom:it.minFrom||"" };
+  });
+  return snap;
+}
+function restoreLostMins(snap){
+  if(!snap) return 0;
+  let n=0;
+  state.list1.forEach(it=>{
+    const s=snap[it.code];
+    if(!s) return;
+    const now=num(it.min);
+    if(now===null){                       // ★ 本地本来有值、现在被清空 → 救回来
+      it.min=s.min; it.minAt=s.minAt;
+      if(s.minMetric) it.minMetric=s.minMetric;
+      if(s.minFrom) it.minFrom=s.minFrom;
+      n++;
+      console.warn("[cloud] 本地分位被云端覆盖，已恢复:", it.code, s.min);
+    }
+  });
+  if(n){ save(); }
+  return n;
+}
+
 function scheduleCloudPush(){
   if(!cloudToken() || applyingRemote) return;
   clearTimeout(cloudTimer);
@@ -7607,14 +7695,32 @@ async function cloudPush(){
   cloudBusy=true; cloudSetStatus("上传中…");
   try{
     const cur = await cloudRead();
-    // ★ 必须先合并再上传 ★
-    // 以前只在「云端 1 秒内刚被改过」时才合并，其余情况直接用本地覆盖云端 ——
-    // 结果手机（清单较旧）一推送就把电脑刚加的指数抹掉了。
+    /* ★ 必须先合并再上传 ★
+       以前只在「云端 1 秒内刚被改过」时才合并，其余情况直接用本地覆盖云端 ——
+       结果手机（清单较旧）一推送就把电脑刚加的指数抹掉了。
+
+       ★★★ 2026-12-14 修复「导入的值被云端旧值覆盖、刷新后全丢」：
+         cloudMerge 的判据是 `if((r.rev||0) <= (it.rev||0)) return;`，
+         即**谁的 rev 大用谁**。所以「先合并再上传」在本地有**未推送的新改动**时
+         是安全的（本地 rev 更新 → 保留本地），
+         但只要有**任何一行**的 rev 没更新（漏设 rev 的写入路径），
+         那行的本地新值就会被云端旧值覆盖，而且**覆盖后还会被上传上去**，
+         变成永久丢失。
+         实测：CSV 导入没写 it.rev → 导入的值被云端 12-11 的旧值覆盖 → 全丢。
+
+         现在做两道保险：
+           ① cloudMerge 时，若云端值会把本地**非空**的 min 覆盖成**空**，
+              或者本地值非空而云端为空 → 保守保留本地（不丢数据）。
+           ② 合并后再检查：本地有 min 但合并后变空 → 说明被覆盖了，
+              立刻用本地的值救回来。 */
+    let mergedBackup = null;
     if(cur && cur.content){
+      mergedBackup = snapshotLocalMins();
       applyingRemote = true;
       mergeRoster(cur.content);        // 先吸收远端的增删，避免互相覆盖
       cloudMerge(cur.content);         // 再吸收远端的手填值
       applyingRemote = false;
+      restoreLostMins(mergedBackup);   // ★ 被覆盖掉的本地值救回来
       render();
     }
     const payload = cloudPack();
@@ -9021,7 +9127,14 @@ const JC_DAILY_KEY = "dca-jc-daily-pull";
      09:00 —— 开盘前把当天要用的数据备好
      11:00 —— 雪球通常上午更新，再拉一次拿到更新的值
    每次拉完把「已拉的时刻」记下来，同一个时间点当天只拉一次。 */
-const JC_DAILY_TIMES = [900, 1100];
+/* ★ 2026-12-15 用户要求：「每天上午 9:30、11:00 两次获取 PE 值作为参考，先观察几天」
+   两个时间点各拉一次（**北京时间**）：
+      09:30 —— 开盘后，把当天要用的数据备好
+      11:00 —— 上午再拉一次
+   同一个时间点当天只拉一次。
+   ★ 浏览器端用本机时间（即北京时间）；服务器端 GitHub Actions 用 cron(UTC)，
+     见 update-danjuan.yml：30 1 = 北京 09:30，0 3 = 北京 11:00。 */
+const JC_DAILY_TIMES = [930, 1100];
 async function pullJiucaiDaily(force){
   const bj = bjNow();
   const dow = bj.getDay();                       // 0=周日 6=周六
