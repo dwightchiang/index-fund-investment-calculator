@@ -59,8 +59,11 @@ ok("★ ★ min_pct = min(PE, PB)，不含 PS",
    `min=${it.min_pct} pe=${it.pe_pct} pb=${it.pb_pct} ps=${it.ps_pct}`);
 eq("★ min_which 是 PE 或 PB（不是 PS）", ["PE","PB"].includes(it.min_which), true);
 eq("★ pcts 里只有 PE/PB 两项（不含 PS）", Object.keys(it.pcts || {}).sort(), ["PB","PE"]);
-ok("★ PE/PB 绝对值来自蛋卷", Math.abs(it.pe - 17.0012) < 0.01 || Math.abs(it.pe - 17.02) < 0.1,
-   String(it.pe));
+// 蛋卷数值每天变，不硬编码具体值；校验「是个合理的 PE/PB」即可
+ok("★ PE/PB 绝对值来自蛋卷（合理区间）",
+   typeof it.pe === "number" && it.pe > 0 && it.pe < 200
+   && typeof it.pb === "number" && it.pb > 0 && it.pb < 50,
+   `PE=${it.pe} PB=${it.pb}`);
 
 // ============ ④ 优先级：蛋卷不许被 baifenwei 覆盖 ============
 console.log("\n--- ④ 覆盖顺序 ---");

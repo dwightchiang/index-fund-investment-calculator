@@ -587,7 +587,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-15a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-15b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3939,6 +3939,103 @@ function peFutPctOf(it){
   return (AH.futByClose ?? null);
 }
 /* PE 阶梯计算本体。返回 { peRaw, futPct, pe, tier, tierLabel, coef, amount, ... } */
+/* ==========================================================================
+   纳指100 日线（用于把「周更的雪球 PE」推到目标交易日）—— 2026-12-15
+   --------------------------------------------------------------------------
+   用户要求（原话）：
+     「从获取到的PE，比如今天是15日，理论上获取到的是14日的PE；
+       如果今天是12月21日（下周一），理论上要获取12月19日（本周五）的PE，
+       现在只有12月14日的PE，那就得获取12月14日的PE，
+       按顺序算上15、16、17、18、19日的涨跌，计算出来实际的19日的PE，
+       再根据当日（21号）纳指期货的涨跌算出校正PE」
+
+   数据源：东财日线（**浏览器可直连**，响应头 Access-Control-Allow-Origin: *）
+     https://push2his.eastmoney.com/api/qt/stock/kline/get
+       ?secid=100.NDX100&klt=101&fqt=0&lmt=20&fields1=f1,f2,f3&fields2=f51,f53,f59
+     → klines: ["2026-12-14,25951.63,-1.37", ...]  日期,收盘,涨跌%
+
+   ★ 为什么用 100.NDX100 而不是 100.NDX：
+     东财的 100.NDX 是「纳斯达克综合指数」(IXIC, 23308)，
+     100.NDX100 才是「纳斯达克100」(NDX, 25951.63)。
+     实测 12-09 收盘 26852.44，与腾讯 usNDX 完全一致。
+   ========================================================================== */
+const NDX_DAILY = {
+  at: 0,                 // 上次拉取时间
+  items: {},             // { "YYYY-MM-DD": 涨跌% }
+};
+const NDX_DAILY_KEY = "dca-ndx-daily";
+const NDX_DAILY_MS  = 10*60*1000;   // 10 分钟内不重复拉
+
+function ndxDailyLoadCache(){
+  try{
+    const c=JSON.parse(localStorage.getItem(NDX_DAILY_KEY)||"null");
+    if(c && c.at && c.items && Object.keys(c.items).length){
+      NDX_DAILY.at=c.at; NDX_DAILY.items=c.items;
+    }
+  }catch(e){}
+}
+async function loadNdxDaily(force){
+  ndxDailyLoadCache();
+  if(!force && Date.now()-(NDX_DAILY.at||0) < NDX_DAILY_MS
+     && Object.keys(NDX_DAILY.items||{}).length) return true;
+  try{
+    const u="https://push2his.eastmoney.com/api/qt/stock/kline/get"
+      + "?secid=100.NDX100&klt=101&fqt=0&lmt=20&end=20500101"
+      + "&fields1=f1,f2,f3&fields2=f51,f53,f59&_="+Date.now();
+    const r=await fetchWithTimeout(u, 12000);
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const j=await r.json();
+    const kl=(j && j.data && j.data.klines) || [];
+    if(!kl.length) throw new Error("日线为空");
+    const items={};
+    kl.forEach(line=>{
+      const p=String(line).split(",");
+      if(p.length>=3){
+        const day=p[0], pct=parseFloat(p[2]);
+        if(/^\d{4}-\d{2}-\d{2}$/.test(day) && isFinite(pct)) items[day]=pct;
+      }
+    });
+    NDX_DAILY.items=items;
+    NDX_DAILY.at=Date.now();
+    try{ localStorage.setItem(NDX_DAILY_KEY, JSON.stringify({at:NDX_DAILY.at, items})); }catch(e){}
+    console.log("[ndx] 日线已更新", Object.keys(items).length, "天，最新:", Object.keys(items).sort().pop());
+    return true;
+  }catch(e){
+    console.warn("[ndx] 日线拉取失败:", e && e.message || e);
+    return Object.keys(NDX_DAILY.items||{}).length>0;   // 有旧缓存也算可用
+  }
+}
+
+/* PE 日期 → 目标交易日，按日涨跌累乘。
+   参数：
+     basePe   雪球给的 PE
+     isManual 手填 PE（手填的不做日线调整 —— 用户自己填的就是他要的值）
+   返回 { ok, ratio, days, from, to }
+     ratio = Π(1 + pct/100)，区间为空时 = 1
+   ★ PE 日期之后（不含当天）到目标交易日（含当天）的每个交易日都乘一遍。 */
+function peAdjustToTarget(basePe, isManual){
+  const dj=((typeof DANJUAN!=="undefined" && DANJUAN.items)||{}).NDX;
+  const peDay = dj && dj.date ? String(dj.date) : "";
+  if(isManual || !peDay) return { ok:false, reason:"no-date" };
+  // 目标 = 最近一个已收盘的美股交易日
+  const to = (typeof usLastClosedYmd==="function") ? usLastClosedYmd() : "";
+  if(!to) return { ok:false, reason:"no-target" };
+  if(peDay >= to) return { ok:true, ratio:1, days:0, from:peDay, to };   // 已经是最新
+  const items = NDX_DAILY.items || {};
+  if(!Object.keys(items).length) return { ok:false, reason:"no-daily" };
+
+  const days = Object.keys(items)
+    .filter(d => d > peDay && d <= to)
+    .sort();
+  if(!days.length) return { ok:false, reason:"no-range" };
+  // 缺数据就别硬算：目标日那天必须有一条日线，否则说明日线还没更新到
+  if(!items[to]) return { ok:false, reason:"daily-not-ready", days:days.length };
+
+  let ratio = 1;
+  days.forEach(d=>{ ratio *= (1 + items[d]/100); });
+  return { ok:true, ratio, days:days.length, from:peDay, to };
+}
+
 function calcPE(it){
   const peRaw = jcPeRaw(it);
   // 手填 PE 优先（行内 ⚙ 里 peManual），方便你按自己的数试
@@ -3951,13 +4048,41 @@ function calcPE(it){
             : ((typeof jcPeSrc==="function") ? jcPeSrc(it) : ""),
     futPct:null, pe:null, tier:null, tierLabel:"", coef:0,
     amount:0, tag:"off", text:"", ah:null, ahAdj:0,
+    /* ★ 2026-12-15：攒出来的调整量（雪球周更 → 用日涨跌把旧 PE 推到目标交易日） */
+    ndxAdj:null, ndxDays:0, ndxFrom:"", ndxTo:"",
   };
   if(basepe===null) { o.text = "PE 暂无数据"; return o; }
 
+  /* ★★★ 2026-12-15 用户要求：雪球 PE 是一周才更新一次，不能直接用。
+     原话：
+       「从获取到的PE，比如今天是15日，理论上获取到的是14日的PE；
+         如果今天是12月21日（下周一），理论上要获取12月19日（本周五）的PE，
+         现在只有12月14日的PE，那就得获取12月14日的PE，
+         按顺序算上15、16、17、18、19日的涨跌，计算出来实际的19日的PE，
+         再根据当日（21号）纳指期货的涨跌算出校正PE，
+         按公式进入定投金额的计算。」
+
+     实现：
+       PE_目标 = PE_雪球 × Π(1 + 每日涨跌%)    ← 从 PE 日期之后，累到「最近已收盘美股交易日」
+       PE_校正 = PE_目标 × (1 + 期货涨跌%)      ← 原有的期货校正
+     区间为空（PE 就是目标交易日的）→ 不调整。
+     拿不到日线 → ndxAdj 保持 null，退回原来的「直接乘期货」。 */
+  const adj = (typeof peAdjustToTarget === "function")
+    ? peAdjustToTarget(basepe, !!(manualPe!==null&&manualPe>0))
+    : null;
+  let peBase2 = basepe;
+  if(adj && adj.ok && adj.ratio !== 1){
+    peBase2 = basepe * adj.ratio;
+    o.ndxAdj = adj.ratio;
+    o.ndxDays = adj.days;
+    o.ndxFrom = adj.from;
+    o.ndxTo = adj.to;
+  }
+
   const fut = peFutPctOf(it);
   o.futPct = fut;
-  // 修正 PE = PE × (1 + 期货涨跌%)
-  const pe = (fut===null) ? basepe : basepe*(1+fut/100);
+  // 修正 PE = (调整后的 PE) × (1 + 期货涨跌%)
+  const pe = (fut===null) ? peBase2 : peBase2*(1+fut/100);
   o.pe = Math.round(pe*100)/100;
 
   if(pe>=PE_TOP){ o.text = `PE ${o.pe} ≥ ${PE_TOP}，不投`; return o; }
@@ -3969,7 +4094,8 @@ function calcPE(it){
   o.base = Math.round((PE_TOP-pe)*100)/100;
   o.amount = Math.round((PE_TOP-pe)*o.coef*100)/100;   // 直接是元，不乘单位
   o.tag = o.amount>0 ? "hit" : "off";
-  o.text = `${o.tierLabel}档 ×${o.coef}` + (fut!==null ? ` · 期货${fut>=0?"+":""}${fut.toFixed(2)}%` : "");
+  o.text = `${o.tierLabel}档 ×${o.coef}` + (fut!==null ? ` · 期货${fut>=0?"+":""}${fut.toFixed(2)}%` : "")
+         + (o.ndxDays ? ` · 日累计${o.ndxDays}天${o.ndxAdj>=1?"+":""}${((o.ndxAdj-1)*100).toFixed(2)}%` : "");
   return o;
 }
 /* 当前行该用哪套算法 */
@@ -9013,7 +9139,7 @@ render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
 // ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：
 //   开盘打开页面就拉，不等 11:30。拿不到会自己直连源站补。
-Promise.all([loadPercentiles(), loadBaifenwei(), loadDanjuan()]).then(()=>{
+Promise.all([loadPercentiles(), loadBaifenwei(), loadDanjuan(), loadNdxDaily()]).then(()=>{
   cleanupPollutedLast();
   render();
 });

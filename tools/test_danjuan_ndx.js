@@ -59,7 +59,7 @@ console.log("\n--- ④ 页面接线 ---");
 ok("★ 有 DANJUAN 状态声明", /let DANJUAN\s*=\s*\{/.test(html));
 ok("★ 有 loadDanjuan 函数", html.includes("async function loadDanjuan"));
 ok("★ 有 isDanjuanFresh 新鲜度判断", html.includes("function isDanjuanFresh"));
-ok("★ 启动时并行加载", /loadBaifenwei\(\), loadDanjuan\(\)\]\)/.test(html));
+ok("★ 启动时并行加载", /loadBaifenwei\(\), loadDanjuan\(\), loadNdxDaily\(\)\]\)/.test(html));
 ok("★ 读 data/danjuan.json", html.includes('data/danjuan.json'));
 ok("★ effPct 里雪球优先（且**不再用韭圈儿**）",
    /num\(it\.pe\) \?\? dPe \?\? bMin/.test(html) && !/jPe/.test(html));
