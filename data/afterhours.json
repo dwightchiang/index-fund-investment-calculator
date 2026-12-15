@@ -219,12 +219,28 @@
    "ndx_pct": 1.28,
    "qiv_post": -1.28,
    "fut_post": 0.0615,
+   "next_date": "2026-12-14",
+   "next_pct": -1.37,
+   "fut_same_day": true,
+   "qiv_same_day": true,
+   "qiv_date_norm": "2026-12-11"
+  },
+  {
+   "at": "2026-12-15 19:17:36",
+   "qiv_pct": 0.0,
+   "qiv_date": "12/14/2026",
+   "qqq_post": null,
+   "fut_raw": -0.1099,
+   "ndx_date": "2026-12-14",
+   "ndx_pct": -1.37,
+   "qiv_post": 1.37,
+   "fut_post": 1.2601,
    "next_date": "",
    "next_pct": null,
    "fut_same_day": true,
    "qiv_same_day": true,
-   "qiv_date_norm": "2026-12-11"
+   "qiv_date_norm": "2026-12-14"
   }
  ],
- "updated": "2026-12-12 14:59:47"
+ "updated": "2026-12-15 19:17:36"
 }
