@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-16T11:52:51+08:00",
+ "updated": "2026-12-16T20:03:43+08:00",
  "source": "baifenwei.com（PE/PB/PS 近 10 年百分位）",
  "basis": "min_pct = min(pe_pct, pb_pct, ps_pct)，定投公式用它当「最低分位」",
  "items": {
@@ -7,25 +7,25 @@
    "name": "恒生科技",
    "code": "HSTECH",
    "src": "https://baifenwei.com/index/hstech/",
-   "pe": 17.1711,
-   "pb": 1.9942,
-   "pe_pct": 2.97,
-   "pb_pct": 3.03,
-   "date": "2026-12-14",
+   "pe": 17.0856,
+   "pb": 1.9843,
+   "pe_pct": 2.71,
+   "pb_pct": 2.71,
+   "date": "2026-12-15",
    "dj_src": "https://danjuanfunds.com/djapi/index_eva/detail/HKHSTECH",
-   "dj_date": "2026-12-14",
-   "ps_pct": 1.8,
-   "point": 3632.82,
+   "dj_date": "2026-12-15",
+   "ps_pct": 1.6,
+   "point": 3596.52,
    "hist_n": 328,
    "prev_date": "2026-12-09",
-   "ps": 1.33,
+   "ps": 1.32,
    "date_from": "danjuan",
    "pct_mode": "danjuan",
-   "min_pct": 2.97,
+   "min_pct": 2.71,
    "min_which": "PE",
    "pcts": {
-    "PE": 2.97,
-    "PB": 3.03
+    "PE": 2.71,
+    "PB": 2.71
    }
   }
  },
