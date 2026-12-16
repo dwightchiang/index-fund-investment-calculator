@@ -587,7 +587,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-15b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-16a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5421,6 +5421,29 @@ function render(){
     setTimeout(()=>{ progPending=false; if(!progTimer) renderSoon(); }, 600);
     return;
   }
+  /* ★★★ 2026-12-16 修复「详情文字选不全 / 选全了又变成没选择」。
+     用户实测：纳指100 的「状态」那段（原始 PE / 修正 PE / 档位 / 算式）
+     拖选时很难选全，好不容易选上又立刻消失。
+
+     原因：重绘是 `box.innerHTML = html1` **整块替换** DOM。
+     用户拖选文字的过程中，只要触发一次 render（60 秒自动刷新、行情更新、
+     后台补全…），整个 DOM 重建 → 浏览器把选区丢掉 → 表现为"选了又没了"。
+     拖动排序（drag）、下拉（select）、输入框焦点之前都保护过，唯独漏了「选中文字」。
+
+     这里补上：如果当前有**非空选区**、且落在列表区域内 → 跳过本次重绘，
+     等用户松手/取消选择后再画（selectionchange 会重新触发 renderSoon）。 */
+  try{
+    const sel = window.getSelection && window.getSelection();
+    if(sel && !sel.isCollapsed && String(sel).trim()){
+      const node = sel.anchorNode;
+      const el = node && (node.nodeType === 1 ? node : node.parentElement);
+      if(el && el.closest && el.closest("#list1,#list2,#list3")){
+        progPending = true;
+        setTimeout(()=>{ progPending=false; if(!progTimer) renderSoon(); }, 800);
+        return;
+      }
+    }
+  }catch(e){}
   // 重绘前记住焦点输入框，重绘后恢复 —— 打字永远不被行情刷新打断
   const ae=document.activeElement;
   const fi=(ae && ae.dataset && ae.dataset.id)
@@ -6823,6 +6846,20 @@ function renderSoon(){
       setTimeout(()=>{ progPending=false; if(!progTimer) renderSoon(); }, 1200);
       return;
     }
+    /* ★ 2026-12-16：用户正在**选中文字**时也别重画（否则选区被清掉，
+       表现为「详情文字选不全 / 选全了又没了」）。 */
+    try{
+      const sel = window.getSelection && window.getSelection();
+      if(sel && !sel.isCollapsed && String(sel).trim()){
+        const node = sel.anchorNode;
+        const el = node && (node.nodeType === 1 ? node : node.parentElement);
+        if(el && el.closest && el.closest("#list1,#list2,#list3")){
+          progPending=true;
+          setTimeout(()=>{ progPending=false; if(!progTimer) renderSoon(); }, 1200);
+          return;
+        }
+      }
+    }catch(e){}
     progPending=false;
     render();
   }, 200);
@@ -7861,6 +7898,12 @@ async function cloudPull(){
   try{
     const cur = await cloudRead();
     if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return; }
+    /* ★★★ 2026-12-15：cloudPull 同样要拍快照 + 救回被覆盖的值。
+       实测事故（12-14）：CSV 导入/手填的分位，刷新页面后全丢。
+       根因是 cloudMerge 按 rev 比新旧，云端 rev 更大就覆盖本地。
+       cloudPush 已经加了保护，但 **cloudPull 每 60 秒跑一次**，
+       才是覆盖最频繁的路径 —— 这里必须同样保护。 */
+    const mergedBackup = snapshotLocalMins();
     applyingRemote = true;
     // ① 清单本身（增删）：并集 + tombstone，先做这个，后面的字段合并才有对象可合并
     let n = mergeRoster(cur.content);
@@ -7895,10 +7938,18 @@ async function cloudPull(){
       if(state.trash.length!==before) n++;
     }
     applyingRemote = false;
+    /* ★ 2026-12-16：被云端覆盖掉的本地分位救回来
+       （本地本来有值、合并后变空 → 说明是云端旧值覆盖了，恢复本地） */
+    const rescued = restoreLostMins(mergedBackup);
     cloudErr="";
     state.cloudLast = Object.assign({}, state.cloudLast,
       { down:Date.now(), remoteAt:cur.content.updatedAt, device:cur.content.device });
     save();
+    if(rescued){
+      render();
+      cloudSetStatus(`⚠️ 本地有 ${rescued} 个分位被云端覆盖，已恢复（云端存档可能过期，建议检查）`);
+      return;
+    }
     if(n){ render(); cloudSetStatus(`已从云端应用 ${n} 项更新（手填值/顺序/存档，来自 ${cur.content.device||"其他设备"}）`); }
     else cloudSetStatus();
   }catch(e){

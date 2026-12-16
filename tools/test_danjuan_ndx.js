@@ -84,7 +84,12 @@ const wf = fs.readFileSync(".github/workflows/update-danjuan.yml", "utf8");
 ok("★ 有 update-danjuan.yml", !!wf);
 ok("★ 调用抓取脚本", wf.includes("python tools/fetch_danjuan_ndx.py"));
 ok("★ 提交 data/danjuan.json", wf.includes("git add data/danjuan.json"));
-ok("★ 有两个定时（9点/11点）", (wf.match(/- cron:/g) || []).length === 2);
+/* ★ 2026-12-16：主时刻 9:30 / 11:00 各配一个备份时刻
+   （GitHub cron 会随机跳过，多几个时间点提高容错）→ 共 4 个 */
+ok("★ 有 4 个定时（9:30/10:00/11:00/11:30，后两个是备份）",
+   (wf.match(/- cron:/g) || []).length === 4);
+ok("★ 主时刻 9:30（UTC 01:30）", wf.includes('"30 1 * * 1-5"'));
+ok("★ 主时刻 11:00（UTC 03:00）", wf.includes('"0 3 * * 1-5"'));
 ok("★ 说明写明了改用雪球的理由", wf.includes("滞后"));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
