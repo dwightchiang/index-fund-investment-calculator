@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16 13:53:02",
+  "generated_at": "2026-12-17 07:29:28",
   "source": "https://danjuanfunds.com/djapi/index_eva/detail/NDX",
   "items": {
     "NDX": {
@@ -7,11 +7,11 @@
       "code": "NDX",
       "src": "https://danjuanfunds.com/djapi/index_eva/detail/NDX",
       "source": "danjuan",
-      "pe": 23.8914,
-      "pb": 7.4294,
-      "pe_pct": 5.92,
-      "pb_pct": 47.6,
-      "date": "2026-12-15"
+      "pe": 24.2535,
+      "pb": 7.542,
+      "pe_pct": 7.8,
+      "pb_pct": 48.84,
+      "date": "2026-12-16"
     }
   }
 }
