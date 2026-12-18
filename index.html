@@ -425,6 +425,12 @@
         <button class="mini" id="btnCloudClear">清除</button>
         <button class="mini" id="btnCloudNow">立即同步</button>
         <p class="note" id="cloudStatus"></p>
+        <!-- ★ 2026-12-18：清缓存后怎么恢复（用户问过） -->
+        <p class="note" style="font-size:11px;line-height:1.7;color:#64748b;margin-top:4px">
+          清除浏览器缓存后，本地存的 token 会丢 →<b>重新粘贴一次 token</b>，
+          点「保存 token」再点「立即同步」，清单 / 顺序 / 分位 / 记录 / <b>各项设置</b>都会自动恢复
+          （云端存档在 GitHub 仓库里，不会因为清缓存而丢）。
+        </p>
       </div>
       <input type="file" id="fileImport" accept=".json" hidden>
       <p class="note" id="cleanupHint" style="color:var(--amber);margin-top:6px"></p>
@@ -587,7 +593,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-16a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-18a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -7283,9 +7289,15 @@ function b64dec(s){
   return new TextDecoder().decode(bytes);
 }
 function packState(){
+  /* ★ 2026-12-18 升到 v3：
+     v2 只存了 name/code/min/unit/pe/pb/mpct/minAt/mpctAt/rev，
+     **漏了行内的 peManual / peFutPick / ahPick / minFrom / minMetric**
+     （手填 PE、期货口径、盘后源选择）—— 换设备/清缓存后这些设置会丢。
+     v3 补上，并加入全局设置项（packSettings）。 */
   const o={
-    v:2,
-    l1:state.list1.map(x=>[x.name,x.code,x.min??"",x.unit??10,x.pe??"",x.pb??"",x.mpct??"",x.minAt??"",x.mpctAt??"",x.rev||0]),
+    v:3,
+    l1:state.list1.map(x=>[x.name,x.code,x.min??"",x.unit??10,x.pe??"",x.pb??"",x.mpct??"",x.minAt??"",x.mpctAt??"",x.rev||0,
+                           x.peManual??"", x.peFutPick??"", x.ahPick??"", x.minFrom??"", x.minMetric??""]),
     l2:state.list2.map(x=>[x.name,x.code,x.high??"",x.unit??1,x.manual??"",x.rev||0,x.mpct2??""]),
     l3:state.list3.map(x=>[x.name,x.code,x.pe??"",x.pb??"",x.rev||0])
   };
@@ -7297,6 +7309,9 @@ function packState(){
   if(state.orderSnaps && state.orderSnaps.length) o.os=state.orderSnaps;
   if(state.orderVer) o.ov=state.orderVer;
   if((state.trash||[]).length) o.tx=state.trash.slice(0,100);
+  /* v3：全局设置（严格/兜底、分位口径、算法、OCR、开关…） */
+  const st = (typeof packSettings === "function") ? packSettings() : {};
+  if(Object.keys(st).length) o.st = st;
   return o;
 }
 function unpackState(o){
@@ -7328,6 +7343,17 @@ function unpackState(o){
     if(o.ov) st.orderVer=o.ov;
     if(Array.isArray(o.tx)) st.trash=o.tx;
   }
+  /* ★ v3（2026-12-18）：行内的手填 PE / 期货口径 / 盘后源 / 分位来源 */
+  if(v>=3){
+    st.list1.forEach((x,i)=>{ const a=o.l1[i]||[];
+      if(a[10]!==undefined && a[10]!=="") x.peManual=a[10];
+      if(a[11]) x.peFutPick=a[11];
+      if(a[12]) x.ahPick=a[12];
+      if(a[13]) x.minFrom=a[13];
+      if(a[14]) x.minMetric=a[14];
+    });
+    if(o.st && typeof o.st==="object") st._settings=o.st;   // 由调用方 applySettings
+  }
   return st;
 }
 function makeSyncCode(){ return b64enc(JSON.stringify(packState())); }
@@ -7337,9 +7363,23 @@ function applySync(text){
   catch(e){ alert("同步码无效，检查是否粘全"); return false; }
   if(!o || !o.l1){ alert("同步码内容不对"); return false; }
   state=unpackState(o);
+  /* ★ 2026-12-18 v3：同步码里带的设置项一并应用。
+     同步码是用户**主动导入**的 → onlyIfEmpty=false，直接覆盖。 */
+  if(state._settings){
+    const sn = (typeof applySettings === "function") ? applySettings(state._settings, false) : 0;
+    delete state._settings;
+    if(sn) console.log("[sync] 已恢复", sn, "项设置");
+  }
   save(); render(); updateFilters1();
   $("#proxyInput").value=state.proxy||"";
   $("#pctUrlInput").value=state.pctUrl||"";
+  /* 设置相关的按钮状态也要同步（否则界面还显示旧的高亮） */
+  try{ if(typeof syncDcaModeBtns==="function") syncDcaModeBtns(); }catch(e){}
+  try{ if(typeof syncPctModeBtns==="function") syncPctModeBtns(); }catch(e){}
+  try{ if(typeof syncOcrEngineBtns==="function") syncOcrEngineBtns(); }catch(e){}
+  try{ if(typeof syncOcrRegionSel==="function") syncOcrRegionSel(); }catch(e){}
+  try{ if(typeof syncAHBtn==="function") syncAHBtn(); }catch(e){}
+  try{ if(typeof syncYWBtn==="function") syncYWBtn(); }catch(e){}
   scheduleCloudPush();                        // 同步码带来的手填值也推到云端
   probeAPI().then(()=>refreshQuotes("all", true));
   return true;
@@ -7620,7 +7660,53 @@ async function cloudRead(){
    最低指标是 PE/PB/PS 的哪个」），否则云端合并会把这两个字段抹掉，
    徽标就退化成「手填」看不出来源。 */
 const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peFutPick","peManual","minFrom","minMetric"],
-                       l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };function cloudPack(){
+                       l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };
+
+/* ---------- 设置项的打包/恢复（2026-12-18）----------
+   用户：「有没有机制保存当前的顺序、设置？浏览器缓存清空了，就没法使用吗？」
+   → 清单/顺序/手填值本来就有云端备份；这次把**设置开关**也一起存。
+
+   哪些设置值得存：
+     dcaMode     严格 / 兜底（定投窗口判定）
+     pctMode     分位口径（蛋卷 PE/PB / 含 PS）
+     jcAlgo      PE 阶梯 / 分位档位（纳指100 算法）
+     ahOn        盘后加减总开关
+     yw          年数加权
+     sort        排序偏好
+     ocrEngine   OCR 引擎（自动/腾讯云/本地）
+     ocrRegion   OCR 访问点
+     proxy       代理地址（Worker）
+     pctUrl      分位数据地址
+
+   ★ 恢复原则：**本地没设过才用云端的**（本地有值就以本地为准）。
+     这样正常使用时不会被别的设备的设置覆盖；
+     清缓存后（本地全空）能完整恢复。 */
+const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl"];
+const SETTING_KEYS_BOOL = ["ahOn","yw"];
+
+function packSettings(){
+  const o = {};
+  SETTING_KEYS_STR.forEach(k=>{ if(state[k]!==undefined && state[k]!=="") o[k]=state[k]; });
+  SETTING_KEYS_BOOL.forEach(k=>{ if(state[k]!==undefined) o[k]=!!state[k]; });
+  return o;
+}
+function applySettings(remote, onlyIfEmpty){
+  if(!remote || typeof remote!=="object") return 0;
+  let n = 0;
+  SETTING_KEYS_STR.forEach(k=>{
+    if(remote[k]===undefined || remote[k]==="") return;
+    if(onlyIfEmpty && state[k]!==undefined && state[k]!=="") return;   // 本地有值 → 不动
+    state[k] = remote[k]; n++;
+  });
+  SETTING_KEYS_BOOL.forEach(k=>{
+    if(remote[k]===undefined) return;
+    if(onlyIfEmpty && state[k]!==undefined) return;
+    state[k] = !!remote[k]; n++;
+  });
+  return n;
+}
+
+function cloudPack(){
   const items={ l1:{}, l2:{}, l3:{} };
   [["l1",state.list1],["l2",state.list2],["l3",state.list3]].forEach(([sec,arr])=>{
     arr.forEach(it=>{
@@ -7669,7 +7755,13 @@ const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peF
            orderSnaps: state.orderSnaps||[],
            // 定投记录（「记为已投」存的）：按 id 去重合并，不会被别的设备覆盖掉
            recs: (state.recs||[]).slice(-800),
-           jcAlgo: state.jcAlgo||"pe" };
+           jcAlgo: state.jcAlgo||"pe",
+           /* ★★★ 2026-12-18 用户问「有没有机制保存当前的顺序、设置？
+              浏览器缓存清空了就没法用吗？」
+              → 原来云端只存清单/顺序/手填值，**设置开关不存**：
+                清缓存后要重新设「严格/兜底」「分位口径」「算法」「OCR 节点」「代理地址」…
+              现在把这些也一起打包，重填 token 即可全部恢复。 */
+           settings: packSettings() };
 }
 function mergeSnaps(a, b){
   const map=new Map();
@@ -7784,7 +7876,11 @@ function cloudMerge(remote){
     });
     if(added){ applied += added; sortRecs(); }
   }
-  if(remote.jcAlgo && !state.jcAlgo){ state.jcAlgo = remote.jcAlgo; }
+  if(remote.jcAlgo && !state.jcAlgo){ state.jcAlgo = remote.jcAlgo; applied++; }
+  /* ★ 2026-12-18：恢复设置开关（严格/兜底、分位口径、OCR 引擎、代理地址…）
+     onlyIfEmpty=true → 本地有值就不动，避免被别的设备覆盖。 */
+  const sn = (typeof applySettings === "function") ? applySettings(remote.settings, true) : 0;
+  if(sn) applied += sn;
   if(applied) save();
   return applied;
 }
@@ -7945,6 +8041,14 @@ async function cloudPull(){
     state.cloudLast = Object.assign({}, state.cloudLast,
       { down:Date.now(), remoteAt:cur.content.updatedAt, device:cur.content.device });
     save();
+    /* ★ 2026-12-18：设置项可能刚从云端恢复 → 把界面按钮的高亮同步一下
+       （否则开关是"兜底"但按钮还显示"严格"高亮）。 */
+    try{ if(typeof syncDcaModeBtns==="function") syncDcaModeBtns(); }catch(e){}
+    try{ if(typeof syncPctModeBtns==="function") syncPctModeBtns(); }catch(e){}
+    try{ if(typeof syncOcrEngineBtns==="function") syncOcrEngineBtns(); }catch(e){}
+    try{ if(typeof syncOcrRegionSel==="function") syncOcrRegionSel(); }catch(e){}
+    try{ if(typeof syncAHBtn==="function") syncAHBtn(); }catch(e){}
+    try{ if(typeof syncYWBtn==="function") syncYWBtn(); }catch(e){}
     if(rescued){
       render();
       cloudSetStatus(`⚠️ 本地有 ${rescued} 个分位被云端覆盖，已恢复（云端存档可能过期，建议检查）`);

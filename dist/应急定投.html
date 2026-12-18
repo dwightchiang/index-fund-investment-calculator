@@ -425,6 +425,12 @@
         <button class="mini" id="btnCloudClear">清除</button>
         <button class="mini" id="btnCloudNow">立即同步</button>
         <p class="note" id="cloudStatus"></p>
+        <!-- ★ 2026-12-18：清缓存后怎么恢复（用户问过） -->
+        <p class="note" style="font-size:11px;line-height:1.7;color:#64748b;margin-top:4px">
+          清除浏览器缓存后，本地存的 token 会丢 →<b>重新粘贴一次 token</b>，
+          点「保存 token」再点「立即同步」，清单 / 顺序 / 分位 / 记录 / <b>各项设置</b>都会自动恢复
+          （云端存档在 GitHub 仓库里，不会因为清缓存而丢）。
+        </p>
       </div>
       <input type="file" id="fileImport" accept=".json" hidden>
       <p class="note" id="cleanupHint" style="color:var(--amber);margin-top:6px"></p>
@@ -587,15 +593,15 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-16a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-18a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 
 /* ===== 应急模式：清单/分位/涨跌 全部内嵌，不请求任何网络 ===== */
 const EMERGENCY = true;
 const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
 const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
-const EMERGENCY_PCT = {"000300": {"pe": 13.2103, "pb": 1.3703, "pe_pct": 60.16, "pb_pct": 30.12, "min_pct": 30.12}, "SH000300": {"pe": 13.2103, "pb": 1.3703, "pe_pct": 60.16, "pb_pct": 30.12, "min_pct": 30.12}, "000905": {"pe": 25.9654, "pb": 1.9117, "pe_pct": 50.24, "pb_pct": 48.44, "min_pct": 48.44}, "SH000905": {"pe": 25.9654, "pb": 1.9117, "pe_pct": 50.24, "pb_pct": 48.44, "min_pct": 48.44}, "000852": {"pe": 35.8764, "pb": 1.9365, "pe_pct": 34.36, "pb_pct": 11.2, "min_pct": 11.2}, "SH000852": {"pe": 35.8764, "pb": 1.9365, "pe_pct": 34.36, "pb_pct": 11.2, "min_pct": 11.2}, "000016": {"pe": 11.9014, "pb": 1.2874, "pe_pct": 89.32, "pb_pct": 71.92, "min_pct": 71.92}, "SH000016": {"pe": 11.9014, "pb": 1.2874, "pe_pct": 89.32, "pb_pct": 71.92, "min_pct": 71.92}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 43.9249, "pb": 7.63, "pe_pct": 25.74, "pb_pct": 89.86, "min_pct": 25.74}, "SH000688": {"pe": 43.9249, "pb": 7.63, "pe_pct": 25.74, "pb_pct": 89.86, "min_pct": 25.74}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.1561, "pb": 0.8864, "pe_pct": 97.24, "pb_pct": 65.76, "min_pct": 65.76}, "SH000015": {"pe": 9.1561, "pb": 0.8864, "pe_pct": 97.24, "pb_pct": 65.76, "min_pct": 65.76}, "000991": {"pe": 28.9918, "pb": 2.9247, "pe_pct": 17.84, "pb_pct": 7.0, "min_pct": 7.0}, "SH000991": {"pe": 28.9918, "pb": 2.9247, "pe_pct": 17.84, "pb_pct": 7.0, "min_pct": 7.0}, "000978": {"pe": 28.9096, "pb": 3.0276, "pe_pct": 20.28, "pb_pct": 8.72, "min_pct": 8.72}, "SH000978": {"pe": 28.9096, "pb": 3.0276, "pe_pct": 20.28, "pb_pct": 8.72, "min_pct": 8.72}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 29.6216, "pb": 3.9805, "pe_pct": 52.64, "pb_pct": 13.24, "min_pct": 13.24}, "SH000932": {"pe": 29.6216, "pb": 3.9805, "pe_pct": 52.64, "pb_pct": 13.24, "min_pct": 13.24}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.6656, "pb": 0.7301, "pe_pct": 96.84, "pb_pct": 57.12, "min_pct": 57.12}, "SZ399986": {"pe": 7.6656, "pb": 0.7301, "pe_pct": 96.84, "pb_pct": 57.12, "min_pct": 57.12}, "399967": {"pe": 52.395, "pb": 2.8785, "pe_pct": 13.36, "pb_pct": 34.8, "min_pct": 13.36}, "SZ399967": {"pe": 52.395, "pb": 2.8785, "pe_pct": 13.36, "pb_pct": 34.8, "min_pct": 13.36}, "000827": {"pe": 24.8274, "pb": 2.0036, "pe_pct": 34.04, "pb_pct": 4.16, "min_pct": 4.16}, "SH000827": {"pe": 24.8274, "pb": 2.0036, "pe_pct": 34.04, "pb_pct": 4.16, "min_pct": 4.16}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.5122, "pb": 9.6922, "pe_pct": 9.75, "pb_pct": 91.8, "min_pct": 9.75}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
-const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+const EMERGENCY_PCT = {"000300": {"pe": 13.1785, "pb": 1.367, "pe_pct": 59.28, "pb_pct": 29.36, "min_pct": 29.36}, "SH000300": {"pe": 13.1785, "pb": 1.367, "pe_pct": 59.28, "pb_pct": 29.36, "min_pct": 29.36}, "000905": {"pe": 26.0812, "pb": 1.9203, "pe_pct": 51.08, "pb_pct": 49.4, "min_pct": 49.4}, "SH000905": {"pe": 26.0812, "pb": 1.9203, "pe_pct": 51.08, "pb_pct": 49.4, "min_pct": 49.4}, "000852": {"pe": 36.0194, "pb": 1.9442, "pe_pct": 35.48, "pb_pct": 11.64, "min_pct": 11.64}, "SH000852": {"pe": 36.0194, "pb": 1.9442, "pe_pct": 35.48, "pb_pct": 11.64, "min_pct": 11.64}, "000016": {"pe": 11.8308, "pb": 1.2798, "pe_pct": 87.16, "pb_pct": 69.44, "min_pct": 69.44}, "SH000016": {"pe": 11.8308, "pb": 1.2798, "pe_pct": 87.16, "pb_pct": 69.44, "min_pct": 69.44}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 44.0233, "pb": 7.6471, "pe_pct": 26.73, "pb_pct": 90.04, "min_pct": 26.73}, "SH000688": {"pe": 44.0233, "pb": 7.6471, "pe_pct": 26.73, "pb_pct": 90.04, "min_pct": 26.73}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.1335, "pb": 0.8842, "pe_pct": 97.12, "pb_pct": 65.72, "min_pct": 65.72}, "SH000015": {"pe": 9.1335, "pb": 0.8842, "pe_pct": 97.12, "pb_pct": 65.72, "min_pct": 65.72}, "000991": {"pe": 28.8454, "pb": 2.91, "pe_pct": 16.88, "pb_pct": 6.44, "min_pct": 6.44}, "SH000991": {"pe": 28.8454, "pb": 2.91, "pe_pct": 16.88, "pb_pct": 6.44, "min_pct": 6.44}, "000978": {"pe": 28.7577, "pb": 3.0117, "pe_pct": 19.12, "pb_pct": 8.0, "min_pct": 8.0}, "SH000978": {"pe": 28.7577, "pb": 3.0117, "pe_pct": 19.12, "pb_pct": 8.0, "min_pct": 8.0}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 29.349, "pb": 3.9438, "pe_pct": 51.92, "pb_pct": 12.48, "min_pct": 12.48}, "SH000932": {"pe": 29.349, "pb": 3.9438, "pe_pct": 51.92, "pb_pct": 12.48, "min_pct": 12.48}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.6119, "pb": 0.725, "pe_pct": 96.32, "pb_pct": 55.36, "min_pct": 55.36}, "SZ399986": {"pe": 7.6119, "pb": 0.725, "pe_pct": 96.32, "pb_pct": 55.36, "min_pct": 55.36}, "399967": {"pe": 52.1221, "pb": 2.8635, "pe_pct": 12.64, "pb_pct": 34.36, "min_pct": 12.64}, "SZ399967": {"pe": 52.1221, "pb": 2.8635, "pe_pct": 12.64, "pb_pct": 34.36, "min_pct": 12.64}, "000827": {"pe": 24.8645, "pb": 2.0066, "pe_pct": 34.32, "pb_pct": 4.28, "min_pct": 4.28}, "SH000827": {"pe": 24.8645, "pb": 2.0066, "pe_pct": 34.32, "pb_pct": 4.28, "min_pct": 4.28}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.1691, "pb": 9.4713, "pe_pct": 7.65, "pb_pct": 86.41, "min_pct": 7.65}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -7291,9 +7297,15 @@ function b64dec(s){
   return new TextDecoder().decode(bytes);
 }
 function packState(){
+  /* ★ 2026-12-18 升到 v3：
+     v2 只存了 name/code/min/unit/pe/pb/mpct/minAt/mpctAt/rev，
+     **漏了行内的 peManual / peFutPick / ahPick / minFrom / minMetric**
+     （手填 PE、期货口径、盘后源选择）—— 换设备/清缓存后这些设置会丢。
+     v3 补上，并加入全局设置项（packSettings）。 */
   const o={
-    v:2,
-    l1:state.list1.map(x=>[x.name,x.code,x.min??"",x.unit??10,x.pe??"",x.pb??"",x.mpct??"",x.minAt??"",x.mpctAt??"",x.rev||0]),
+    v:3,
+    l1:state.list1.map(x=>[x.name,x.code,x.min??"",x.unit??10,x.pe??"",x.pb??"",x.mpct??"",x.minAt??"",x.mpctAt??"",x.rev||0,
+                           x.peManual??"", x.peFutPick??"", x.ahPick??"", x.minFrom??"", x.minMetric??""]),
     l2:state.list2.map(x=>[x.name,x.code,x.high??"",x.unit??1,x.manual??"",x.rev||0,x.mpct2??""]),
     l3:state.list3.map(x=>[x.name,x.code,x.pe??"",x.pb??"",x.rev||0])
   };
@@ -7305,6 +7317,9 @@ function packState(){
   if(state.orderSnaps && state.orderSnaps.length) o.os=state.orderSnaps;
   if(state.orderVer) o.ov=state.orderVer;
   if((state.trash||[]).length) o.tx=state.trash.slice(0,100);
+  /* v3：全局设置（严格/兜底、分位口径、算法、OCR、开关…） */
+  const st = (typeof packSettings === "function") ? packSettings() : {};
+  if(Object.keys(st).length) o.st = st;
   return o;
 }
 function unpackState(o){
@@ -7336,6 +7351,17 @@ function unpackState(o){
     if(o.ov) st.orderVer=o.ov;
     if(Array.isArray(o.tx)) st.trash=o.tx;
   }
+  /* ★ v3（2026-12-18）：行内的手填 PE / 期货口径 / 盘后源 / 分位来源 */
+  if(v>=3){
+    st.list1.forEach((x,i)=>{ const a=o.l1[i]||[];
+      if(a[10]!==undefined && a[10]!=="") x.peManual=a[10];
+      if(a[11]) x.peFutPick=a[11];
+      if(a[12]) x.ahPick=a[12];
+      if(a[13]) x.minFrom=a[13];
+      if(a[14]) x.minMetric=a[14];
+    });
+    if(o.st && typeof o.st==="object") st._settings=o.st;   // 由调用方 applySettings
+  }
   return st;
 }
 function makeSyncCode(){ return b64enc(JSON.stringify(packState())); }
@@ -7345,9 +7371,23 @@ function applySync(text){
   catch(e){ alert("同步码无效，检查是否粘全"); return false; }
   if(!o || !o.l1){ alert("同步码内容不对"); return false; }
   state=unpackState(o);
+  /* ★ 2026-12-18 v3：同步码里带的设置项一并应用。
+     同步码是用户**主动导入**的 → onlyIfEmpty=false，直接覆盖。 */
+  if(state._settings){
+    const sn = (typeof applySettings === "function") ? applySettings(state._settings, false) : 0;
+    delete state._settings;
+    if(sn) console.log("[sync] 已恢复", sn, "项设置");
+  }
   save(); render(); updateFilters1();
   $("#proxyInput").value=state.proxy||"";
   $("#pctUrlInput").value=state.pctUrl||"";
+  /* 设置相关的按钮状态也要同步（否则界面还显示旧的高亮） */
+  try{ if(typeof syncDcaModeBtns==="function") syncDcaModeBtns(); }catch(e){}
+  try{ if(typeof syncPctModeBtns==="function") syncPctModeBtns(); }catch(e){}
+  try{ if(typeof syncOcrEngineBtns==="function") syncOcrEngineBtns(); }catch(e){}
+  try{ if(typeof syncOcrRegionSel==="function") syncOcrRegionSel(); }catch(e){}
+  try{ if(typeof syncAHBtn==="function") syncAHBtn(); }catch(e){}
+  try{ if(typeof syncYWBtn==="function") syncYWBtn(); }catch(e){}
   scheduleCloudPush();                        // 同步码带来的手填值也推到云端
   probeAPI().then(()=>refreshQuotes("all", true));
   return true;
@@ -7628,7 +7668,53 @@ async function cloudRead(){
    最低指标是 PE/PB/PS 的哪个」），否则云端合并会把这两个字段抹掉，
    徽标就退化成「手填」看不出来源。 */
 const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peFutPick","peManual","minFrom","minMetric"],
-                       l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };function cloudPack(){
+                       l2:["high","manual","unit","mpct2"], l3:["pe","pb"] };
+
+/* ---------- 设置项的打包/恢复（2026-12-18）----------
+   用户：「有没有机制保存当前的顺序、设置？浏览器缓存清空了，就没法使用吗？」
+   → 清单/顺序/手填值本来就有云端备份；这次把**设置开关**也一起存。
+
+   哪些设置值得存：
+     dcaMode     严格 / 兜底（定投窗口判定）
+     pctMode     分位口径（蛋卷 PE/PB / 含 PS）
+     jcAlgo      PE 阶梯 / 分位档位（纳指100 算法）
+     ahOn        盘后加减总开关
+     yw          年数加权
+     sort        排序偏好
+     ocrEngine   OCR 引擎（自动/腾讯云/本地）
+     ocrRegion   OCR 访问点
+     proxy       代理地址（Worker）
+     pctUrl      分位数据地址
+
+   ★ 恢复原则：**本地没设过才用云端的**（本地有值就以本地为准）。
+     这样正常使用时不会被别的设备的设置覆盖；
+     清缓存后（本地全空）能完整恢复。 */
+const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl"];
+const SETTING_KEYS_BOOL = ["ahOn","yw"];
+
+function packSettings(){
+  const o = {};
+  SETTING_KEYS_STR.forEach(k=>{ if(state[k]!==undefined && state[k]!=="") o[k]=state[k]; });
+  SETTING_KEYS_BOOL.forEach(k=>{ if(state[k]!==undefined) o[k]=!!state[k]; });
+  return o;
+}
+function applySettings(remote, onlyIfEmpty){
+  if(!remote || typeof remote!=="object") return 0;
+  let n = 0;
+  SETTING_KEYS_STR.forEach(k=>{
+    if(remote[k]===undefined || remote[k]==="") return;
+    if(onlyIfEmpty && state[k]!==undefined && state[k]!=="") return;   // 本地有值 → 不动
+    state[k] = remote[k]; n++;
+  });
+  SETTING_KEYS_BOOL.forEach(k=>{
+    if(remote[k]===undefined) return;
+    if(onlyIfEmpty && state[k]!==undefined) return;
+    state[k] = !!remote[k]; n++;
+  });
+  return n;
+}
+
+function cloudPack(){
   const items={ l1:{}, l2:{}, l3:{} };
   [["l1",state.list1],["l2",state.list2],["l3",state.list3]].forEach(([sec,arr])=>{
     arr.forEach(it=>{
@@ -7677,7 +7763,13 @@ const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peF
            orderSnaps: state.orderSnaps||[],
            // 定投记录（「记为已投」存的）：按 id 去重合并，不会被别的设备覆盖掉
            recs: (state.recs||[]).slice(-800),
-           jcAlgo: state.jcAlgo||"pe" };
+           jcAlgo: state.jcAlgo||"pe",
+           /* ★★★ 2026-12-18 用户问「有没有机制保存当前的顺序、设置？
+              浏览器缓存清空了就没法用吗？」
+              → 原来云端只存清单/顺序/手填值，**设置开关不存**：
+                清缓存后要重新设「严格/兜底」「分位口径」「算法」「OCR 节点」「代理地址」…
+              现在把这些也一起打包，重填 token 即可全部恢复。 */
+           settings: packSettings() };
 }
 function mergeSnaps(a, b){
   const map=new Map();
@@ -7792,7 +7884,11 @@ function cloudMerge(remote){
     });
     if(added){ applied += added; sortRecs(); }
   }
-  if(remote.jcAlgo && !state.jcAlgo){ state.jcAlgo = remote.jcAlgo; }
+  if(remote.jcAlgo && !state.jcAlgo){ state.jcAlgo = remote.jcAlgo; applied++; }
+  /* ★ 2026-12-18：恢复设置开关（严格/兜底、分位口径、OCR 引擎、代理地址…）
+     onlyIfEmpty=true → 本地有值就不动，避免被别的设备覆盖。 */
+  const sn = (typeof applySettings === "function") ? applySettings(remote.settings, true) : 0;
+  if(sn) applied += sn;
   if(applied) save();
   return applied;
 }
@@ -7953,6 +8049,14 @@ async function cloudPull(){
     state.cloudLast = Object.assign({}, state.cloudLast,
       { down:Date.now(), remoteAt:cur.content.updatedAt, device:cur.content.device });
     save();
+    /* ★ 2026-12-18：设置项可能刚从云端恢复 → 把界面按钮的高亮同步一下
+       （否则开关是"兜底"但按钮还显示"严格"高亮）。 */
+    try{ if(typeof syncDcaModeBtns==="function") syncDcaModeBtns(); }catch(e){}
+    try{ if(typeof syncPctModeBtns==="function") syncPctModeBtns(); }catch(e){}
+    try{ if(typeof syncOcrEngineBtns==="function") syncOcrEngineBtns(); }catch(e){}
+    try{ if(typeof syncOcrRegionSel==="function") syncOcrRegionSel(); }catch(e){}
+    try{ if(typeof syncAHBtn==="function") syncAHBtn(); }catch(e){}
+    try{ if(typeof syncYWBtn==="function") syncYWBtn(); }catch(e){}
     if(rescued){
       render();
       cloudSetStatus(`⚠️ 本地有 ${rescued} 个分位被云端覆盖，已恢复（云端存档可能过期，建议检查）`);
