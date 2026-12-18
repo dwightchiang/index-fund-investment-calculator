@@ -20,21 +20,28 @@ const eq = (n, g, w) => { const s = JSON.stringify(g) === JSON.stringify(w);
   console.log(`${s ? "✓" : "✗"} ${n}` + (s ? "" : `\n    got=${JSON.stringify(g)}\n    want=${JSON.stringify(w)}`)); };
 
 // ============ ① 东财熔断：计数点 + 阈值 ============
-console.log("--- ① 东财熔断（并发下要够快）---");
-ok("★ 阈值改小（3 次失败即熔断）", /EM_FAIL_LIMIT = 3/.test(html));
-ok("★ 计数发生在「每次镜像失败」而不是整只代码失败",
-   /if\(!payload\) emMarkFail\(\);/.test(html));
-ok("★ 两处都有（emItem 与 emStockGet）",
-   (html.match(/if\(!payload\) emMarkFail\(\);/g) || []).length >= 2);
-ok("★ 镜像循环里失败即判熔断并 break",
-   /if\(!payload\) emMarkFail\(\);[\s\S]{0,80}if\(!emUsable\(\)\) break;/.test(html));
-ok("★ 注释写清了「6 路并发导致熔断来不及」的原因",
-   html.includes("熔断根本来不及生效"));
+// ★ 2026-12-18 重新设计：原来「每次镜像失败就计数、阈值 3」导致
+//   **一个代码失败（3 个镜像各记 1 次）就立刻熔断**，
+//   后面所有代码全部"东财已暂停"，用户实测一批指数全空。
+//   现在改成：按**整只代码**失败记 1 次，阈值 6。
+console.log("--- ① 东财熔断（按代码记账，别被单只代码误触发）---");
+ok("★ 阈值 6（不是一个代码就触发）", /EM_FAIL_LIMIT = 6/.test(html));
+ok("★ 不再按镜像记失败（旧写法已移除）",
+   !/if\(!payload\) emMarkFail\(\);/.test(html));
+ok("★ 整只代码失败才记 1 次（emItem）",
+   /emMarkFail\(\);\s*\n\s*throw new Error\("东财脚本无回调/.test(html));
+ok("★ emStockGet 里也是整只失败才记", /emMarkFail\(\);\s*\/\/ 一个代码失败只记 1 次/.test(html));
+ok("★ 镜像循环里用「已熔断」判断提前退出",
+   /if\(Date\.now\(\) < emDownUntil\) break;/.test(html));
+ok("★ 有 emReset() 可手动解除熔断", html.includes("function emReset"));
+ok("★ 诊断会强制解除熔断", /typeof emReset==="function"\) emReset\(\)/.test(html));
+ok("★ 冷却缩短（1 分钟起步，封顶 10 分钟）",
+   /EM_COOL_BASE = 60\*1000/.test(html) && /EM_COOL_MAX  = 10\*60\*1000/.test(html));
 
 // 行为验证
 const src = `
 let emDownUntil = 0, emFailStreak = 0;
-const EM_COOL = 3*60*1000, EM_FAIL_LIMIT = 3;
+const EM_COOL = 60*1000, EM_FAIL_LIMIT = 6;
 function emUsable(){ return Date.now() > emDownUntil; }
 function emMarkFail(){ emFailStreak++; if(emFailStreak>=EM_FAIL_LIMIT){ emDownUntil=Date.now()+EM_COOL; emFailStreak=0; } }
 function emMarkOk(){ emFailStreak=0; emDownUntil=0; }
@@ -42,10 +49,10 @@ return { emUsable, emMarkFail, emMarkOk, st:()=>({emDownUntil,emFailStreak}) };
 `;
 const F = new Function(src)();
 ok("初始可用", F.emUsable());
-F.emMarkFail(); F.emMarkFail();
-ok("失败 2 次仍可用（阈值 3）", F.emUsable(), "streak=" + F.st().emFailStreak);
+for (let i = 0; i < 5; i++) F.emMarkFail();
+ok("★ 失败 5 次仍可用（阈值 6，旧版 3 次就熔断了）", F.emUsable(), "streak=" + F.st().emFailStreak);
 F.emMarkFail();
-ok("★ 失败 3 次 → 熔断", F.emUsable() === false);
+ok("★ 失败 6 次 → 熔断", F.emUsable() === false);
 eq("streak 归零不累加", F.st().emFailStreak, 0);
 F.emMarkOk();
 ok("成功一次解除熔断", F.emUsable());

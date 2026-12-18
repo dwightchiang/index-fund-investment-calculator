@@ -424,12 +424,16 @@
         <button class="mini" id="btnCloudSave" style="margin-top:6px">保存 token</button>
         <button class="mini" id="btnCloudClear">清除</button>
         <button class="mini" id="btnCloudNow">立即同步</button>
+        <!-- ★ 2026-12-18：token 只存本机，是唯一需要手工备份的东西 -->
+        <button class="mini" id="btnTokenShow" title="临时显示 token 明文（方便复制到密码管理器）">显示</button>
+        <button class="mini" id="btnTokenCopy" title="复制 token 到剪贴板（备份到密码管理器）">复制 token</button>
         <p class="note" id="cloudStatus"></p>
         <!-- ★ 2026-12-18：清缓存后怎么恢复（用户问过） -->
         <p class="note" style="font-size:11px;line-height:1.7;color:#64748b;margin-top:4px">
           清除浏览器缓存后，本地存的 token 会丢 →<b>重新粘贴一次 token</b>，
           点「保存 token」再点「立即同步」，清单 / 顺序 / 分位 / 记录 / <b>各项设置</b>都会自动恢复
-          （云端存档在 GitHub 仓库里，不会因为清缓存而丢）。
+          （云端存档在 GitHub 仓库里，不会因为清缓存而丢）。<br>
+          <b>建议现在点「复制 token」存到密码管理器</b> —— 这是唯一需要手工备份的东西。
         </p>
       </div>
       <input type="file" id="fileImport" accept=".json" hidden>
@@ -593,7 +597,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-18a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-18b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -1110,7 +1114,13 @@ async function fetchTX(code){
 }
 /* 东方财富 ulist：secid 形如 2.931139 / 100.HSIII / 105.KWEB，支持 cb= JSONP
    多个镜像轮着试，某个被墙/限流还能命中别的 */
-const EM_HOSTS = ["push2.eastmoney.com","82.push2.eastmoney.com","push2delay.eastmoney.com"];
+/* ★ 2026-12-18 镜像顺序调整（实测 2026-12-18）：
+     push2delay.eastmoney.com  109ms  ✅ 最快（但是「延迟行情」，兜底用）
+     push2.eastmoney.com      4145ms  ✅ 实时，慢
+     82.push2.eastmoney.com   超时15s  ❌ 连续两次都超时 → 从列表移除
+   顺序：实时源优先，延迟源兜底。原来的 82 只会让每个失败代码多卡 6 秒，
+   拖慢整批请求、更快触发熔断。 */
+const EM_HOSTS = ["push2.eastmoney.com","push2delay.eastmoney.com"];
 async function emItem(secid){
   // 熔断中：直接失败，不再发请求（见上方 emUsable 的说明）
   if(!emUsable()) throw new Error("东财已暂停（连续失败）");
@@ -1131,8 +1141,10 @@ async function emItem(secid){
           +`&fields=f2,f3,f12,f13,f14,f18,f124,f86&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 6000);
         if(payload) break;
       }catch(e){ /* 换镜像 */ }
-      if(!payload) emMarkFail();      // ★ 每个镜像失败都记一笔（并发下才能及时熔断）
-      if(!emUsable()) break;          // 已被熔断，别再试剩下的镜像
+      /* ★ 2026-12-18：**不再每个镜像都记失败**。
+         原来 3 个镜像各记一笔 → 一个代码失败就凑满阈值（3）→ 立刻熔断，
+         后面所有代码全部"东财已暂停"。现在改成整个代码失败才记 1 次（见下方）。 */
+      if(Date.now() < emDownUntil) break; // 已被别处熔断，别再试剩下的镜像
     }
   }finally{ delete window[cb]; }
   if(!payload){
@@ -1142,6 +1154,8 @@ async function emItem(secid){
       const it2=await emStockGet(secid);
       if(it2){ emMarkOk(); return it2; }
     }catch(e){}
+    /* ★ 2026-12-18：一个代码彻底失败，**只记 1 次**（原来按镜像记 3 次） */
+    emMarkFail();
     throw new Error("东财脚本无回调("+host+")");
   }
   const it = payload.data && payload.data.diff && payload.data.diff[0];
@@ -1165,12 +1179,15 @@ function emStockGet(secid){
               +`&fields=f43,f57,f58,f60,f169,f170,f86&fltt=2&invt=2&cb=${cb}&_=${Date.now()}`, 5000);
             if(payload) break;
           }catch(e){}
-          if(!payload) emMarkFail();     // ★ 每个镜像失败都记一笔
-          if(!emUsable()) break;
+          /* ★ 2026-12-18：不再每个镜像记一笔（见 emItem 的说明） */
+          if(Date.now() < emDownUntil) break;
         }
       }finally{ delete window[cb]; }
       const d=payload&&payload.data;
-      if(!d || !d.f43){ reject(new Error("东财 stock/get 无数据("+host+")")); return; }
+      if(!d || !d.f43){
+        emMarkFail();                                   // 一个代码失败只记 1 次
+        reject(new Error("东财 stock/get 无数据("+host+")")); return;
+      }
       const scale = Math.abs(d.f43)>1e5 ? 100 : 1;   // 有时返回整数分
       /* ★ 2026-12-10：把 f86（时间戳）一并返回。
          原来请求了 f86，但这里没带出来 → fetchEM 算不出日期 → 盘中全被拒收。 */
@@ -1457,11 +1474,30 @@ const PROXY_COOL = 5*60*1000;
      还在排队的代码都会被挡住。 */
 let emDownUntil = 0;
 let emFailStreak = 0;
-const EM_COOL_BASE = 3*60*1000;   // 第一次冷却 3 分钟
-const EM_COOL_MAX  = 30*60*1000;  // 封顶 30 分钟
-let emCool = EM_COOL_BASE;        // 当前冷却时长（指数退避，持续限流时越来越长）
-const EM_FAIL_LIMIT = 3;          // 累计失败 3 次就熔断（并发场景下够快）
+/* ★★★ 2026-12-18 修「很多指数取不到数据」。
+   用户实测：诊断显示「em2 东财已暂停（连续失败）0ms」，一批指数全空。
+
+   根因两个：
+     ① **失败计数粒度错了**：emItem 里 3 个镜像各失败一次就调 3 次 emMarkFail()，
+        而 EM_FAIL_LIMIT 也是 3 → **一个代码失败就立刻熔断**，
+        后面所有代码全部"东财已暂停"，一个请求都不发。
+     ② 冷却太狠：3 分钟起步、指数退避到 30 分钟。而东财是**随机限流**
+        （实测同一 IP 有时 109ms 成功、有时连续超时），一旦误熔断就长时间不可用。
+
+   改法：
+     ① 失败计数改成「按代码记一次」（在 emItem 结尾统一记），不再按镜像记。
+     ② 阈值 3 → 6，冷却 3 分钟 → 1 分钟起步，封顶 10 分钟。
+     ③ 新增 emReset()：诊断面板 / 手动重试可强制解除熔断。 */
+const EM_COOL_BASE = 60*1000;      // 第一次冷却 1 分钟（原来 3 分钟太长）
+const EM_COOL_MAX  = 10*60*1000;   // 封顶 10 分钟（原来 30 分钟）
+let emCool = EM_COOL_BASE;         // 当前冷却时长（指数退避，持续限流时越来越长）
+const EM_FAIL_LIMIT = 6;           // 连续失败 6 次才熔断（原来 3 次，一个代码就触发）
 function emUsable(){ return Date.now() > emDownUntil; }
+/* 手动/诊断用：强制解除熔断（用户点「重试」时不该被「已暂停」挡住） */
+function emReset(){
+  emDownUntil = 0; emFailStreak = 0; emCool = EM_COOL_BASE;
+  console.log("[东财] 熔断已手动重置");
+}
 function emMarkFail(){
   emFailStreak++;
   if(emFailStreak >= EM_FAIL_LIMIT){
@@ -1709,6 +1745,9 @@ async function retryDiag(){
   pre.textContent=`重新拉取 ${diagCode} …`;
   delete failCache[diagCode];
   proxyDownUntil=0; proxyFailStreak=0;   // 手动重试 = 强制用代理
+  /* ★ 2026-12-18：手动重试时**强制解除东财熔断**。
+     否则会显示「东财已暂停（连续失败）0ms」，用户点了重试却什么都没发出去。 */
+  try{ if(typeof emReset==="function") emReset(); }catch(e){}
   try{
     const r=await fetchQuote(diagCode, true);
     /* ★ 2026-12-09 修复：putQuote 可能**拒绝**这条数据
@@ -1783,6 +1822,9 @@ async function probeAPI(){
 /* 诊断：把每个源都跑一遍，返回谁成功、谁失败、错在哪 */
 async function diagnose(code){
   const out=[];
+  /* ★ 2026-12-18：诊断 = 用户主动排查 → 强制解除东财熔断，
+     否则只会看到「东财已暂停（连续失败）0ms」，一个请求都不发，没法判断真实情况。 */
+  try{ if(typeof emReset==="function") emReset(); }catch(e){}
   if(proxyUrl()){
     const t=Date.now();
     try{

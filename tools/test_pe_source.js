@@ -104,9 +104,11 @@ console.log("\n--- ⑤ 修正 PE ---");
 const pe = ndx.pe;
 const corrected = pe * (1 + vsPrevSettle / 100);
 console.log(`  原始 PE ${pe} × (1 ${vsPrevSettle >= 0 ? "+" : "−"} ${Math.abs(vsPrevSettle).toFixed(2)}%) = ${corrected.toFixed(2)}`);
-// 25.21 附近 → 落在 25 以上一点点
-ok("★ 修正 PE 仍在 25 附近（档位判定看它）",
-   corrected > 24 && corrected < 26, corrected.toFixed(2));
+/* 雪球的 PE 会随行情变动（12-14 是 24.44、12-15 是 23.89），
+   不能硬编码「25 附近」。只校验落在纳指100 的合理区间内即可 ——
+   档位判定的正确性由 test_pe_ladder.js 用固定夹具覆盖。 */
+ok("★ 修正 PE 在纳指100 合理区间（15~35）",
+   corrected > 15 && corrected < 35, corrected.toFixed(2));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);

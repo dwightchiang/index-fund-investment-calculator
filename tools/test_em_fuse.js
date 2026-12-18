@@ -27,8 +27,8 @@ ok("★ 有 emMarkFail / emMarkOk", html.includes("function emMarkFail") && html
 ok("★ emItem 进来先判熔断", /async function emItem\(secid\)\{\s*\n\s*\/\/[^\n]*\n\s*if\(!emUsable\(\)\)/.test(html)
    || /async function emItem\(secid\)\{[\s\S]{0,200}if\(!emUsable\(\)\) throw/.test(html));
 ok("★ emStockGet 也判熔断", /function emStockGet\(secid\)\{[\s\S]{0,120}if\(!emUsable\(\)\)/.test(html));
-ok("★ 镜像循环中途也会停（被熔断就 break）",
-   (html.match(/if\(!emUsable\(\)\) break;/g) || []).length >= 2);
+ok("★ 镜像循环中途也会停（已熔断就 break）",
+   (html.match(/if\(Date\.now\(\) < emDownUntil\) break;/g) || []).length >= 2);
 ok("★ 失败时调用 emMarkFail", /emMarkFail\(\)/.test(html));
 ok("★ 成功时调用 emMarkOk", /emMarkOk\(\)/.test(html));
 
