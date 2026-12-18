@@ -96,10 +96,13 @@ eq("★ 40 个指数都有涨跌", qOk, ROSTER.length);
 // 顺序应与 state.order 一致
 const st = JSON.parse(fs.readFileSync("data/user-state.json", "utf8"));
 const ORDER = (st.order || []).map(x=>String(x).toUpperCase());
-eq("★ 第一个是 NDX（与线上顺序一致）", ROSTER[0].code, "NDX");
-ok("★ 顺序按 state.order 排",
-   ROSTER.length >= 3 && ROSTER[1].code === ORDER[1],
-   `roster[1]=${ROSTER[1].code} order[1]=${ORDER[1]}`);
+/* ★ 2026-12-18：不要把「第一个是 NDX」写死。
+   云端 order 会被别的设备（比如手机）推送更新，第一位不一定是 NDX。
+   这里只校验「应急文件的顺序 == 云端 order」，这才是真正要保证的一致性。 */
+ok("★ 应急文件顺序与云端 order 一致",
+   ROSTER.length >= 3 && ROSTER[0].code === ORDER[0] && ROSTER[1].code === ORDER[1],
+   `roster[0..1]=${ROSTER[0]&&ROSTER[0].code}/${ROSTER[1]&&ROSTER[1].code} order[0..1]=${ORDER[0]}/${ORDER[1]}`);
+ok("★ 清单里有 NDX", ROSTER.some(r => r.code === "NDX"));
 
 
 // ============ ⑤ 免费兜底：本地 Tesseract ============
