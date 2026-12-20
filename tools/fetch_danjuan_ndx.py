@@ -29,6 +29,43 @@ import sys
 import time
 import urllib.request
 
+
+def _harden_console() -> None:
+    """让控制台不再因编码崩溃。
+
+    Windows 的 GBK 控制台编不了 ✓ / ✗（U+2713 / U+2717），直接 print 会抛
+    UnicodeEncodeError。Actions 跑在 Linux（UTF-8）上，所以这个坑一直没暴露，
+    本地一跑就崩在最后一句 —— 数据明明已经拉到了，却报错退出、看不出结果。
+
+    ① 输出被重定向到管道/文件时统一成 UTF-8（Actions、脚本捕获、各种工具链
+       都按 UTF-8 解码；Python 默认用系统 locale，Windows 上就是 cp936，会乱码）；
+       直接输出到控制台时不动编码，保持控制台自己的编码（cmd 是 cp936、
+       PowerShell 7 是 UTF-8，Python 会自动对上）；
+    ② 无论哪种情况都把 errors 设成 replace，任何字符都不会再抛；
+    ③ _marks() 再按最终编码挑一组真能显示出来的标记。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is None:
+                continue
+            if not stream.isatty():
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            else:
+                stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+def _marks() -> tuple:
+    """按 stdout 的实际编码挑成功/失败标记（GBK 下退化成 [OK] / [FAIL]）。"""
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+    try:
+        "✓✗".encode(enc)
+        return "✓", "✗"
+    except (UnicodeEncodeError, LookupError, TypeError):
+        return "[OK]", "[FAIL]"
+
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT = ROOT / "data" / "danjuan.json"
@@ -113,15 +150,17 @@ def build_item(index_code: str) -> dict:
 
 
 def main() -> int:
+    _harden_console()
+    ok_mark, ng_mark = _marks()
     items = {}
     for code, dj_code in TARGETS.items():
         try:
             it = build_item(dj_code)
             items[code] = it
-            print(f"  {code:8} ✓ {it['date']}  PE {it['pe']}({it['pe_pct']}%)  "
+            print(f"  {code:8} {ok_mark} {it['date']}  PE {it['pe']}({it['pe_pct']}%)  "
                   f"PB {it['pb']}({it['pb_pct']}%)")
         except Exception as exc:          # noqa: BLE001
-            print(f"  {code:8} ✗ {type(exc).__name__}: {exc}")
+            print(f"  {code:8} {ng_mark} {type(exc).__name__}: {exc}")
 
     if not items:
         print("全部失败，不写文件")

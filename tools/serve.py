@@ -424,6 +424,8 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--open", action="store_true",
+                    help="服务起来后自动用默认浏览器打开页面")
     ap.add_argument("--refresh-hours", type=float, default=3.0)
     args = ap.parse_args()
 
@@ -440,6 +442,15 @@ def main() -> int:
     if ip:
         print(f"      手机： http://{ip}:{args.port}/    （需同一个 Wi-Fi）")
     print("      Ctrl+C 停止\n")
+
+    if args.open:
+        # 稍等一下再开浏览器：确保端口已经在监听，免得浏览器先报「无法访问」
+        import webbrowser
+
+        def _open():
+            time.sleep(0.8)
+            webbrowser.open(f"http://127.0.0.1:{args.port}/")
+        threading.Thread(target=_open, daemon=True).start()
 
     if args.refresh_hours and args.refresh_hours > 0:
         def loop():

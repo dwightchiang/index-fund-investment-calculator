@@ -435,6 +435,8 @@
           <button class="mini" id="btnDataRepoSave" style="margin-top:4px">保存仓库</button>
         </div>
         <p class="note" id="cloudStatus"></p>
+        <!-- ★ 2026-12-20：到底哪些数据真的进了私有仓，必须看得见（用户事故后要求） -->
+        <div id="cloudPanel" style="margin-top:8px;font-size:12px;line-height:1.6"></div>
         <!-- ★ 2026-12-18：清缓存后怎么恢复（用户问过） -->
         <p class="note" style="font-size:11px;line-height:1.7;color:#64748b;margin-top:4px">
           清除浏览器缓存后，本地存的 token 会丢 →<b>重新粘贴一次 token</b>，
@@ -7713,7 +7715,11 @@ function utf8b64(b){
 async function cloudRead(){
   try{
     const j = await gh(`/repos/${cloudRepo()}/contents/${CLOUD_FILE}?_=${Date.now()}`);
-    return { sha: j.sha, content: JSON.parse(utf8b64(j.content)) };
+    const content = JSON.parse(utf8b64(j.content));
+    /* ★ 2026-12-20：每次读到云端都留一份本机备份（最近 20 次，可回滚）。
+       以前只有「最后一次」，被覆盖就彻底没了 —— 用户丢了 4 个顺序存档。 */
+    cloudRemember(j.sha, content);
+    return { sha: j.sha, content };
   }catch(e){
     if(e.status===404) return null;      // 云端还没有存档
     throw e;
@@ -7961,6 +7967,122 @@ function cloudSetStatus(msg){
   el.textContent=`仓库 ${cloudRepo()} · 上次上传 ${f(l.up)} · 上次拉取 ${f(l.down)} · 云端更新 ${f(l.remoteAt)}（${l.device||"—"}）`
     + `　·　同步内容：指数的增删、顺序、手填的分位/涨跌、顺序存档。删掉的会进回收站，可随时恢复。`;
 }
+/* ---------- 「哪些数据真的备份到私有仓」（2026-12-20 用户事故后加的） ----------
+   事故：清缓存后本地是空的，token 一填、20 秒后自动 push，
+        云端的 4 个顺序存档 / 自定义顺序 / 模式设置被整份盖掉；
+        而页面上根本看不出来「到底传上去没有」，所以没人发现。
+   现在三件事：
+     ① 上传前先合并（cloudPush 里，见那里的注释）；
+     ② 每次读写云端都留一份「最近 20 次备份」（只存本机，可一键回滚）；
+     ③ 设置页逐项列出「本机 / 私有仓」，缺哪项标 ⚠。 */
+const CLOUD_BK_MAX = 20;
+function cloudStats(p){
+  if(!p) return null;
+  const n = a => Array.isArray(a) ? a.length : 0;
+  const l1 = (p.items && p.items.l1) || {};
+  const filled = Object.values(l1).filter(v => v && v.min!=="" && v.min!=null).length;
+  const rows = p.rows ? n(p.rows.l1)+n(p.rows.l2)+n(p.rows.l3) : 0;
+  return {
+    rows, filled,
+    order: n(p.order), orderAt: p.orderAt||0,
+    /* ★ 顺序存档的字段是 codes（不是 order），写错过一次，测试里有断言 */
+    snaps: (p.orderSnaps||[]).map(s => ({ name: s.name, n: n(s.codes), at: s.at||0 })),
+    settings: Object.keys(p.settings||{}),
+    at: p.updatedAt||0, device: p.device||"—",
+  };
+}
+function cloudRemember(sha, content){
+  if(!sha || !content) return;
+  state.cloudBackups = state.cloudBackups || [];
+  if(!state.cloudBackups.some(b => b.sha===sha)){
+    state.cloudBackups.push({ sha, at: Date.now(), content });
+    if(state.cloudBackups.length > CLOUD_BK_MAX){
+      state.cloudBackups = state.cloudBackups.slice(-CLOUD_BK_MAX);
+    }
+    // localStorage 有 5MB 上限：超了就丢最旧的，但至少留 1 份
+    let guard = 0;
+    while(state.cloudBackups.length > 1 && guard++ < CLOUD_BK_MAX
+          && JSON.stringify(state.cloudBackups).length > 2500000){
+      state.cloudBackups.shift();
+    }
+  }
+  state.cloudLast = Object.assign({}, state.cloudLast, { stats: cloudStats(content) });
+}
+function renderCloudPanel(){
+  const el = $("#cloudPanel"); if(!el) return;
+  if(!cloudToken()){ el.innerHTML = ""; return; }
+  const mine = cloudStats(cloudPack());
+  const cloud = (state.cloudLast && state.cloudLast.stats) || null;
+  const fm = at => at ? new Date(at).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—";
+  const cell = (m, c) => {
+    const ok = c!=null && m===c;
+    const color = c==null ? "#94a3b8" : (ok ? "#16a34a" : "#d97706");
+    return `<td style="padding:1px 0;color:${color}">${c==null ? "—" : c}${c==null ? "" : (ok ? " ✓" : " ⚠")}</td>`;
+  };
+  const line = (label, m, c) =>
+    `<tr><td style="padding:1px 10px 1px 0;color:var(--dim)">${label}</td>`
+    + `<td style="padding:1px 10px 1px 0">${m}</td>` + cell(m, c) + `</tr>`;
+
+  const map = new Map();
+  mine.snaps.forEach(s => map.set(s.name, { mine:s.n, cloud:null }));
+  (cloud ? cloud.snaps : []).forEach(s => {
+    const o = map.get(s.name) || { mine:null, cloud:null };
+    o.cloud = s.n; map.set(s.name, o);
+  });
+  const snapRows = [...map.entries()].map(([name, v]) => {
+    const bad = v.mine!=null && v.cloud==null;         // 本机有、私有仓没有 = 没上传
+    return `<li style="margin:1px 0;color:${bad ? "#d97706" : "inherit"}">${name}`
+      + ` <span style="color:#94a3b8">（本机 ${v.mine==null ? "—" : v.mine} 项 / 私有仓 ${v.cloud==null ? "未上传" : v.cloud+" 项"}）</span></li>`;
+  }).join("");
+
+  const bks = (state.cloudBackups||[]).slice().reverse();
+  const bkRows = bks.map((b, i) => {
+    const st = cloudStats(b.content) || {};
+    const idx = bks.length - 1 - i;                    // 还原成 state.cloudBackups 里的下标
+    return `<li style="margin:1px 0">${fm(b.at)} · ${st.rows||0} 行 / ${st.filled||0} 分位 / `
+      + `${(st.snaps||[]).length} 存档 <button class="mini" style="padding:0 6px" `
+      + `onclick="cloudRollback(${idx})">回滚</button></li>`;
+  }).join("");
+
+  el.innerHTML =
+    `<div style="color:var(--dim);margin-bottom:2px">本机 / 私有仓（${cloudRepo()}）</div>`
+    + `<table style="border-collapse:collapse;font-size:12px">`
+    + line("清单行数", mine.rows, cloud && cloud.rows)
+    + line("有分位行数", mine.filled, cloud && cloud.filled)
+    + line("自定义顺序", mine.order, cloud && cloud.order)
+    + line("设置项", mine.settings.length, cloud && cloud.settings.length)
+    + `</table>`
+    + `<div style="margin-top:4px;color:var(--dim)">顺序存档：</div>`
+    + (snapRows ? `<ul style="margin:2px 0 0 16px;padding:0">${snapRows}</ul>`
+                : `<div style="color:#94a3b8;margin-left:2px">（两边都没有存档）</div>`)
+    + `<div style="margin-top:6px;color:var(--dim)">私有仓最近更新：${cloud ? fm(cloud.at)+"（"+cloud.device+"）" : "还没读到，点下面的按钮"}</div>`
+    + `<div style="margin-top:6px;color:var(--dim)">本机缓存的历史备份（最近 ${CLOUD_BK_MAX} 次，可回滚）：</div>`
+    + (bkRows ? `<ul style="margin:2px 0 0 16px;padding:0">${bkRows}</ul>`
+              : `<div style="color:#94a3b8;margin-left:2px">还没有——点一次「立即同步」就会记下</div>`)
+    + `<div style="margin-top:4px"><button class="mini" id="btnCloudRefresh">重新读取私有仓</button></div>`;
+  const rb = $("#btnCloudRefresh");
+  if(rb) rb.onclick = async ()=>{ await cloudPull(); renderCloudPanel(); cloudSetStatus(); };
+}
+function cloudRollback(i){
+  const b = (state.cloudBackups||[])[i];
+  if(!b || !b.content){ alert("这份备份读不出来，换一份试试"); return; }
+  const when = new Date(b.at).toLocaleString("zh-CN");
+  if(!confirm(`回滚到这份私有仓备份？\n\n${when}\n\n（本地当前的清单/分位不会被删，回滚后会立即上传）`)) return;
+  applyingRemote = true;
+  try{
+    mergeRoster(b.content);
+    cloudMerge(b.content);
+    if(Array.isArray(b.content.order) && b.content.order.length){
+      state.order = b.content.order.slice();
+      state.orderAt = b.content.orderAt || Date.now();
+    }
+    state.orderSnaps = (b.content.orderSnaps||[]).slice();
+    applySettings(b.content.settings, false);
+  }finally{ applyingRemote = false; }
+  save(); render(); renderCloudPanel();
+  scheduleCloudPush();
+  cloudSetStatus(`已回滚到 ${when} 的备份，正在上传…`);
+}
 /* ---------- 云端合并的「防丢数据」保险（2026-12-14）----------
    事故：CSV 导入 / 手填分位后，刷新页面值全丢。
    原因：cloudMerge 按 rev 比新旧，只要某一行漏设 rev，
@@ -8094,6 +8216,18 @@ async function cloudPush(){
       cloudMerge(cur.content);         // 再吸收远端的手填值
       applyingRemote = false;
       restoreLostMins(mergedBackup);   // ★ 被覆盖掉的本地值救回来
+      /* ★★★ 2026-12-20（用户事故）：
+         顺序存档 / 自定义顺序 / 模式设置 以前是**直接用本地覆盖云端**。
+         于是「清缓存后本地是空的 + 刚填了 token」的设备一推送，
+         云端的 4 个顺序存档、整理好的顺序、模式设置就被整份盖掉。
+         现在上传前也做并集合并：本地再空，也盖不掉云端已有的。 */
+      state.orderSnaps = mergeSnaps(state.orderSnaps, cur.content.orderSnaps);
+      if(Array.isArray(cur.content.order) && (cur.content.orderAt||0) > (state.orderAt||0)){
+        const validOrder = cur.content.order.filter(c => state.list1.some(x => x.code===c));
+        if(validOrder.length){ state.order = validOrder; state.orderAt = cur.content.orderAt||0; }
+      }
+      applySettings(cur.content.settings, true);   // 本地没设过的键才用云端的
+      save();
       render();
     }
     const payload = cloudPack();
@@ -8104,7 +8238,7 @@ async function cloudPush(){
         sha: cur ? cur.sha : undefined,
       }) });
     cloudErr=""; state.cloudLast={ up:Date.now(), remoteAt:payload.updatedAt, device:payload.device };
-    save(); cloudSetStatus();
+    save(); cloudSetStatus(); renderCloudPanel();
     /* ★ 2026-12-19：数据仓如果是私有仓，**再往公开仓库写一份「精简清单」**。
        为什么：Actions 的 fetch_spot / fetch_drawdowns / make_emergency
        都要读公开仓库的 data/user-state.json 拿代码清单。
@@ -8170,6 +8304,7 @@ async function cloudPull(){
     state.cloudLast = Object.assign({}, state.cloudLast,
       { down:Date.now(), remoteAt:cur.content.updatedAt, device:cur.content.device });
     save();
+    renderCloudPanel();
     /* ★ 2026-12-18：设置项可能刚从云端恢复 → 把界面按钮的高亮同步一下
        （否则开关是"兜底"但按钮还显示"严格"高亮）。 */
     try{ if(typeof syncDcaModeBtns==="function") syncDcaModeBtns(); }catch(e){}
@@ -9455,6 +9590,7 @@ syncYWBtn();                                  // 「年数加权」开关的状�
 syncAHBtn();                                  // 「盘后加减」开关
 updateDdBtn();                                // 「📉 回撤对比」按钮
 cloudSetStatus();
+renderCloudPanel();                           // 「本机 / 私有仓」对比（配了 token 才有内容）
 restoreQuoteTime();
 render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
