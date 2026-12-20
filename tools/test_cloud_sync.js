@@ -156,7 +156,7 @@ ok("★ 同步失败也会挂在横幅上", /⚠️ 云端同步失败/.test(htm
 ok("★ 三种处理方式：用本机 / 用私有仓 / 合并",
    ["cloudConflictUseLocal", "cloudConflictUseCloud", "cloudConflictMerge"].every(n => html.includes(`function ${n}(`)));
 ok("★ 「用私有仓覆盖本机」是真替换（先按云端清单裁掉本机多出来的行）",
-   /function cloudConflictUseCloud\(\)\{[\s\S]{0,900}state\.list1 = state\.list1\.filter/.test(html));
+   /function cloudConflictUseCloud\(skipConfirm\)\{[\s\S]{0,1400}state\.list1 = state\.list1\.filter/.test(html));
 ok("★ 「用本机覆盖私有仓」给云端多出来的行写删除标记",
    /function cloudConflictUseLocal\(\)\{[\s\S]{0,700}addTrash\("l1"/.test(html));
 
@@ -170,6 +170,20 @@ ok("★ 应用存档前说明「跳过 / 保持原位」",
 ok("★ 私有仓里多出来的存档也会列出来", html.includes("本机没有的存档"));
 ok("★ 删除存档会留痕（snapGone），下次同步不会被当成数据丢失",
    /state\.snapGone\[s\.name\] = Date\.now\(\)/.test(html));
+
+console.log("\n--- ⑨ 不会拿旧数据/空数据覆盖云端 ---");
+ok("★ cloudPull 会返回成功/失败",
+   /async function cloudPull\(\)\{\s*if\(!cloudToken\(\) \|\| applyingRemote\) return false;/.test(html)
+   && /云端拉取失败：[\s\S]{0,160}return false;/.test(html)
+   && /else cloudSetStatus\(\);\s*return true;/.test(html));
+ok("★ ★ 「立即同步」拉取失败就跳过上传",
+   /if\(!okPull\)\{[\s\S]{0,400}已跳过上传/.test(html));
+ok("★ ★ 三个手动操作按钮常驻（不只在冲突时出现）",
+   /手动操作（会改数据，都会二次确认）[\s\S]{0,900}cloudConflictMerge\(\)/.test(html));
+ok("★ 本机像是空的 →「用私有仓覆盖本机」标（推荐）",
+   html.includes('用私有仓覆盖本机${cf && cloudLocalLooksFresh()'));
+ok("★ 重新填 token 后主动提示用私有仓恢复",
+   /本机数据看起来是空的[\s\S]{0,260}cloudConflictUseCloud\(true\)/.test(html));
 
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

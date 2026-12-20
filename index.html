@@ -8165,18 +8165,32 @@ function cloudSetConflict(cur, diff){
 }
 function cloudConflictClear(){ state.cloudConflict = null; save(); renderCloudPanel(); }
 async function cloudConflictUseLocal(){
-  if(!confirm("用本机数据覆盖私有仓？\n\n私有仓的旧版本仍留在 GitHub 提交历史里，本机也留了备份，可以退回。\n私有仓里多出来的指数会被删除（进回收站，可恢复）。")) return;
+  if(!confirm("用本机数据覆盖私有仓？\n\n私有仓的旧版本仍留在 GitHub 提交历史里，本机也留了备份，可以退回。\n私有仓里多出来、本机没有的指数会被删除（进回收站，可恢复）。")) return;
   /* ★ 硬选本机：云端有、本机没有的行要写删除标记，
-     否则推送时的并集合并会把它们又加回来。 */
-  const cf = state.cloudConflict;
+     否则推送时的并集合并会把它们又加回来。
+     没有冲突时也能用（用户要求）：现读一次云端拿最新清单。 */
   const mine = new Set(state.list1.map(x => String(x.code||"").toUpperCase()));
-  ((cf && cf.cloud && cf.cloud.codes) || []).forEach(c => {
-    if(!mine.has(c)) addTrash("l1", { code:c, name:"" }, Date.now());
-  });
+  let cloudCodes = ((state.cloudConflict && state.cloudConflict.cloud) || {}).codes || [];
+  if(!cloudCodes.length){
+    try{
+      const cur = await cloudRead();
+      cloudCodes = ((cur && cur.content && cur.content.rows && cur.content.rows.l1) || [])
+        .map(r => String(r.code||"").toUpperCase());
+    }catch(e){}
+  }
+  cloudCodes.forEach(c => { if(!mine.has(c)) addTrash("l1", { code:c, name:"" }, Date.now()); });
   cloudConflictClear(); cloudForceNow = true; await cloudPush(); renderCloudPanel();
 }
-async function cloudConflictUseCloud(){
-  if(!confirm("用私有仓的数据覆盖本机？\n\n本机当前的清单/分位会先留一份备份（设置页可回滚）。\n本机多出来的指数会被移除。")) return;
+/* 本机是不是「刚清过缓存 / 空设备」的样子（2026-12-20 用户定的默认动作：
+   这种情况就该用私有仓覆盖本机，而不是反过来） */
+function cloudLocalLooksFresh(){
+  const rows = (state.list1||[]).length;
+  const filled = (state.list1||[]).filter(it => it.min!=="" && it.min!=null).length;
+  const snaps = (state.orderSnaps||[]).length;
+  return rows <= 5 || (filled === 0 && snaps <= 1);
+}
+async function cloudConflictUseCloud(skipConfirm){
+  if(!skipConfirm && !confirm("用私有仓的数据覆盖本机？\n\n本机当前的清单/分位会先留一份备份（设置页可回滚）。\n本机多出来的指数会被移除。")) return;
   /* ★ 这里必须是「硬选云端」：合并逻辑是并集，光靠 cloudPull 删不掉本机多出来的行
      （mergeRoster 只增不删）。所以先按云端清单裁掉本机多出的指数、清空存档，
      再让正常拉取把云端的行/分位/顺序/存档补回来。 */
@@ -8257,11 +8271,7 @@ function renderCloudPanel(){
     <div style="color:var(--dim);margin-top:2px">${fm(cf.at)} · 需要你选一个版本</div>
     <ul style="margin:4px 0 0 16px;padding:0">${(cf.severe||[]).map(s => `<li>${s.text}</li>`).join("")}</ul>
     ${(cf.soft||[]).length ? `<div style="color:#94a3b8;margin-top:2px">（不算冲突，会自动合并：${cf.soft.map(s=>s.text).join("；")}）</div>` : ""}
-    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-      <button class="mini" onclick="cloudConflictUseLocal()">用本机覆盖私有仓</button>
-      <button class="mini" onclick="cloudConflictUseCloud()">用私有仓覆盖本机</button>
-      <button class="mini" onclick="cloudConflictMerge()">合并两边</button>
-    </div>
+    <div style="margin-top:4px;color:var(--dim)">在下面的「手动操作」里选一个版本</div>
   </div>` : "";
 
   el.innerHTML = cfBox
@@ -8279,6 +8289,14 @@ function renderCloudPanel(){
     + `<div style="margin-top:6px;color:var(--dim)">本机缓存的历史备份（最近 ${CLOUD_BK_MAX} 次，可回滚）：</div>`
     + (bkRows ? `<ul style="margin:2px 0 0 16px;padding:0">${bkRows}</ul>`
               : `<div style="color:#94a3b8;margin-left:2px">还没有——点一次「立即同步」就会记下</div>`)
+    /* ★ 2026-12-20（用户要求）：这三个动作不管有没有冲突都放在这里，
+       想做「强制覆盖」时随时能用，不用等冲突出现。 */
+    + `<div style="margin-top:8px;color:var(--dim)">手动操作（会改数据，都会二次确认）</div>`
+    + `<div style="margin-top:2px;display:flex;gap:6px;flex-wrap:wrap">`
+    + `<button class="mini" onclick="cloudConflictUseLocal()">用本机覆盖私有仓</button>`
+    + `<button class="mini" onclick="cloudConflictUseCloud()"${cf && cloudLocalLooksFresh() ? ' style="border-color:#16a34a;color:#16a34a"' : ""}>用私有仓覆盖本机${cf && cloudLocalLooksFresh() ? "（推荐）" : ""}</button>`
+    + `<button class="mini" onclick="cloudConflictMerge()">合并两边</button>`
+    + `</div>`
     + `<div style="margin-top:4px"><button class="mini" id="btnCloudRefresh">重新读取私有仓</button></div>`;
   const rb = $("#btnCloudRefresh");
   if(rb) rb.onclick = async ()=>{ await cloudPull(); renderCloudPanel(); cloudSetStatus(); };
@@ -8512,10 +8530,10 @@ async function cloudPush(){
   }finally{ cloudBusy=false; }
 }
 async function cloudPull(){
-  if(!cloudToken() || applyingRemote) return;
+  if(!cloudToken() || applyingRemote) return false;
   try{
     const cur = await cloudRead();
-    if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return; }
+    if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return false; }
     /* ★★ 2026-12-20：拉取同样先比差异 —— 有严重差异就停下来，
        不能一边「并集合并」一边把 4 个存档变成 6 个，那是垃圾数据，不是恢复。 */
     const forcePull = cloudForceNow; cloudForceNow = false;
@@ -8524,7 +8542,7 @@ async function cloudPull(){
       if(diff.severe.length){
         cloudSetConflict(cur, diff);
         cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停拉取（去设置里选一个版本）");
-        return;
+        return false;
       }
       state.cloudConflict = null;
     }
@@ -8594,21 +8612,30 @@ async function cloudPull(){
     if(rescued){
       render();
       cloudSetStatus(`⚠️ 本地有 ${rescued} 个分位被云端覆盖，已恢复（云端存档可能过期，建议检查）`);
-      return;
+      return true;
     }
     if(n){ render(); cloudSetStatus(`已从云端应用 ${n} 项更新（手填值/顺序/存档，来自 ${cur.content.device||"其他设备"}）`); }
     else cloudSetStatus();
+    return true;
   }catch(e){
     applyingRemote=false;
     cloudSetStatus("⚠️ 云端拉取失败："+(e.message||e));
+    return false;
   }
 }
-$("#btnCloudSave").onclick=()=>{
+$("#btnCloudSave").onclick=async ()=>{
   const t=($("#cloudTokenInput").value||"").trim();
   if(!t){ alert("先粘贴 token（github.com/settings/tokens 生成，勾 repo）"); return; }
   localStorage.setItem(CLOUD_TOKEN_KEY, t);
   cloudSetStatus();
-  cloudPull();                                // 先把云端的手填值拉下来合并
+  await cloudPull();                          // 先把云端的手填值拉下来合并
+  /* ★ 2026-12-20（用户定的）：token 刚填回来，多半是清过缓存/换设备 ——
+     本机是空的话，默认动作是「用私有仓覆盖本机」，别再让人多绕三步。 */
+  if(state.cloudConflict && cloudLocalLooksFresh()){
+    if(confirm(`本机数据看起来是空的（刚清过缓存或换过设备）。\n\n用私有仓 ${cloudRepo()} 的数据覆盖本机？`)){
+      await cloudConflictUseCloud(true);
+    }
+  }
 };
 $("#btnCloudClear").onclick=()=>{
   localStorage.removeItem(CLOUD_TOKEN_KEY);
@@ -8618,7 +8645,16 @@ $("#btnCloudClear").onclick=()=>{
 $("#btnCloudNow").onclick=async ()=>{
   if(!cloudToken()){ alert("先填 token 并保存"); return; }
   $("#btnCloudNow").disabled=true; cloudSetStatus("同步中…");
-  try{ await cloudPull(); await cloudPush(); }
+  try{
+    const okPull = await cloudPull();
+    if(!okPull){
+      /* ★ 2026-12-20：拉取没成功就绝不上传 —— 否则就是拿本机（可能是空的/旧的）
+         去覆盖私有仓，正是这次丢 4 个存档的那条路。 */
+      cloudSetStatus("⚠️ 拉取没成功（原因见上），已跳过上传，避免本机旧数据覆盖私有仓");
+      return;
+    }
+    await cloudPush();
+  }
   finally{ $("#btnCloudNow").disabled=false; cloudSetStatus(); }
 };
 
