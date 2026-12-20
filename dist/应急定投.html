@@ -435,6 +435,8 @@
           <button class="mini" id="btnDataRepoSave" style="margin-top:4px">保存仓库</button>
         </div>
         <p class="note" id="cloudStatus"></p>
+        <!-- ★ 2026-12-20：到底哪些数据真的进了私有仓，必须看得见（用户事故后要求） -->
+        <div id="cloudPanel" style="margin-top:8px;font-size:12px;line-height:1.6"></div>
         <!-- ★ 2026-12-18：清缓存后怎么恢复（用户问过） -->
         <p class="note" style="font-size:11px;line-height:1.7;color:#64748b;margin-top:4px">
           清除浏览器缓存后，本地存的 token 会丢 →<b>重新粘贴一次 token</b>，
@@ -611,8 +613,8 @@ const EMERGENCY = true;
 const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
 const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
-const EMERGENCY_PCT = {"000300": {"pe": 13.1809, "pb": 1.3683, "pe_pct": 59.48, "pb_pct": 29.68, "min_pct": 29.68}, "SH000300": {"pe": 13.1809, "pb": 1.3683, "pe_pct": 59.48, "pb_pct": 29.68, "min_pct": 29.68}, "000905": {"pe": 25.7708, "pb": 1.8978, "pe_pct": 49.2, "pb_pct": 47.24, "min_pct": 47.24}, "SH000905": {"pe": 25.7708, "pb": 1.8978, "pe_pct": 49.2, "pb_pct": 47.24, "min_pct": 47.24}, "000852": {"pe": 35.594, "pb": 1.9214, "pe_pct": 32.68, "pb_pct": 10.56, "min_pct": 10.56}, "SH000852": {"pe": 35.594, "pb": 1.9214, "pe_pct": 32.68, "pb_pct": 10.56, "min_pct": 10.56}, "000016": {"pe": 11.8772, "pb": 1.2868, "pe_pct": 88.64, "pb_pct": 71.76, "min_pct": 71.76}, "SH000016": {"pe": 11.8772, "pb": 1.2868, "pe_pct": 88.64, "pb_pct": 71.76, "min_pct": 71.76}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 44.2085, "pb": 7.6792, "pe_pct": 28.28, "pb_pct": 90.53, "min_pct": 28.28}, "SH000688": {"pe": 44.2085, "pb": 7.6792, "pe_pct": 28.28, "pb_pct": 90.53, "min_pct": 28.28}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2237, "pb": 0.893, "pe_pct": 97.52, "pb_pct": 66.2, "min_pct": 66.2}, "SH000015": {"pe": 9.2237, "pb": 0.893, "pe_pct": 97.52, "pb_pct": 66.2, "min_pct": 66.2}, "000991": {"pe": 28.5916, "pb": 2.8848, "pe_pct": 14.88, "pb_pct": 5.28, "min_pct": 5.28}, "SH000991": {"pe": 28.5916, "pb": 2.8848, "pe_pct": 14.88, "pb_pct": 5.28, "min_pct": 5.28}, "000978": {"pe": 28.5144, "pb": 2.9866, "pe_pct": 17.44, "pb_pct": 6.6, "min_pct": 6.6}, "SH000978": {"pe": 28.5144, "pb": 2.9866, "pe_pct": 17.44, "pb_pct": 6.6, "min_pct": 6.6}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 28.837, "pb": 4.0029, "pe_pct": 49.52, "pb_pct": 13.72, "min_pct": 13.72}, "SH000932": {"pe": 28.837, "pb": 4.0029, "pe_pct": 49.52, "pb_pct": 13.72, "min_pct": 13.72}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.6462, "pb": 0.7283, "pe_pct": 96.72, "pb_pct": 56.8, "min_pct": 56.8}, "SZ399986": {"pe": 7.6462, "pb": 0.7283, "pe_pct": 96.72, "pb_pct": 56.8, "min_pct": 56.8}, "399967": {"pe": 51.6913, "pb": 2.8402, "pe_pct": 11.44, "pb_pct": 32.92, "min_pct": 11.44}, "SZ399967": {"pe": 51.6913, "pb": 2.8402, "pe_pct": 11.44, "pb_pct": 32.92, "min_pct": 11.44}, "000827": {"pe": 24.5235, "pb": 1.9791, "pe_pct": 31.92, "pb_pct": 3.16, "min_pct": 3.16}, "SH000827": {"pe": 24.5235, "pb": 1.9791, "pe_pct": 31.92, "pb_pct": 3.16, "min_pct": 3.16}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.3075, "pb": 10.0359, "pe_pct": 8.44, "pb_pct": 95.64, "min_pct": 8.44}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
-const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+const EMERGENCY_PCT = {"000300": {"pe": 13.1809, "pb": 1.3683, "pe_pct": 59.48, "pb_pct": 29.68, "min_pct": 29.68}, "SH000300": {"pe": 13.1809, "pb": 1.3683, "pe_pct": 59.48, "pb_pct": 29.68, "min_pct": 29.68}, "000905": {"pe": 25.7708, "pb": 1.8978, "pe_pct": 49.2, "pb_pct": 47.24, "min_pct": 47.24}, "SH000905": {"pe": 25.7708, "pb": 1.8978, "pe_pct": 49.2, "pb_pct": 47.24, "min_pct": 47.24}, "000852": {"pe": 35.594, "pb": 1.9214, "pe_pct": 32.68, "pb_pct": 10.56, "min_pct": 10.56}, "SH000852": {"pe": 35.594, "pb": 1.9214, "pe_pct": 32.68, "pb_pct": 10.56, "min_pct": 10.56}, "000016": {"pe": 11.8772, "pb": 1.2868, "pe_pct": 88.64, "pb_pct": 71.76, "min_pct": 71.76}, "SH000016": {"pe": 11.8772, "pb": 1.2868, "pe_pct": 88.64, "pb_pct": 71.76, "min_pct": 71.76}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 44.2085, "pb": 7.6792, "pe_pct": 28.28, "pb_pct": 90.53, "min_pct": 28.28}, "SH000688": {"pe": 44.2085, "pb": 7.6792, "pe_pct": 28.28, "pb_pct": 90.53, "min_pct": 28.28}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2237, "pb": 0.893, "pe_pct": 97.52, "pb_pct": 66.2, "min_pct": 66.2}, "SH000015": {"pe": 9.2237, "pb": 0.893, "pe_pct": 97.52, "pb_pct": 66.2, "min_pct": 66.2}, "000991": {"pe": 28.5916, "pb": 2.8848, "pe_pct": 14.88, "pb_pct": 5.28, "min_pct": 5.28}, "SH000991": {"pe": 28.5916, "pb": 2.8848, "pe_pct": 14.88, "pb_pct": 5.28, "min_pct": 5.28}, "000978": {"pe": 28.5144, "pb": 2.9866, "pe_pct": 17.44, "pb_pct": 6.6, "min_pct": 6.6}, "SH000978": {"pe": 28.5144, "pb": 2.9866, "pe_pct": 17.44, "pb_pct": 6.6, "min_pct": 6.6}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 28.837, "pb": 4.0029, "pe_pct": 49.52, "pb_pct": 13.72, "min_pct": 13.72}, "SH000932": {"pe": 28.837, "pb": 4.0029, "pe_pct": 49.52, "pb_pct": 13.72, "min_pct": 13.72}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.6462, "pb": 0.7283, "pe_pct": 96.72, "pb_pct": 56.8, "min_pct": 56.8}, "SZ399986": {"pe": 7.6462, "pb": 0.7283, "pe_pct": 96.72, "pb_pct": 56.8, "min_pct": 56.8}, "399967": {"pe": 51.6913, "pb": 2.8402, "pe_pct": 11.44, "pb_pct": 32.92, "min_pct": 11.44}, "SZ399967": {"pe": 51.6913, "pb": 2.8402, "pe_pct": 11.44, "pb_pct": 32.92, "min_pct": 11.44}, "000827": {"pe": 24.5235, "pb": 1.9791, "pe_pct": 31.92, "pb_pct": 3.16, "min_pct": 3.16}, "SH000827": {"pe": 24.5235, "pb": 1.9791, "pe_pct": 31.92, "pb_pct": 3.16, "min_pct": 3.16}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.7705, "pb": 10.0359, "pe_pct": 11.76, "pb_pct": 95.61, "min_pct": 11.76}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5973,9 +5975,24 @@ document.addEventListener("click", e=>{
   if(su){
     const s=(state.orderSnaps||[])[+su.dataset.snapuse];
     if(s){
-      state.order=s.codes.filter(c=>state.list1.some(x=>x.code===c));
+      /* ★ 2026-12-20：存档必须和清单「指数完全一致」才安全 ——
+         不一致时先说清楚会缺谁、会多谁，让用户点头，别默默应用。 */
+      const codes=(s.codes||[]).map(c=>String(c).toUpperCase());
+      const have=new Set(state.list1.map(x=>String(x.code||"").toUpperCase()));
+      const miss=codes.filter(c=>!have.has(c));
+      const extra=[...have].filter(c=>!codes.includes(c));
+      if(miss.length || extra.length){
+        const fmt=a=>a.length>8 ? a.slice(0,8).join("、")+"…" : a.join("、");
+        const msg=`这份存档和当前清单不完全一致：\n\n`
+          + (miss.length ? `· 存档里有 ${miss.length} 个指数已不在清单里（应用时会跳过）：${fmt(miss)}\n` : "")
+          + (extra.length ? `· 清单里有 ${extra.length} 个指数存档里没有（会保持现在的位置）：${fmt(extra)}\n` : "")
+          + `\n仍要应用这份存档吗？`;
+        if(!confirm(msg)) return;
+      }
+      state.order=codes.filter(c=>have.has(c));
       state.orderAt=Date.now();
       save(); render(); scheduleCloudPush(); dlgSnap.close();
+      renderSnapList();
     }
     return;
   }
@@ -7538,17 +7555,36 @@ function renderSnapList(){
   const el=$("#snapList"); if(!el) return;
   const snaps=state.orderSnaps||[];
   if(!snaps.length){ el.innerHTML=`<p class="note" style="margin:0">还没有存档。整理好顺序后点上面的「保存当前顺序」。</p>`; return; }
+  /* ★ 2026-12-20：每条存档标出「有没有同步到私有仓」和「和当前清单是否一致」，
+     免得再次出现「以为存了、其实没上传」或者「应用了缺指数的旧存档」。 */
+  const cloudNames=new Set(((state.cloudLast&&state.cloudLast.stats&&state.cloudLast.stats.snaps)||[]).map(x=>x.name));
+  const have=new Set(state.list1.map(x=>String(x.code||"").toUpperCase()));
+  const onlyCloud=[...cloudNames].filter(n=>!snaps.some(s=>s.name===n));
   el.innerHTML=snaps.map((s,i)=>{
     const d=new Date(s.at||0);
     const when=`${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
-    return `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #26334a">
-      <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        ${s.name} <span style="color:#64748b;font-size:11px">（${when} · ${s.codes.length} 个）</span>
-      </span>
-      <button class="mini" data-snapuse="${i}">应用</button>
-      <button class="mini" data-snapdel="${i}" style="color:#f87171">删除</button>
+    const codes=(s.codes||[]).map(c=>String(c).toUpperCase());
+    const miss=codes.filter(c=>!have.has(c));                    // 存档里有、清单已没有（应用时跳过）
+    const extra=[...have].filter(c=>!codes.includes(c));          // 清单有、存档里没有（保持原位）
+    const synced=cloudNames.has(s.name);
+    const badge=`<span style="font-size:11px;color:${synced?"#16a34a":"#d97706"}" title="${synced?"私有仓里有同名存档":"私有仓里还没有这条，等同步"}">${synced?"✓ 已同步":"仅本机·未上传"}</span>`;
+    const warn=(miss.length||extra.length)
+      ? `<span style="font-size:11px;color:#d97706">⚠ 与清单不一致（缺 ${miss.length} / 多 ${extra.length}）</span>`
+      : `<span style="font-size:11px;color:#16a34a">清单一致</span>`;
+    return `<div style="padding:5px 0;border-bottom:1px solid #26334a">
+      <div style="display:flex;gap:6px;align-items:center">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+          ${s.name} <span style="color:#64748b;font-size:11px">（${when} · ${codes.length} 个）</span>
+        </span>
+        <button class="mini" data-snapuse="${i}">应用</button>
+        <button class="mini" data-snapdel="${i}" style="color:#f87171">删除</button>
+      </div>
+      <div style="margin-top:2px;display:flex;gap:8px">${badge}${warn}</div>
     </div>`;
-  }).join("");
+  }).join("")
+    + (onlyCloud.length
+        ? `<p class="note" style="margin:6px 0 0;color:#d97706">私有仓里还有 ${onlyCloud.length} 条本机没有的存档：${onlyCloud.join("、")}（同步后会合并进来；两边冲突时会停下来等你选）</p>`
+        : "");
 }
 /* 「年数加权」开关：打开后按 百分位数据起点 → 年数/10 的系数计算 */
 function syncYWBtn(){
@@ -7671,6 +7707,8 @@ $("#snapSave").onclick=()=>{
 const CLOUD_FILE = "data/user-state.json";
 const CLOUD_TOKEN_KEY = "dca-cloud-token";
 let cloudBusy = false, cloudTimer = null, applyingRemote = false, cloudErr = "";
+/* ★ 2026-12-20：人工选了版本之后的「强制一次」开关（正常路径永远为 false） */
+let cloudForceNow = false;
 
 function cloudToken(){ return (localStorage.getItem(CLOUD_TOKEN_KEY)||"").trim(); }
 /* ★★★ 2026-12-19 隐私修复：数据改存到**私有仓库**。
@@ -7721,7 +7759,11 @@ function utf8b64(b){
 async function cloudRead(){
   try{
     const j = await gh(`/repos/${cloudRepo()}/contents/${CLOUD_FILE}?_=${Date.now()}`);
-    return { sha: j.sha, content: JSON.parse(utf8b64(j.content)) };
+    const content = JSON.parse(utf8b64(j.content));
+    /* ★ 2026-12-20：每次读到云端都留一份本机备份（最近 20 次，可回滚）。
+       以前只有「最后一次」，被覆盖就彻底没了 —— 用户丢了 4 个顺序存档。 */
+    cloudRemember(j.sha, content);
+    return { sha: j.sha, content };
   }catch(e){
     if(e.status===404) return null;      // 云端还没有存档
     throw e;
@@ -7969,6 +8011,219 @@ function cloudSetStatus(msg){
   el.textContent=`仓库 ${cloudRepo()} · 上次上传 ${f(l.up)} · 上次拉取 ${f(l.down)} · 云端更新 ${f(l.remoteAt)}（${l.device||"—"}）`
     + `　·　同步内容：指数的增删、顺序、手填的分位/涨跌、顺序存档。删掉的会进回收站，可随时恢复。`;
 }
+/* ---------- 「哪些数据真的备份到私有仓」（2026-12-20 用户事故后加的） ----------
+   事故：清缓存后本地是空的，token 一填、20 秒后自动 push，
+        云端的 4 个顺序存档 / 自定义顺序 / 模式设置被整份盖掉；
+        而页面上根本看不出来「到底传上去没有」，所以没人发现。
+   现在三件事：
+     ① 上传前先合并（cloudPush 里，见那里的注释）；
+     ② 每次读写云端都留一份「最近 20 次备份」（只存本机，可一键回滚）；
+     ③ 设置页逐项列出「本机 / 私有仓」，缺哪项标 ⚠。 */
+const CLOUD_BK_MAX = 20;
+function cloudStats(p){
+  if(!p) return null;
+  const n = a => Array.isArray(a) ? a.length : 0;
+  const l1 = (p.items && p.items.l1) || {};
+  const filled = Object.values(l1).filter(v => v && v.min!=="" && v.min!=null).length;
+  const rows = p.rows ? n(p.rows.l1)+n(p.rows.l2)+n(p.rows.l3) : 0;
+  return {
+    rows, filled,
+    order: n(p.order), orderAt: p.orderAt||0,
+    orderCodes: Array.isArray(p.order) ? p.order.slice() : [],
+    /* ★ 顺序存档的字段是 codes（不是 order），写错过一次，测试里有断言 */
+    snaps: (p.orderSnaps||[]).map(s => ({ name: s.name, n: n(s.codes), at: s.at||0 })),
+    codes: ((p.rows && p.rows.l1) || []).map(r => String(r.code||"").toUpperCase()),
+    settings: Object.keys(p.settings||{}),
+    at: p.updatedAt||0, device: p.device||"—",
+  };
+}
+/* ---------- 冲突检测（2026-12-20 用户定的规则，参考 OneDrive）----------
+   用户原话：「存档 4 种排序变成 2 种排序，应该不能立即同步，标记为冲突，
+             人工审核，选择一个版本」。
+   分两档：
+     severe（阻止自动同步，必须人来选）：
+       · 顺序存档的名字集合不同（少一个/多一个都算）
+       · 清单里指数的代码集合不同（有增有减都要人工确认 ——
+         存档必须保证「指数完全一致」，否则应用存档会悄悄漏掉几个）
+     soft（按「谁新用谁」自动合并，只在面板上提示）：
+       · 自定义顺序内容不同（比 orderAt）
+       · 有分位值的行数不同（逐条按 rev 合并） */
+function cloudDiff(mine, cloud){
+  const out = { severe: [], soft: [], local: mine, cloud };
+  if(!mine || !cloud) return out;
+  const names = s => new Set((s.snaps || []).map(x => x.name));
+  const ln = names(mine), cn = names(cloud);
+  const onlyL = [...ln].filter(n => !cn.has(n));
+  const onlyC = [...cn].filter(n => !ln.has(n));
+  if(onlyL.length || onlyC.length){
+    out.severe.push({ kind: "snaps",
+      text: `顺序存档不一样：本机 ${mine.snaps.length} 个 / 私有仓 ${cloud.snaps.length} 个`
+        + (onlyL.length ? `；仅本机有：${onlyL.join("、")}` : "")
+        + (onlyC.length ? `；仅私有仓有：${onlyC.join("、")}` : "") });
+  }
+  const lc = new Set(mine.codes||[]), cc = new Set(cloud.codes||[]);
+  const addL = (mine.codes||[]).filter(c => !cc.has(c));
+  const addC = (cloud.codes||[]).filter(c => !lc.has(c));
+  if(addL.length || addC.length){
+    const fmt = a => a.length > 6 ? a.slice(0,6).join("、")+"…" : a.join("、");
+    out.severe.push({ kind: "rows",
+      text: `指数清单有增减：本机多 ${addL.length} 个${addL.length ? "（"+fmt(addL)+"）" : ""}`
+        + `，私有仓多 ${addC.length} 个${addC.length ? "（"+fmt(addC)+"）" : ""}` });
+  }
+  if(JSON.stringify(mine.orderCodes||[]) !== JSON.stringify(cloud.orderCodes||[])){
+    out.soft.push({ kind: "order",
+      text: `自定义顺序不同：本机 ${mine.order} 项 / 私有仓 ${cloud.order} 项（同步时用改动更晚的那份）` });
+  }
+  if(mine.filled !== cloud.filled){
+    out.soft.push({ kind: "vals",
+      text: `有分位值的行数：本机 ${mine.filled} / 私有仓 ${cloud.filled}（逐条按修改时间合并）` });
+  }
+  return out;
+}
+function cloudSetConflict(cur, diff){
+  state.cloudConflict = { at:Date.now(), sha:cur && cur.sha,
+    severe:diff.severe, soft:diff.soft, local:diff.local, cloud:diff.cloud };
+  save(); renderCloudPanel();
+}
+function cloudConflictClear(){ state.cloudConflict = null; save(); renderCloudPanel(); }
+async function cloudConflictUseLocal(){
+  if(!confirm("用本机数据覆盖私有仓？\n\n私有仓的旧版本仍留在 GitHub 提交历史里，本机也留了备份，可以退回。\n私有仓里多出来的指数会被删除（进回收站，可恢复）。")) return;
+  /* ★ 硬选本机：云端有、本机没有的行要写删除标记，
+     否则推送时的并集合并会把它们又加回来。 */
+  const cf = state.cloudConflict;
+  const mine = new Set(state.list1.map(x => String(x.code||"").toUpperCase()));
+  ((cf && cf.cloud && cf.cloud.codes) || []).forEach(c => {
+    if(!mine.has(c)) addTrash("l1", { code:c, name:"" }, Date.now());
+  });
+  cloudConflictClear(); cloudForceNow = true; await cloudPush(); renderCloudPanel();
+}
+async function cloudConflictUseCloud(){
+  if(!confirm("用私有仓的数据覆盖本机？\n\n本机当前的清单/分位会先留一份备份（设置页可回滚）。\n本机多出来的指数会被移除。")) return;
+  /* ★ 这里必须是「硬选云端」：合并逻辑是并集，光靠 cloudPull 删不掉本机多出来的行
+     （mergeRoster 只增不删）。所以先按云端清单裁掉本机多出的指数、清空存档，
+     再让正常拉取把云端的行/分位/顺序/存档补回来。 */
+  const cf = state.cloudConflict;
+  const keep = new Set(((cf && cf.cloud && cf.cloud.codes) || []).map(c => String(c).toUpperCase()));
+  if(keep.size){
+    state.list1 = state.list1.filter(it => keep.has(String(it.code||"").toUpperCase()));
+  }
+  state.orderSnaps = [];
+  state.orderAt = 0;
+  cloudConflictClear(); cloudForceNow = true;
+  await cloudPull(); renderCloudPanel();
+}
+async function cloudConflictMerge(){
+  if(!confirm("两边合并（并集）后上传？\n\n存档按名字合并、清单取并集、顺序用改动更晚的。")) return;
+  cloudConflictClear();
+  cloudForceNow = true; await cloudPull();
+  cloudForceNow = true; await cloudPush();
+  renderCloudPanel();
+}
+function cloudRemember(sha, content){
+  if(!sha || !content) return;
+  state.cloudBackups = state.cloudBackups || [];
+  if(!state.cloudBackups.some(b => b.sha===sha)){
+    state.cloudBackups.push({ sha, at: Date.now(), content });
+    if(state.cloudBackups.length > CLOUD_BK_MAX){
+      state.cloudBackups = state.cloudBackups.slice(-CLOUD_BK_MAX);
+    }
+    // localStorage 有 5MB 上限：超了就丢最旧的，但至少留 1 份
+    let guard = 0;
+    while(state.cloudBackups.length > 1 && guard++ < CLOUD_BK_MAX
+          && JSON.stringify(state.cloudBackups).length > 2500000){
+      state.cloudBackups.shift();
+    }
+  }
+  state.cloudLast = Object.assign({}, state.cloudLast, { stats: cloudStats(content) });
+}
+function renderCloudPanel(){
+  const el = $("#cloudPanel"); if(!el) return;
+  if(!cloudToken()){ el.innerHTML = ""; return; }
+  const mine = cloudStats(cloudPack());
+  const cloud = (state.cloudLast && state.cloudLast.stats) || null;
+  const fm = at => at ? new Date(at).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—";
+  const cell = (m, c) => {
+    const ok = c!=null && m===c;
+    const color = c==null ? "#94a3b8" : (ok ? "#16a34a" : "#d97706");
+    return `<td style="padding:1px 0;color:${color}">${c==null ? "—" : c}${c==null ? "" : (ok ? " ✓" : " ⚠")}</td>`;
+  };
+  const line = (label, m, c) =>
+    `<tr><td style="padding:1px 10px 1px 0;color:var(--dim)">${label}</td>`
+    + `<td style="padding:1px 10px 1px 0">${m}</td>` + cell(m, c) + `</tr>`;
+
+  const map = new Map();
+  mine.snaps.forEach(s => map.set(s.name, { mine:s.n, cloud:null }));
+  (cloud ? cloud.snaps : []).forEach(s => {
+    const o = map.get(s.name) || { mine:null, cloud:null };
+    o.cloud = s.n; map.set(s.name, o);
+  });
+  const snapRows = [...map.entries()].map(([name, v]) => {
+    const bad = v.mine!=null && v.cloud==null;         // 本机有、私有仓没有 = 没上传
+    return `<li style="margin:1px 0;color:${bad ? "#d97706" : "inherit"}">${name}`
+      + ` <span style="color:#94a3b8">（本机 ${v.mine==null ? "—" : v.mine} 项 / 私有仓 ${v.cloud==null ? "未上传" : v.cloud+" 项"}）</span></li>`;
+  }).join("");
+
+  const bks = (state.cloudBackups||[]).slice().reverse();
+  const bkRows = bks.map((b, i) => {
+    const st = cloudStats(b.content) || {};
+    const idx = bks.length - 1 - i;                    // 还原成 state.cloudBackups 里的下标
+    return `<li style="margin:1px 0">${fm(b.at)} · ${st.rows||0} 行 / ${st.filled||0} 分位 / `
+      + `${(st.snaps||[]).length} 存档 <button class="mini" style="padding:0 6px" `
+      + `onclick="cloudRollback(${idx})">回滚</button></li>`;
+  }).join("");
+
+  const cf = state.cloudConflict;
+  const cfBox = cf ? `<div style="margin:6px 0;padding:6px 8px;border:1px solid #d97706;border-radius:6px;background:rgba(217,119,6,.08)">
+    <div style="color:#d97706;font-weight:600">⚠️ 检测到冲突，自动同步已暂停</div>
+    <div style="color:var(--dim);margin-top:2px">${fm(cf.at)} · 需要你选一个版本</div>
+    <ul style="margin:4px 0 0 16px;padding:0">${(cf.severe||[]).map(s => `<li>${s.text}</li>`).join("")}</ul>
+    ${(cf.soft||[]).length ? `<div style="color:#94a3b8;margin-top:2px">（不算冲突，会自动合并：${cf.soft.map(s=>s.text).join("；")}）</div>` : ""}
+    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="mini" onclick="cloudConflictUseLocal()">用本机覆盖私有仓</button>
+      <button class="mini" onclick="cloudConflictUseCloud()">用私有仓覆盖本机</button>
+      <button class="mini" onclick="cloudConflictMerge()">合并两边</button>
+    </div>
+  </div>` : "";
+
+  el.innerHTML = cfBox
+    + `<div style="color:var(--dim);margin-bottom:2px">本机 / 私有仓（${cloudRepo()}）</div>`
+    + `<table style="border-collapse:collapse;font-size:12px">`
+    + line("清单行数", mine.rows, cloud && cloud.rows)
+    + line("有分位行数", mine.filled, cloud && cloud.filled)
+    + line("自定义顺序", mine.order, cloud && cloud.order)
+    + line("设置项", mine.settings.length, cloud && cloud.settings.length)
+    + `</table>`
+    + `<div style="margin-top:4px;color:var(--dim)">顺序存档：</div>`
+    + (snapRows ? `<ul style="margin:2px 0 0 16px;padding:0">${snapRows}</ul>`
+                : `<div style="color:#94a3b8;margin-left:2px">（两边都没有存档）</div>`)
+    + `<div style="margin-top:6px;color:var(--dim)">私有仓最近更新：${cloud ? fm(cloud.at)+"（"+cloud.device+"）" : "还没读到，点下面的按钮"}</div>`
+    + `<div style="margin-top:6px;color:var(--dim)">本机缓存的历史备份（最近 ${CLOUD_BK_MAX} 次，可回滚）：</div>`
+    + (bkRows ? `<ul style="margin:2px 0 0 16px;padding:0">${bkRows}</ul>`
+              : `<div style="color:#94a3b8;margin-left:2px">还没有——点一次「立即同步」就会记下</div>`)
+    + `<div style="margin-top:4px"><button class="mini" id="btnCloudRefresh">重新读取私有仓</button></div>`;
+  const rb = $("#btnCloudRefresh");
+  if(rb) rb.onclick = async ()=>{ await cloudPull(); renderCloudPanel(); cloudSetStatus(); };
+}
+function cloudRollback(i){
+  const b = (state.cloudBackups||[])[i];
+  if(!b || !b.content){ alert("这份备份读不出来，换一份试试"); return; }
+  const when = new Date(b.at).toLocaleString("zh-CN");
+  if(!confirm(`回滚到这份私有仓备份？\n\n${when}\n\n（本地当前的清单/分位不会被删，回滚后会立即上传）`)) return;
+  applyingRemote = true;
+  try{
+    mergeRoster(b.content);
+    cloudMerge(b.content);
+    if(Array.isArray(b.content.order) && b.content.order.length){
+      state.order = b.content.order.slice();
+      state.orderAt = b.content.orderAt || Date.now();
+    }
+    state.orderSnaps = (b.content.orderSnaps||[]).slice();
+    applySettings(b.content.settings, false);
+  }finally{ applyingRemote = false; }
+  save(); render(); renderCloudPanel();
+  scheduleCloudPush();
+  cloudSetStatus(`已回滚到 ${when} 的备份，正在上传…`);
+}
 /* ---------- 云端合并的「防丢数据」保险（2026-12-14）----------
    事故：CSV 导入 / 手填分位后，刷新页面值全丢。
    原因：cloudMerge 按 rev 比新旧，只要某一行漏设 rev，
@@ -8009,6 +8264,13 @@ function restoreLostMins(snap){
 
 function scheduleCloudPush(){
   if(!cloudToken() || applyingRemote) return;
+  /* ★ 2026-12-20：有未处理的冲突就不许自动上传 —— 这也是这次事故的直接教训：
+     以前任何保存 20 秒后都自动推，空本地一推就把云端存档盖没了。 */
+  if(state.cloudConflict){
+    cloudSetStatus("⚠️ 有未处理的冲突，已暂停自动上传（去设置里选一个版本）");
+    renderCloudPanel();
+    return;
+  }
   clearTimeout(cloudTimer);
   cloudTimer=setTimeout(cloudPush, 20000);
 }
@@ -8076,6 +8338,18 @@ async function cloudPush(){
   cloudBusy=true; cloudSetStatus("上传中…");
   try{
     const cur = await cloudRead();
+    /* ★★ 2026-12-20：先比差异 —— 严重差异就停下来，等人工选版本（OneDrive 那样）。
+       这就是这次事故要防的东西：4 个存档变 2 个，绝不允许「自动同步」悄悄发生。 */
+    const forcePush = cloudForceNow; cloudForceNow = false;
+    if(cur && cur.content && !forcePush){
+      const diff = cloudDiff(cloudStats(cloudPack()), cloudStats(cur.content));
+      if(diff.severe.length){
+        cloudSetConflict(cur, diff);
+        cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停上传（去设置里选一个版本）");
+        return;
+      }
+      state.cloudConflict = null;
+    }
     /* ★ 必须先合并再上传 ★
        以前只在「云端 1 秒内刚被改过」时才合并，其余情况直接用本地覆盖云端 ——
        结果手机（清单较旧）一推送就把电脑刚加的指数抹掉了。
@@ -8102,6 +8376,18 @@ async function cloudPush(){
       cloudMerge(cur.content);         // 再吸收远端的手填值
       applyingRemote = false;
       restoreLostMins(mergedBackup);   // ★ 被覆盖掉的本地值救回来
+      /* ★★★ 2026-12-20（用户事故）：
+         顺序存档 / 自定义顺序 / 模式设置 以前是**直接用本地覆盖云端**。
+         于是「清缓存后本地是空的 + 刚填了 token」的设备一推送，
+         云端的 4 个顺序存档、整理好的顺序、模式设置就被整份盖掉。
+         现在上传前也做并集合并：本地再空，也盖不掉云端已有的。 */
+      state.orderSnaps = mergeSnaps(state.orderSnaps, cur.content.orderSnaps);
+      if(Array.isArray(cur.content.order) && (cur.content.orderAt||0) > (state.orderAt||0)){
+        const validOrder = cur.content.order.filter(c => state.list1.some(x => x.code===c));
+        if(validOrder.length){ state.order = validOrder; state.orderAt = cur.content.orderAt||0; }
+      }
+      applySettings(cur.content.settings, true);   // 本地没设过的键才用云端的
+      save();
       render();
     }
     const payload = cloudPack();
@@ -8112,7 +8398,7 @@ async function cloudPush(){
         sha: cur ? cur.sha : undefined,
       }) });
     cloudErr=""; state.cloudLast={ up:Date.now(), remoteAt:payload.updatedAt, device:payload.device };
-    save(); cloudSetStatus();
+    save(); cloudSetStatus(); renderCloudPanel();
     /* ★ 2026-12-19：数据仓如果是私有仓，**再往公开仓库写一份「精简清单」**。
        为什么：Actions 的 fetch_spot / fetch_drawdowns / make_emergency
        都要读公开仓库的 data/user-state.json 拿代码清单。
@@ -8131,6 +8417,18 @@ async function cloudPull(){
   try{
     const cur = await cloudRead();
     if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return; }
+    /* ★★ 2026-12-20：拉取同样先比差异 —— 有严重差异就停下来，
+       不能一边「并集合并」一边把 4 个存档变成 6 个，那是垃圾数据，不是恢复。 */
+    const forcePull = cloudForceNow; cloudForceNow = false;
+    if(!forcePull){
+      const diff = cloudDiff(cloudStats(cloudPack()), cloudStats(cur.content));
+      if(diff.severe.length){
+        cloudSetConflict(cur, diff);
+        cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停拉取（去设置里选一个版本）");
+        return;
+      }
+      state.cloudConflict = null;
+    }
     /* ★★★ 2026-12-15：cloudPull 同样要拍快照 + 救回被覆盖的值。
        实测事故（12-14）：CSV 导入/手填的分位，刷新页面后全丢。
        根因是 cloudMerge 按 rev 比新旧，云端 rev 更大就覆盖本地。
@@ -8178,6 +8476,7 @@ async function cloudPull(){
     state.cloudLast = Object.assign({}, state.cloudLast,
       { down:Date.now(), remoteAt:cur.content.updatedAt, device:cur.content.device });
     save();
+    renderCloudPanel();
     /* ★ 2026-12-18：设置项可能刚从云端恢复 → 把界面按钮的高亮同步一下
        （否则开关是"兜底"但按钮还显示"严格"高亮）。 */
     try{ if(typeof syncDcaModeBtns==="function") syncDcaModeBtns(); }catch(e){}
@@ -9463,6 +9762,7 @@ syncYWBtn();                                  // 「年数加权」开关的状�
 syncAHBtn();                                  // 「盘后加减」开关
 updateDdBtn();                                // 「📉 回撤对比」按钮
 cloudSetStatus();
+renderCloudPanel();                           // 「本机 / 私有仓」对比（配了 token 才有内容）
 restoreQuoteTime();
 render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）

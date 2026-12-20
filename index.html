@@ -5967,9 +5967,24 @@ document.addEventListener("click", e=>{
   if(su){
     const s=(state.orderSnaps||[])[+su.dataset.snapuse];
     if(s){
-      state.order=s.codes.filter(c=>state.list1.some(x=>x.code===c));
+      /* ★ 2026-12-20：存档必须和清单「指数完全一致」才安全 ——
+         不一致时先说清楚会缺谁、会多谁，让用户点头，别默默应用。 */
+      const codes=(s.codes||[]).map(c=>String(c).toUpperCase());
+      const have=new Set(state.list1.map(x=>String(x.code||"").toUpperCase()));
+      const miss=codes.filter(c=>!have.has(c));
+      const extra=[...have].filter(c=>!codes.includes(c));
+      if(miss.length || extra.length){
+        const fmt=a=>a.length>8 ? a.slice(0,8).join("、")+"…" : a.join("、");
+        const msg=`这份存档和当前清单不完全一致：\n\n`
+          + (miss.length ? `· 存档里有 ${miss.length} 个指数已不在清单里（应用时会跳过）：${fmt(miss)}\n` : "")
+          + (extra.length ? `· 清单里有 ${extra.length} 个指数存档里没有（会保持现在的位置）：${fmt(extra)}\n` : "")
+          + `\n仍要应用这份存档吗？`;
+        if(!confirm(msg)) return;
+      }
+      state.order=codes.filter(c=>have.has(c));
       state.orderAt=Date.now();
       save(); render(); scheduleCloudPush(); dlgSnap.close();
+      renderSnapList();
     }
     return;
   }
@@ -7532,17 +7547,36 @@ function renderSnapList(){
   const el=$("#snapList"); if(!el) return;
   const snaps=state.orderSnaps||[];
   if(!snaps.length){ el.innerHTML=`<p class="note" style="margin:0">还没有存档。整理好顺序后点上面的「保存当前顺序」。</p>`; return; }
+  /* ★ 2026-12-20：每条存档标出「有没有同步到私有仓」和「和当前清单是否一致」，
+     免得再次出现「以为存了、其实没上传」或者「应用了缺指数的旧存档」。 */
+  const cloudNames=new Set(((state.cloudLast&&state.cloudLast.stats&&state.cloudLast.stats.snaps)||[]).map(x=>x.name));
+  const have=new Set(state.list1.map(x=>String(x.code||"").toUpperCase()));
+  const onlyCloud=[...cloudNames].filter(n=>!snaps.some(s=>s.name===n));
   el.innerHTML=snaps.map((s,i)=>{
     const d=new Date(s.at||0);
     const when=`${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
-    return `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid #26334a">
-      <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        ${s.name} <span style="color:#64748b;font-size:11px">（${when} · ${s.codes.length} 个）</span>
-      </span>
-      <button class="mini" data-snapuse="${i}">应用</button>
-      <button class="mini" data-snapdel="${i}" style="color:#f87171">删除</button>
+    const codes=(s.codes||[]).map(c=>String(c).toUpperCase());
+    const miss=codes.filter(c=>!have.has(c));                    // 存档里有、清单已没有（应用时跳过）
+    const extra=[...have].filter(c=>!codes.includes(c));          // 清单有、存档里没有（保持原位）
+    const synced=cloudNames.has(s.name);
+    const badge=`<span style="font-size:11px;color:${synced?"#16a34a":"#d97706"}" title="${synced?"私有仓里有同名存档":"私有仓里还没有这条，等同步"}">${synced?"✓ 已同步":"仅本机·未上传"}</span>`;
+    const warn=(miss.length||extra.length)
+      ? `<span style="font-size:11px;color:#d97706">⚠ 与清单不一致（缺 ${miss.length} / 多 ${extra.length}）</span>`
+      : `<span style="font-size:11px;color:#16a34a">清单一致</span>`;
+    return `<div style="padding:5px 0;border-bottom:1px solid #26334a">
+      <div style="display:flex;gap:6px;align-items:center">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+          ${s.name} <span style="color:#64748b;font-size:11px">（${when} · ${codes.length} 个）</span>
+        </span>
+        <button class="mini" data-snapuse="${i}">应用</button>
+        <button class="mini" data-snapdel="${i}" style="color:#f87171">删除</button>
+      </div>
+      <div style="margin-top:2px;display:flex;gap:8px">${badge}${warn}</div>
     </div>`;
-  }).join("");
+  }).join("")
+    + (onlyCloud.length
+        ? `<p class="note" style="margin:6px 0 0;color:#d97706">私有仓里还有 ${onlyCloud.length} 条本机没有的存档：${onlyCloud.join("、")}（同步后会合并进来；两边冲突时会停下来等你选）</p>`
+        : "");
 }
 /* 「年数加权」开关：打开后按 百分位数据起点 → 年数/10 的系数计算 */
 function syncYWBtn(){
@@ -7665,6 +7699,8 @@ $("#snapSave").onclick=()=>{
 const CLOUD_FILE = "data/user-state.json";
 const CLOUD_TOKEN_KEY = "dca-cloud-token";
 let cloudBusy = false, cloudTimer = null, applyingRemote = false, cloudErr = "";
+/* ★ 2026-12-20：人工选了版本之后的「强制一次」开关（正常路径永远为 false） */
+let cloudForceNow = false;
 
 function cloudToken(){ return (localStorage.getItem(CLOUD_TOKEN_KEY)||"").trim(); }
 /* ★★★ 2026-12-19 隐私修复：数据改存到**私有仓库**。
@@ -7985,11 +8021,95 @@ function cloudStats(p){
   return {
     rows, filled,
     order: n(p.order), orderAt: p.orderAt||0,
+    orderCodes: Array.isArray(p.order) ? p.order.slice() : [],
     /* ★ 顺序存档的字段是 codes（不是 order），写错过一次，测试里有断言 */
     snaps: (p.orderSnaps||[]).map(s => ({ name: s.name, n: n(s.codes), at: s.at||0 })),
+    codes: ((p.rows && p.rows.l1) || []).map(r => String(r.code||"").toUpperCase()),
     settings: Object.keys(p.settings||{}),
     at: p.updatedAt||0, device: p.device||"—",
   };
+}
+/* ---------- 冲突检测（2026-12-20 用户定的规则，参考 OneDrive）----------
+   用户原话：「存档 4 种排序变成 2 种排序，应该不能立即同步，标记为冲突，
+             人工审核，选择一个版本」。
+   分两档：
+     severe（阻止自动同步，必须人来选）：
+       · 顺序存档的名字集合不同（少一个/多一个都算）
+       · 清单里指数的代码集合不同（有增有减都要人工确认 ——
+         存档必须保证「指数完全一致」，否则应用存档会悄悄漏掉几个）
+     soft（按「谁新用谁」自动合并，只在面板上提示）：
+       · 自定义顺序内容不同（比 orderAt）
+       · 有分位值的行数不同（逐条按 rev 合并） */
+function cloudDiff(mine, cloud){
+  const out = { severe: [], soft: [], local: mine, cloud };
+  if(!mine || !cloud) return out;
+  const names = s => new Set((s.snaps || []).map(x => x.name));
+  const ln = names(mine), cn = names(cloud);
+  const onlyL = [...ln].filter(n => !cn.has(n));
+  const onlyC = [...cn].filter(n => !ln.has(n));
+  if(onlyL.length || onlyC.length){
+    out.severe.push({ kind: "snaps",
+      text: `顺序存档不一样：本机 ${mine.snaps.length} 个 / 私有仓 ${cloud.snaps.length} 个`
+        + (onlyL.length ? `；仅本机有：${onlyL.join("、")}` : "")
+        + (onlyC.length ? `；仅私有仓有：${onlyC.join("、")}` : "") });
+  }
+  const lc = new Set(mine.codes||[]), cc = new Set(cloud.codes||[]);
+  const addL = (mine.codes||[]).filter(c => !cc.has(c));
+  const addC = (cloud.codes||[]).filter(c => !lc.has(c));
+  if(addL.length || addC.length){
+    const fmt = a => a.length > 6 ? a.slice(0,6).join("、")+"…" : a.join("、");
+    out.severe.push({ kind: "rows",
+      text: `指数清单有增减：本机多 ${addL.length} 个${addL.length ? "（"+fmt(addL)+"）" : ""}`
+        + `，私有仓多 ${addC.length} 个${addC.length ? "（"+fmt(addC)+"）" : ""}` });
+  }
+  if(JSON.stringify(mine.orderCodes||[]) !== JSON.stringify(cloud.orderCodes||[])){
+    out.soft.push({ kind: "order",
+      text: `自定义顺序不同：本机 ${mine.order} 项 / 私有仓 ${cloud.order} 项（同步时用改动更晚的那份）` });
+  }
+  if(mine.filled !== cloud.filled){
+    out.soft.push({ kind: "vals",
+      text: `有分位值的行数：本机 ${mine.filled} / 私有仓 ${cloud.filled}（逐条按修改时间合并）` });
+  }
+  return out;
+}
+function cloudSetConflict(cur, diff){
+  state.cloudConflict = { at:Date.now(), sha:cur && cur.sha,
+    severe:diff.severe, soft:diff.soft, local:diff.local, cloud:diff.cloud };
+  save(); renderCloudPanel();
+}
+function cloudConflictClear(){ state.cloudConflict = null; save(); renderCloudPanel(); }
+async function cloudConflictUseLocal(){
+  if(!confirm("用本机数据覆盖私有仓？\n\n私有仓的旧版本仍留在 GitHub 提交历史里，本机也留了备份，可以退回。\n私有仓里多出来的指数会被删除（进回收站，可恢复）。")) return;
+  /* ★ 硬选本机：云端有、本机没有的行要写删除标记，
+     否则推送时的并集合并会把它们又加回来。 */
+  const cf = state.cloudConflict;
+  const mine = new Set(state.list1.map(x => String(x.code||"").toUpperCase()));
+  ((cf && cf.cloud && cf.cloud.codes) || []).forEach(c => {
+    if(!mine.has(c)) addTrash("l1", { code:c, name:"" }, Date.now());
+  });
+  cloudConflictClear(); cloudForceNow = true; await cloudPush(); renderCloudPanel();
+}
+async function cloudConflictUseCloud(){
+  if(!confirm("用私有仓的数据覆盖本机？\n\n本机当前的清单/分位会先留一份备份（设置页可回滚）。\n本机多出来的指数会被移除。")) return;
+  /* ★ 这里必须是「硬选云端」：合并逻辑是并集，光靠 cloudPull 删不掉本机多出来的行
+     （mergeRoster 只增不删）。所以先按云端清单裁掉本机多出的指数、清空存档，
+     再让正常拉取把云端的行/分位/顺序/存档补回来。 */
+  const cf = state.cloudConflict;
+  const keep = new Set(((cf && cf.cloud && cf.cloud.codes) || []).map(c => String(c).toUpperCase()));
+  if(keep.size){
+    state.list1 = state.list1.filter(it => keep.has(String(it.code||"").toUpperCase()));
+  }
+  state.orderSnaps = [];
+  state.orderAt = 0;
+  cloudConflictClear(); cloudForceNow = true;
+  await cloudPull(); renderCloudPanel();
+}
+async function cloudConflictMerge(){
+  if(!confirm("两边合并（并集）后上传？\n\n存档按名字合并、清单取并集、顺序用改动更晚的。")) return;
+  cloudConflictClear();
+  cloudForceNow = true; await cloudPull();
+  cloudForceNow = true; await cloudPush();
+  renderCloudPanel();
 }
 function cloudRemember(sha, content){
   if(!sha || !content) return;
@@ -8044,8 +8164,21 @@ function renderCloudPanel(){
       + `onclick="cloudRollback(${idx})">回滚</button></li>`;
   }).join("");
 
-  el.innerHTML =
-    `<div style="color:var(--dim);margin-bottom:2px">本机 / 私有仓（${cloudRepo()}）</div>`
+  const cf = state.cloudConflict;
+  const cfBox = cf ? `<div style="margin:6px 0;padding:6px 8px;border:1px solid #d97706;border-radius:6px;background:rgba(217,119,6,.08)">
+    <div style="color:#d97706;font-weight:600">⚠️ 检测到冲突，自动同步已暂停</div>
+    <div style="color:var(--dim);margin-top:2px">${fm(cf.at)} · 需要你选一个版本</div>
+    <ul style="margin:4px 0 0 16px;padding:0">${(cf.severe||[]).map(s => `<li>${s.text}</li>`).join("")}</ul>
+    ${(cf.soft||[]).length ? `<div style="color:#94a3b8;margin-top:2px">（不算冲突，会自动合并：${cf.soft.map(s=>s.text).join("；")}）</div>` : ""}
+    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="mini" onclick="cloudConflictUseLocal()">用本机覆盖私有仓</button>
+      <button class="mini" onclick="cloudConflictUseCloud()">用私有仓覆盖本机</button>
+      <button class="mini" onclick="cloudConflictMerge()">合并两边</button>
+    </div>
+  </div>` : "";
+
+  el.innerHTML = cfBox
+    + `<div style="color:var(--dim);margin-bottom:2px">本机 / 私有仓（${cloudRepo()}）</div>`
     + `<table style="border-collapse:collapse;font-size:12px">`
     + line("清单行数", mine.rows, cloud && cloud.rows)
     + line("有分位行数", mine.filled, cloud && cloud.filled)
@@ -8123,6 +8256,13 @@ function restoreLostMins(snap){
 
 function scheduleCloudPush(){
   if(!cloudToken() || applyingRemote) return;
+  /* ★ 2026-12-20：有未处理的冲突就不许自动上传 —— 这也是这次事故的直接教训：
+     以前任何保存 20 秒后都自动推，空本地一推就把云端存档盖没了。 */
+  if(state.cloudConflict){
+    cloudSetStatus("⚠️ 有未处理的冲突，已暂停自动上传（去设置里选一个版本）");
+    renderCloudPanel();
+    return;
+  }
   clearTimeout(cloudTimer);
   cloudTimer=setTimeout(cloudPush, 20000);
 }
@@ -8190,6 +8330,18 @@ async function cloudPush(){
   cloudBusy=true; cloudSetStatus("上传中…");
   try{
     const cur = await cloudRead();
+    /* ★★ 2026-12-20：先比差异 —— 严重差异就停下来，等人工选版本（OneDrive 那样）。
+       这就是这次事故要防的东西：4 个存档变 2 个，绝不允许「自动同步」悄悄发生。 */
+    const forcePush = cloudForceNow; cloudForceNow = false;
+    if(cur && cur.content && !forcePush){
+      const diff = cloudDiff(cloudStats(cloudPack()), cloudStats(cur.content));
+      if(diff.severe.length){
+        cloudSetConflict(cur, diff);
+        cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停上传（去设置里选一个版本）");
+        return;
+      }
+      state.cloudConflict = null;
+    }
     /* ★ 必须先合并再上传 ★
        以前只在「云端 1 秒内刚被改过」时才合并，其余情况直接用本地覆盖云端 ——
        结果手机（清单较旧）一推送就把电脑刚加的指数抹掉了。
@@ -8257,6 +8409,18 @@ async function cloudPull(){
   try{
     const cur = await cloudRead();
     if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return; }
+    /* ★★ 2026-12-20：拉取同样先比差异 —— 有严重差异就停下来，
+       不能一边「并集合并」一边把 4 个存档变成 6 个，那是垃圾数据，不是恢复。 */
+    const forcePull = cloudForceNow; cloudForceNow = false;
+    if(!forcePull){
+      const diff = cloudDiff(cloudStats(cloudPack()), cloudStats(cur.content));
+      if(diff.severe.length){
+        cloudSetConflict(cur, diff);
+        cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停拉取（去设置里选一个版本）");
+        return;
+      }
+      state.cloudConflict = null;
+    }
     /* ★★★ 2026-12-15：cloudPull 同样要拍快照 + 救回被覆盖的值。
        实测事故（12-14）：CSV 导入/手填的分位，刷新页面后全丢。
        根因是 cloudMerge 按 rev 比新旧，云端 rev 更大就覆盖本地。

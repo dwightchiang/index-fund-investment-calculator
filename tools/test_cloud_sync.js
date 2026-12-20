@@ -82,5 +82,60 @@ if (stats){
   eq("★ 空对象不炸", stats(null), null);
 }
 
+console.log("\n--- ⑤ 冲突检测 cloudDiff（4 个存档变 2 个必须拦下来）---");
+const diffFn = extractFn(html, "cloudDiff");
+ok("★ cloudDiff 能取出来", !!diffFn);
+let diff = null;
+try { diff = new Function("return (" + diffFn + ")")(); } catch(e){ ok("★ 求值 cloudDiff", false, e.message); }
+if(diff){
+  const S = over => Object.assign({
+    snaps: [], codes: ["A", "B"], order: 2, orderAt: 1, orderCodes: ["A", "B"],
+    filled: 0, settings: [], at: 0, device: "t",
+  }, over);
+  const local4 = S({ snaps: [{ name: "存档一" }, { name: "存档二" }, { name: "存档三" }, { name: "存档四" }] });
+  const cloud2 = S({ snaps: [{ name: "存档一" }, { name: "存档二" }] });
+  const d1 = diff(local4, cloud2);
+  ok("★ ★ 存档数量/名字不同 → 严重冲突", d1.severe.some(x => x.kind === "snaps"), JSON.stringify(d1.severe));
+  ok("★ 冲突文字点名差的是哪几条",
+     d1.severe.some(x => x.text.includes("存档三") && x.text.includes("存档四")));
+
+  const d2 = diff(S({ codes: ["A", "B", "C"], snaps: [{ name: "x" }] }), S({ snaps: [{ name: "x" }] }));
+  ok("★ ★ 清单有增删 → 严重冲突（存档必须指数完全一致）",
+     d2.severe.some(x => x.kind === "rows"), JSON.stringify(d2.severe));
+
+  const d3 = diff(S({ orderCodes: ["B", "A"], orderAt: 9 }), S({ orderCodes: ["A", "B"], orderAt: 5 }));
+  eq("★ 只是顺序不同 → 不算冲突（按新者胜）", d3.severe.length, 0);
+  ok("★ 但会提示「会自动合并」", d3.soft.some(x => x.kind === "order"));
+
+  const d4 = diff(S({}), S({}));
+  eq("★ 完全一致 → 无冲突无提示", [d4.severe.length, d4.soft.length], [0, 0]);
+}
+
+console.log("\n--- ⑥ 冲突时必须停下来等人工选 ---");
+ok("★ 上传/拉取前都先比差异",
+   (html.match(/cloudDiff\(cloudStats\(cloudPack\(\)\), cloudStats\(cur\.content\)\)/g) || []).length >= 2);
+ok("★ 有严重差异 → 暂停上传", /if\(diff\.severe\.length\)\{[\s\S]{0,260}已暂停上传/.test(html));
+ok("★ 有严重差异 → 暂停拉取", /if\(diff\.severe\.length\)\{[\s\S]{0,260}已暂停拉取/.test(html));
+ok("★ 有冲突时 scheduleCloudPush 不再定时上传",
+   /function scheduleCloudPush\(\)\{[\s\S]{0,420}state\.cloudConflict[\s\S]{0,220}return;/.test(html));
+ok("★ 三种处理方式：用本机 / 用私有仓 / 合并",
+   ["cloudConflictUseLocal", "cloudConflictUseCloud", "cloudConflictMerge"].every(n => html.includes(`function ${n}(`)));
+ok("★ 覆盖类操作必须二次确认",
+   /function cloudConflictUseLocal\(\)\{[\s\S]{0,90}confirm\(/.test(html)
+   && /function cloudConflictUseCloud\(\)\{[\s\S]{0,90}confirm\(/.test(html));
+ok("★ ★ 「用私有仓覆盖本机」是真替换（先按云端清单裁掉本机多出来的行）",
+   /function cloudConflictUseCloud\(\)\{[\s\S]{0,900}state\.list1 = state\.list1\.filter/.test(html));
+ok("★ ★ 「用本机覆盖私有仓」会给云端多出来的行写删除标记（否则并集又加回来）",
+   /function cloudConflictUseLocal\(\)\{[\s\S]{0,700}addTrash\("l1"/.test(html));
+
+console.log("\n--- ⑦ 顺序存档界面：同步状态 + 指数一致性 ---");
+ok("★ 每条存档标「已同步 / 仅本机·未上传」",
+   html.includes("仅本机·未上传") && html.includes("✓ 已同步"));
+ok("★ 标出与清单不一致（缺几个 / 多几个）",
+   /与清单不一致（缺 \$\{miss\.length\} \/ 多 \$\{extra\.length\}）/.test(html));
+ok("★ 应用存档前说明「跳过 / 保持原位」",
+   html.includes("应用时会跳过") && html.includes("会保持现在的位置"));
+ok("★ 私有仓里多出来的存档也会列出来", html.includes("本机没有的存档"));
+
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);
