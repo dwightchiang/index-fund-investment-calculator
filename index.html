@@ -407,6 +407,11 @@
         <button class="mini" id="btnPctUrlSave" style="margin-top:6px">保存地址</button>
       </div>
       <div style="margin-top:10px">
+        <label>手填涨跌的有效期（分钟，默认 15）—— 到点自动清除，回到实时行情</label>
+        <input id="pctTtlInput" inputmode="numeric" placeholder="15" style="margin-top:4px">
+        <button class="mini" id="btnPctTtlSave" style="margin-top:6px">保存</button>
+      </div>
+      <div style="margin-top:10px">
         <label>行情代理地址（可选，部署 tools/worker.js 后填 worker 地址）</label>
         <input id="proxyInput" placeholder="https://xxx.workers.dev/quote" style="margin-top:4px">
         <button class="mini" id="btnProxySave" style="margin-top:6px">保存代理</button>
@@ -7561,6 +7566,36 @@ $("#trashClear").onclick=()=>{
 
 /* ---------- 顺序存档（保存 / 备份 / 还原自定义顺序） ---------- */
 const dlgSnap=$("#dlgSnap");
+/* ---------- 手填涨跌的有效期（2026-12-21 用户要求） ----------
+   用户原话：「手填的涨跌幅 15 分钟后自动失效，清除，另外在设置页面加一个
+             设置多久涨跌幅过期的入口」。
+   mpct（定投行）/ mpct2（行业行）/ mpct3（手填那一路）共用 mpctAt 时间戳，
+   超过有效期就清掉，回到实时行情；rev 一并更新，云端合并才知道这里变过。 */
+function pctTtlMin(){
+  const v = num(state.pctTtlMin);
+  return (v === null || v <= 0) ? 15 : v;
+}
+function pctSweep(){
+  const ttl = pctTtlMin() * 60000, now = Date.now();
+  let n = 0;
+  const sweep = arr => (arr||[]).forEach(it=>{
+    const has = String(it.mpct??"")!=="" || String(it.mpct2??"")!=="" || String(it.mpct3??"")!=="";
+    if(!has) return;
+    const at = num(it.mpctAt) || 0;
+    if(at && now - at <= ttl) return;          // 还在有效期内
+    delete it.mpct; delete it.mpct2; delete it.mpct3;
+    delete it.mpctAt; delete it.mpctDay;
+    it.rev = now;
+    n++;
+  });
+  sweep(state.list1);
+  sweep(state.list2);
+  return n;
+}
+function syncPctTtlInput(){
+  const el = $("#pctTtlInput");
+  if(el) el.value = String(state.pctTtlMin || 15);
+}
 function snapDefaultName(){
   const d=new Date();
   return `顺序 ${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
@@ -7813,7 +7848,7 @@ const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peF
    ★ 恢复原则：**本地没设过才用云端的**（本地有值就以本地为准）。
      这样正常使用时不会被别的设备的设置覆盖；
      清缓存后（本地全空）能完整恢复。 */
-const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl"];
+const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl","pctTtlMin"];
 const SETTING_KEYS_BOOL = ["ahOn","yw"];
 
 function packSettings(){
@@ -8986,6 +9021,15 @@ $("#btnProxySave").onclick=()=>{
   alert(state.proxy ? "已保存，正在用代理重拉行情…" : "已清空代理");
   refreshQuotes("main", true);
 };
+/* 手填涨跌的有效期（分钟）—— 默认 15，到点自动清除 */
+$("#btnPctTtlSave").onclick=()=>{
+  const v = num(($("#pctTtlInput").value||"").trim());
+  if(v===null || v<=0){ alert("填一个大于 0 的分钟数，比如 15"); return; }
+  state.pctTtlMin = String(v);
+  save(); scheduleCloudPush();
+  syncPctTtlInput();
+  alert(`已保存：手填的涨跌 ${v} 分钟后自动清除（回到实时行情）`);
+};
 $("#btnDiag").onclick=async ()=>{
   const c=prompt("要诊断的代码（如 931139 / H30269 / KWEB）","931139");
   if(!c) return;
@@ -9145,6 +9189,9 @@ function tick(){
   cd.style.color=color;
 }
 setInterval(tick,1000); tick();
+/* ★ 2026-12-21：手填涨跌到点自动清除（每分钟查一次） */
+setInterval(()=>{ if(pctSweep()){ save(); softRefresh(); scheduleCloudPush(); } }, 60*1000);
+try{ if(pctSweep()) save(); }catch(e){}
 
 /* 吸顶操作区要贴在 header 下方，而 header 高度会随换行变化（手机端更明显）。
    用 ResizeObserver 实测并写进 CSS 变量 --hdr-h。 */
@@ -9899,6 +9946,7 @@ if($("#verLine")){
 }
 if($("#cloudTokenInput")) $("#cloudTokenInput").value = cloudToken();
 if(typeof syncDataRepoInput==="function") syncDataRepoInput();   // 「数据仓库」输入框回填
+syncPctTtlInput();                            // 「手填涨跌有效期」输入框回填
 updateFilters1();
 syncYWBtn();                                  // 「年数加权」开关的状态同步到按钮
 syncAHBtn();                                  // 「盘后加减」开关
