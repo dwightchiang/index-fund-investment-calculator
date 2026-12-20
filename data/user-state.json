@@ -1,6 +1,6 @@
 {
  "v": 2,
- "updatedAt": 1797776210789,
+ "updatedAt": 1797776270775,
  "device": "(公开清单，仅含代码与名称)",
  "_note": "完整数据在私有仓 dwightchiang/index-fund-data-sync",
  "items": {
@@ -726,7 +726,7 @@
   "399006",
   "000985"
  ],
- "orderAt": 1797757227268,
+ "orderAt": 1797776253338,
  "orderSnaps": [],
  "recs": [],
  "jcAlgo": "pe"
