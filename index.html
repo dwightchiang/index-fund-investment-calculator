@@ -5227,6 +5227,17 @@ function renderSec1(){
       </div>
       ${ddLine(it)}
       <div class="expand ${openPanels.has(it.id)?"show":""}" data-panel="${it.id}">
+        ${(()=>{
+          /* ★ 2026-12-21（用户）：在指数设置里写清「预计什么时候拉、这一次实际拉到了什么」，
+             省得盯着 12-17 猜是不是没跑。 */
+          const fi = (typeof fetchInfoOf === "function") ? fetchInfoOf(it.code) : null;
+          return fi ? `<div style="grid-column:1/-1;font-size:12px;line-height:1.7;color:var(--dim);border-bottom:1px dashed #26334a;padding-bottom:4px;margin-bottom:2px">
+            数据源：${fi.src}<br>
+            预计拉取：${fi.plan}<br>
+            实际：数据日期 <b style="color:${fi.date ? "var(--fg)" : "var(--amber)"}">${fi.date || "没拿到"}</b>
+            · 抓取时间 ${fi.at || "未记录"}
+          </div>` : "";
+        })()}
         <div><label>单位/元</label><input inputmode="decimal" data-k="unit" data-id="${it.id}" value="${it.unit??10}"></div>
         <div><label>手动涨跌%</label><input inputmode="decimal" data-k="mpct" data-id="${it.id}" value="${it.mpct??""}" placeholder="自动"></div>
         <div><label>数据起点</label><input data-k="startDate" data-id="${it.id}" value="${it.startDate??""}" placeholder="${startOf(it)||"YYYY-MM-DD"}"></div>
@@ -5875,8 +5886,20 @@ document.addEventListener("click", e=>{
     const id=g.dataset.gear;
     const p=document.querySelector(`[data-panel="${id}"]`);
     if(p){
-      p.classList.toggle("show");
-      if(p.classList.contains("show")) openPanels.add(id); else openPanels.delete(id);
+      const show=!p.classList.contains("show");
+      p.classList.toggle("show", show);
+      if(show){
+        openPanels.add(id);
+        /* ★ 2026-12-21（用户反馈「小设置按钮有时候没响应」）：
+           面板在行下方，滚出可视区时点开也看不见 → 主动滚到可见位置。 */
+        try{ p.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(err){}
+      }else{
+        openPanels.delete(id);
+      }
+    }else{
+      /* 面板还没渲染出来（刚加的新行）→ 重画一次再打开 */
+      openPanels.add(id);
+      render();
     }
     return;
   }
@@ -7555,6 +7578,29 @@ const dlgSnap=$("#dlgSnap");
              设置多久涨跌幅过期的入口」。
    mpct（定投行）/ mpct2（行业行）/ mpct3（手填那一路）共用 mpctAt 时间戳，
    超过有效期就清掉，回到实时行情；rev 一并更新，云端合并才知道这里变过。 */
+/* ★ 2026-12-21（用户）：指数设置里显示「预计什么时候拉、这次实际拉到什么」。
+   数据源与 cron 都是硬编码的（跟 .github/workflows 里一致），改时间记得两边一起改。 */
+function fetchInfoOf(code){
+  const c = String(code||"").toUpperCase();
+  const fmtAt = v => {
+    if(!v) return "";
+    const d = new Date(v);
+    if(isNaN(d)) return String(v);
+    const p = n => String(n).padStart(2,"0");
+    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  if(c === "NDX"){
+    const it = (DANJUAN.items||{})["NDX"] || {};
+    return { src:"雪球（data/danjuan.json）", plan:"周一~周五 09:05 / 11:40（北京时间）",
+             date: it.date || "", at: fmtAt(DANJUAN.generated_at || DANJUAN.updated) };
+  }
+  if(c === "HSTECH" || c === "HS2083"){
+    const it = (BFW.items||{})["HSTECH"] || {};
+    return { src:"baifenwei（PE/PB/PS 取最低）", plan:"周一~周五 09:05 / 11:40（北京时间）",
+             date: it.date || "", at: fmtAt(BFW.updated) };
+  }
+  return null;
+}
 function pctTtlMin(){
   const v = num(state.pctTtlMin);
   return (v === null || v <= 0) ? 15 : v;

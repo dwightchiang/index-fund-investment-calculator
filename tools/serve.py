@@ -281,7 +281,15 @@ def load_fetcher():
 def refresh(quiet: bool = False) -> bool:
     try:
         mod = load_fetcher()
-        return mod.main() == 0
+        # ★ 2026-12-21：只把脚本自己的参数交给它。
+        # 以前这里直接 mod.main()，而 serve.py 的参数（比如 --open）会漏进
+        # fetch_percentiles 的 argparse，报 “serve.py: error: unrecognized arguments: --open”。
+        old_argv = sys.argv
+        sys.argv = [str(HERE / "fetch_percentiles.py")]
+        try:
+            return mod.main() == 0
+        finally:
+            sys.argv = old_argv
     except Exception as exc:  # noqa: BLE001
         print(f"[warn] 拉取分位失败：{exc}")
         return False
