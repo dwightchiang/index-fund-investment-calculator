@@ -36,7 +36,7 @@ ok("★ 说明文字写清「默认 15」", /手填涨跌的有效期（分钟�
 ok("★ 设置项参与云端同步（换设备/清缓存后能恢复）",
    /SETTING_KEYS_STR = \[[^\]]*"pctTtlMin"/.test(html));
 ok("★ 输入框初始化时回填", /syncPctTtlInput\(\);/.test(html) && /function syncPctTtlInput\(\)/.test(html));
-ok("★ 每分钟查一次是否过期", /setInterval\(\(\)=>\{ if\(pctSweep\(\)\)[\s\S]{0,120}\}, 60\*1000\)/.test(html));
+ok("★ 每分钟查一次是否过期", /setInterval\(\(\)=>\{ const a=pctAdoptLive\(\); const b=pctSweep\(\);[\s\S]{0,140}\}, 60\*1000\)/.test(html));
 
 console.log("\n--- ② pctSweep 真跑（有效期判定）---");
 const src = [extractFn(html, "pctTtlMin"), extractFn(html, "pctSweep")].join("\n");

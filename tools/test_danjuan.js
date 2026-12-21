@@ -87,7 +87,9 @@ console.log("\n--- ⑥ workflow ---");
 const wf = fs.readFileSync(path.join(".github", "workflows", "update-baifenwei.yml"), "utf8");
 ok("★ 注释写明两个源", wf.includes("蛋卷") && wf.includes("baifenwei"));
 ok("★ 注释写明日更/周更", wf.includes("日更") && wf.includes("周更"));
-ok("★ 保留三个定时", (wf.match(/- cron:/g) || []).length === 3);
+ok("★ ★ 两个定时：09:05 与 11:40（第二次只做校对，数据没变不提交）",
+   (wf.match(/- cron:/g) || []).length === 2
+   && wf.includes(`"5 1 * * 1-5"`) && wf.includes(`"40 3 * * 1-5"`));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);

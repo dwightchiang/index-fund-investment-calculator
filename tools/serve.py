@@ -449,7 +449,9 @@ def main() -> int:
 
         def _open():
             time.sleep(0.8)
-            webbrowser.open(f"http://127.0.0.1:{args.port}/")
+            # 用户要的是局域网地址（手机/别的设备能用），没有局域网 IP 才退回本机
+            host = ip or "127.0.0.1"
+            webbrowser.open(f"http://{host}:{args.port}/")
         threading.Thread(target=_open, daemon=True).start()
 
     if args.refresh_hours and args.refresh_hours > 0:

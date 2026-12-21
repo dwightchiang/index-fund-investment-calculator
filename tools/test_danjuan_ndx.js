@@ -84,12 +84,12 @@ const wf = fs.readFileSync(".github/workflows/update-danjuan.yml", "utf8");
 ok("★ 有 update-danjuan.yml", !!wf);
 ok("★ 调用抓取脚本", wf.includes("python tools/fetch_danjuan_ndx.py"));
 ok("★ 提交 data/danjuan.json", wf.includes("git add data/danjuan.json"));
-/* ★ 2026-12-16：主时刻 9:30 / 11:00 各配一个备份时刻
-   （GitHub cron 会随机跳过，多几个时间点提高容错）→ 共 4 个 */
-ok("★ 有 4 个定时（9:30/10:00/11:00/11:30，后两个是备份）",
-   (wf.match(/- cron:/g) || []).length === 4);
-ok("★ 主时刻 9:30（UTC 01:30）", wf.includes('"30 1 * * 1-5"'));
-ok("★ 主时刻 11:00（UTC 03:00）", wf.includes('"0 3 * * 1-5"'));
+/* ★ 2026-12-21（用户）：统一成 09:05 和 11:40 各一次；第二次只做校对，
+   数据没变脚本就不写文件（不留空提交），所以不需要额外备份时刻。 */
+ok("★ ★ 只有两个定时（09:05 / 11:40）",
+   (wf.match(/- cron:/g) || []).length === 2);
+ok("★ 主时刻 09:05（UTC 01:05）", wf.includes('"5 1 * * 1-5"'));
+ok("★ 校对时刻 11:40（UTC 03:40）", wf.includes('"40 3 * * 1-5"'));
 ok("★ 说明写明了改用雪球的理由", wf.includes("滞后"));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);

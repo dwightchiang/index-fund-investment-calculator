@@ -3155,52 +3155,33 @@ function quoteStaleWhy(it){
 function chgOf(it){
   const q=quotes[it.code]||{};
   const m=num(it.mpct);
-  if(m!==null){
-    /* ★★★ 2026-12-10 修复「昨天的涨跌今天还在用」：
-       it.mpct 是手填/导入的值，原来是**无条件最高优先级**，
-       完全绕过日期校验 —— 导入过一次，第二天还显示昨天的涨跌。
-       （用户实测：CS电池 +1.06%、创成长 -1.80% 一直是这两天的旧值）
-
-       现在要求 mpctDay 必须等于「期望日期」才生效：
-         该市场今天已开盘 → 必须是今天
-         还没开盘         → 最近一个已收盘交易日
-       没有 mpctDay 的（老数据）→ 一律视为过期，回去取实时行情。
-       这样既不会用错日期，也不用用户清缓存。 */
-    const dayOk = (()=>{
-      const d = String(it.mpctDay||"").replace(/[^\d]/g,"");
-      if(d.length !== 8) return false;              // 老数据没有日期 → 不敢用
-      const t = new Date(), p = x => String(x).padStart(2,"0");
-      const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
-      if(d === today8) return true;                // 今天填的 → 有效
-      /* ★★ 跨零点：现在 00:21 时「最近已收盘交易日」是昨天，
-         而 mpctDay 记的是填入那天的自然日 —— 两者对不上，
-         凌晨填的值会立刻失效。
-         所以额外接受「最近一个已收盘交易日」：
-           12-11 00:21 填 → mpctDay=12-11 → 当天 ✅
-           12-11 09:00 看 → mpctDay=12-10，最近已收盘=12-10 ✅ 仍有效
-           12-12 09:00 看 → mpctDay=12-10，最近已收盘=12-11 ❌ 已过期 */
-      const closed8 = (typeof lastClosedTradingYmdDash === "function")
-        ? lastClosedTradingYmdDash().replace(/-/g,"") : "";
-      return !!closed8 && d === closed8;
-    })();
-    if(dayOk) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
-    // 过期的手填值：不删（用户可能还想看），但本次不采用
+  /* 手填值是否还有效：mpctDay 必须等于「期望日期」（今天的 / 最近已收盘交易日） */
+  const manualOk = (()=>{
+    if(m===null) return false;
+    const d = String(it.mpctDay||"").replace(/[^\d]/g,"");
+    if(d.length !== 8) return false;              // 老数据没有日期 → 不敢用
+    const t = new Date(), p = x => String(x).padStart(2,"0");
+    const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
+    if(d === today8) return true;
+    const closed8 = (typeof lastClosedTradingYmdDash === "function")
+      ? lastClosedTradingYmdDash().replace(/-/g,"") : "";
+    return !!closed8 && d === closed8;
+  })();
+  /* ★★★ 2026-12-21（用户要求）：**能拉到实时涨跌时，实时优先，手填让位**。
+     手填只是「拉不到行情的临时替代」，不是最高优先级 ——
+     之前手填值会压住实时值，填过一次就看不到新涨跌了。 */
+  const livePct = (typeof q.pct==="number" && !q.err) ? q.pct : null;
+  let liveOk = livePct !== null;
+  if(liveOk && typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
+     && needFreshQuoteFor(it.code) && !q.manual){
+    /* 定投窗口里，超过 2 分钟的行情不参与计算（用户 2026-12 的要求） */
+    liveOk = dcaFresh(q, null, it.code).ok;
   }
-  if(q.err||q.pct===undefined) return { pct:null, price:null, date:null, src:null, err:q.err||"无行情" };
-  /* ★★★ 定投窗口（14:40-15:00）里，超过 2 分钟的行情**不参与计算**。
-     用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
-     这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
-     用户看到输入框但合计里已经混进了错的值。 */
-  if(typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
-     && needFreshQuoteFor(it.code)          // ★ 按该指数所属市场判断，不用全局
-     && !q.manual){                        // ★ 手动录入的不做新鲜度校验
-    const fr = dcaFresh(q, null, it.code);
-    if(!fr.ok){
-      return { pct:null, price:null, date:null, src:null,
-               err:fr.why, staleQuote:true };
-    }
-  }
-  return { pct:q.pct, price:q.price, date:q.date, src:q.src, manual:false };
+  if(liveOk) return { pct:q.pct, price:q.price, date:q.date, src:q.src, manual:false };
+  if(manualOk) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
+  if(q.err || q.pct===undefined) return { pct:null, price:null, date:null, src:null, err:q.err||"无行情" };
+  const fr = (typeof dcaFresh === "function") ? dcaFresh(q, null, it.code) : { ok:false, why:"行情未更新" };
+  return { pct:null, price:null, date:null, src:null, err:fr.why || "行情未更新", staleQuote:true };
 }
 
 /* ---------- 计算 ---------- */
@@ -3552,7 +3533,9 @@ async function loadAfterHours(force){
         let peDay = "";
         try{
           const jcRow = (JC_ROWS&&JC_ROWS[0]) || { code:"NDX", jc:"NDX.GI" };
-          peDay = jiucaiDate(jcRow) || AH.ndxDate || "";
+          /* ★ 2026-12-21：优先用雪球的日期（韭圈儿已停用），拿不到再退回旧源 */
+          const djRow = (typeof DANJUAN!=="undefined" && DANJUAN.items) ? DANJUAN.items["NDX"] : null;
+          peDay = (djRow && djRow.date) || jiucaiDate(jcRow) || AH.ndxDate || "";
         }catch(e){
           peDay = AH.ndxDate || "";
         }
@@ -4395,11 +4378,12 @@ function coefOf(dd){ return dd<20 ? 0 : 1 + 0.5*Math.floor((dd-20)/10); }
 function calc2(it){
   const q=quotes[it.code]||{};
   const high=num(it.high);
-  // 涨跌：手填 mpct2 优先，其次行情
-  const mPct=num(it.mpct2);
+  // 涨跌：★ 2026-12-21 改成「实时优先」，手填只在拉不到行情时用（用户要求）
   const livePct=(typeof q.pct==="number"&&!q.err)?q.pct:null;
+  const useLive=livePct!==null;
+  const mPct=useLive?null:num(it.mpct2);
   const o={dd:null,coef:0,amount:0,tag:"off",text:"",price:null,date:q.date,
-           pct:(mPct!==null?mPct:livePct), manualPct:mPct!==null, src:q.src||"", qerr:q.err||""};
+           pct:(useLive?livePct:mPct), manualPct:!useLive&&mPct!==null, src:q.src||"", qerr:q.err||""};
   if(!(high>0)){ o.text="未填最高点"; return o; }
   const manual=num(it.manual);
   const price=manual!==null?manual:(q.price||null);
@@ -7596,6 +7580,25 @@ function syncPctTtlInput(){
   const el = $("#pctTtlInput");
   if(el) el.value = String(state.pctTtlMin || 15);
 }
+/* ★ 2026-12-21（用户）：只要拉到了实时涨跌，手填值就自动作废 ——
+   手填是「拉不到行情时的临时替代」，不该压着实时值。
+   拉不到的情况由 pctSweep 按有效期清（默认 15 分钟）。 */
+function pctAdoptLive(){
+  let n = 0;
+  const adopt = arr => (arr||[]).forEach(it=>{
+    const q = quotes[it.code] || {};
+    if(q.err || typeof q.pct !== "number") return;
+    const has = String(it.mpct??"")!=="" || String(it.mpct2??"")!=="" || String(it.mpct3??"")!=="";
+    if(!has) return;
+    delete it.mpct; delete it.mpct2; delete it.mpct3;
+    delete it.mpctAt; delete it.mpctDay;
+    it.rev = Date.now();
+    n++;
+  });
+  adopt(state.list1);
+  adopt(state.list2);
+  return n;
+}
 function snapDefaultName(){
   const d=new Date();
   return `顺序 ${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
@@ -9190,7 +9193,7 @@ function tick(){
 }
 setInterval(tick,1000); tick();
 /* ★ 2026-12-21：手填涨跌到点自动清除（每分钟查一次） */
-setInterval(()=>{ if(pctSweep()){ save(); softRefresh(); scheduleCloudPush(); } }, 60*1000);
+setInterval(()=>{ const a=pctAdoptLive(); const b=pctSweep(); if(a||b){ save(); softRefresh(); scheduleCloudPush(); } }, 60*1000);
 try{ if(pctSweep()) save(); }catch(e){}
 
 /* 吸顶操作区要贴在 header 下方，而 header 高度会随换行变化（手机端更明显）。

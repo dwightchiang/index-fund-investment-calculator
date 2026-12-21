@@ -33,9 +33,9 @@ let r = m.calc2({ id: "a", code: "886042", high: 3716.55, unit: 1 });
 check("有行情 → 用行情涨跌", [r.pct, r.manualPct], [-3.32, false]);
 check("回撤与金额照算", [r.dd, r.coef, r.amount], [46.19, 2, 92]);
 
-// 2) 手填 mpct2 优先于行情
+// 2) ★ 2026-12-21（用户）：有行情时**实时优先**，手填 mpct2 不压实时
 r = m.calc2({ id: "a", code: "886042", high: 3716.55, unit: 1, mpct2: "-5.5" });
-check("手填 mpct2 优先", [r.pct, r.manualPct], [-5.5, true]);
+check("有行情时实时优先（手填不生效）", [r.pct, r.manualPct], [-3.32, false]);
 
 // 3) 无行情 + 手填涨跌
 m.setQuotes({});

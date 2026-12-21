@@ -400,6 +400,16 @@ def main() -> int:
         return 0 if items else 1
 
     out_path = pathlib.Path(args.out)
+    # ★ 2026-12-21：同一天第二次跑只做校对 —— 数据没变就不写文件，
+    # Actions 里也就不会产生一次空提交（用户要求「第二次和第一次相同则不用更新」）。
+    try:
+        old = json.loads(out_path.read_text(encoding="utf-8"))
+        if old.get("items") == out.get("items"):
+            print("数据没变，不写文件")
+            return 0 if items else 1
+    except Exception:
+        pass
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\n已写入 {out_path}（成功 {len(items)}/{len(slugs)}）")

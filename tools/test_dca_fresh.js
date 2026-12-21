@@ -71,7 +71,7 @@ ok("★ hasQuote 会检查新鲜度",
 ok("★ ★ chgOf 也会检查（计算层不能漏）",
    /function chgOf\(it\)\{[\s\S]{0,2600}needFreshQuoteFor\(it\.code\)/.test(html));
 ok("★ chgOf 拦截时返回 pct:null（不进合计）",
-   /err:fr\.why, staleQuote:true/.test(html));
+   /err:\s*fr\.why[^}]*staleQuote:true/.test(html));
 ok("★ cacheOk 在需要新鲜时强制重取",
    html.includes("return dcaFresh(q, null, c).ok;"));
 ok("★ 有新鲜度专用重试循环",

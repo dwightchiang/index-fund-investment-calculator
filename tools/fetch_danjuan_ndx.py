@@ -166,6 +166,16 @@ def main() -> int:
         print("全部失败，不写文件")
         return 1
 
+    # ★ 2026-12-21：同一天第二次跑只做校对 —— 数据没变就不写文件，
+    # Actions 里也就不会产生一次空提交（用户要求「第二次和第一次相同则不用更新」）。
+    try:
+        old = json.loads(OUT.read_text(encoding="utf-8"))
+        if old.get("items") == items:
+            print(f"数据没变（{next(iter(items.values()))['date']}），不写文件")
+            return 0
+    except Exception:
+        pass
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     out = {
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
