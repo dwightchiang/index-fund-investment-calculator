@@ -1,5 +1,0 @@
-name: retired-update-jiucai
-
-# 已停用：纳指100 已改用雪球；需要时在 Actions 页面手动触发。
-on:
-  workflow_dispatch: {}
