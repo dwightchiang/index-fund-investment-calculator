@@ -386,14 +386,34 @@ def main() -> int:
               f"PS {it.get('ps','?')}({it.get('ps_pct','?')}%)  "
               f"→ 最低 {it['min_pct']}%（{it['min_which']}）", flush=True)
 
+    now_iso = dt.datetime.now(
+        dt.timezone(dt.timedelta(hours=8))).isoformat(timespec="seconds")
     out = {
-        "updated": dt.datetime.now(
-            dt.timezone(dt.timedelta(hours=8))).isoformat(timespec="seconds"),
+        "updated": now_iso,
         "source": "baifenwei.com（PE/PB/PS 近 10 年百分位）",
         "basis": "min_pct = min(pe_pct, pb_pct, ps_pct)，定投公式用它当「最低分位」",
         "items": items,
         "missing": fails,
     }
+    # ★ 2026-12-21（用户要求）：记下「每次抓取的时间 + 源站数据日期」，
+    # 方便连续看几天，确认 baifenwei 到底是不是每个交易日都更新。
+    # 每次抓到的新数据日期变了，就在 logs/fetch-baifenwei.jsonl 里追加一行。
+    try:
+        _hist = pathlib.Path(ROOT) / "logs" / "fetch-baifenwei.jsonl"
+        _hist.parent.mkdir(parents=True, exist_ok=True)
+        _last = None
+        if _hist.exists():
+            _lines = [x for x in _hist.read_text(encoding="utf-8").splitlines() if x.strip()]
+            if _lines:
+                _last = json.loads(_lines[-1]).get("date")
+        _now_date = (items.get("HSTECH") or {}).get("date") or ""
+        # 记录每一次抓取（包括校对那一次），连续看几天就能判断它是不是每天更新
+        _rec = {"at": now_iso, "date": _now_date, "code": "HSTECH"}
+        with _hist.open("a", encoding="utf-8") as _f:
+            _f.write(json.dumps(_rec, ensure_ascii=False) + "\n")
+        out["last_fetch"] = dict(_rec, changed=(_now_date != _last))
+    except Exception as _exc:  # noqa: BLE001
+        print(f"[warn] 写抓取记录失败：{_exc}")
 
     if args.report:
         print(json.dumps(out, ensure_ascii=False, indent=1))

@@ -79,5 +79,29 @@ ok("★ 两个日期不早于最近已收盘交易日（-3 天容差，覆盖周
      return String(hs.date) >= closed && String(nd.date) >= closed;
    })(), `HS=${hs.date} NDX=${nd.date}`);
 
+console.log("\n--- ⑤ 每次抓取都记下「时间 + 源站日期」---");
+const fb = fs.readFileSync("tools/fetch_baifenwei.py", "utf8");
+ok("★ 抓取后写 logs/fetch-baifenwei.jsonl", fb.includes("fetch-baifenwei.jsonl"));
+ok("★ 记录里同时有 at 和 date", /_rec = \{"at": now_iso, "date": _now_date/.test(fb));
+ok("★ 每次抓取都追加（校对那次也要记）", /with _hist\.open\("a"/.test(fb));
+ok("★ 工作流会提交这份日志", fs.readFileSync(".github/workflows/update-baifenwei.yml", "utf8").includes("logs/fetch-baifenwei.jsonl"));
+if (fs.existsSync("logs/fetch-baifenwei.jsonl")) {
+  const lines = fs.readFileSync("logs/fetch-baifenwei.jsonl", "utf8").trim().split("\n");
+  let last = null; try { last = JSON.parse(lines[lines.length - 1]); } catch (e) {}
+  ok("★ 日志里最新一条有 时间 + 日期", !!(last && last.at && last.date && last.code === "HSTECH"), JSON.stringify(last));
+  ok("★ 日志行数 >= 1", lines.length >= 1, "lines=" + lines.length);
+}
+const bfwNow = JSON.parse(fs.readFileSync("data/baifenwei.json", "utf8"));
+ok("★ baifenwei.json 里也带 last_fetch（页面设置里能显示）",
+   !!(bfwNow.last_fetch && bfwNow.last_fetch.at), JSON.stringify(bfwNow.last_fetch));
+
+console.log("\n--- ⑥ ⚙ 展开/收起：本地开关 + 不被重绘吞掉 ---");
+ok("★ 点击齿轮记录时间戳（renderSoon 500ms 内不重画）",
+   /if\(g\) window\.__lastGearClick=Date\.now\(\);/.test(html)
+   && /Date\.now\(\) - \(window\.__lastGearClick\|\|0\) < 500/.test(html));
+ok("★ 切换后有 markGearUI 同步 aria-expanded", /markGearUI\(id, show\);/.test(html));
+ok("★ 两个板块的齿轮按钮都带 aria-expanded",
+   (html.match(/data-gear="\$\{it\.id\}"[^>]*aria-expanded=/g) || []).length >= 2);
+ok("★ 打开面板仍会滚到可见位置", /scrollIntoView\(\{block:"nearest"/.test(html));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

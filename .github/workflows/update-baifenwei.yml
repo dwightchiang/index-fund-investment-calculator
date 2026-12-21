@@ -40,7 +40,7 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/baifenwei.json
+          git add data/baifenwei.json logs/fetch-baifenwei.jsonl
           if git diff --staged --quiet; then
             echo "数据没变化，不提交"
           else

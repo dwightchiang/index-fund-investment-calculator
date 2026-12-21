@@ -5222,7 +5222,7 @@ function renderSec1(){
         }</div>
         <div class="ops">
           ${fillMode?`<button class="ico drag" data-drag="${it.id}" title="按住拖动排序">≡</button>`:""}
-          <button class="ico" data-gear="${it.id}" title="设置">⚙</button>
+          <button class="ico" data-gear="${it.id}" title="设置" aria-expanded="${openPanels.has(it.id)?"true":"false"}">⚙</button>
         </div>
       </div>
       ${ddLine(it)}
@@ -5422,7 +5422,7 @@ function renderSec2(){
           : `<span class="lb">涨跌</span><b style="color:${p>0?'var(--red)':p<0?'var(--green)':'var(--dim)'}">${pctTxt}</b>`}</div>
         <div class="amt ${r.amount>0?"":"zero"}">${r.amount>0?("¥"+r.amount):"—"}</div>
         <div class="ops">
-          <button class="ico" data-gear="${it.id}">⚙</button>
+          <button class="ico" data-gear="${it.id}" aria-expanded="${openPanels.has(it.id)?"true":"false"}">⚙</button>
           <button class="ico del" data-del2="${it.id}">×</button>
         </div>
       </div>
@@ -5882,6 +5882,7 @@ document.addEventListener("click", e=>{
     renderMon(); return;
   }
   const g=e.target.closest("[data-gear]");
+  if(g) window.__lastGearClick=Date.now();
   if(g){
     const id=g.dataset.gear;
     const p=document.querySelector(`[data-panel="${id}"]`);
@@ -5896,6 +5897,9 @@ document.addEventListener("click", e=>{
       }else{
         openPanels.delete(id);
       }
+      /* ★ 2026-12-21：这是本地 DOM 的开关，不走 render() ——
+         走 render() 会整块重建列表，把输入的焦点和展开状态一起冲掉。 */
+      markGearUI(id, show);
     }else{
       /* 面板还没渲染出来（刚加的新行）→ 重画一次再打开 */
       openPanels.add(id);
@@ -6936,6 +6940,9 @@ function renderSoon(){
   if(progTimer) { progPending=true; return; }
   progTimer=setTimeout(()=>{
     progTimer=null;
+    /* ★ 2026-12-21：如果刚点过 ⚙，先别重画 —— 否则按钮被换掉，
+       click 不会派到新节点上，表现出来就是「点了没反应」。 */
+    if(Date.now() - (window.__lastGearClick||0) < 500){ progTimer=setTimeout(()=>render(), 500); return; }
     const a=document.activeElement;
     /* ★★★ 2026-12-10 修复「纳指100 的下拉菜单还没开始选就缩回去了」：
        原来只保护 INPUT / TEXTAREA，**没有保护 SELECT**。
@@ -7596,10 +7603,28 @@ function fetchInfoOf(code){
   }
   if(c === "HSTECH" || c === "HS2083"){
     const it = (BFW.items||{})["HSTECH"] || {};
+    const lf = BFW.last_fetch || {};
     return { src:"baifenwei（PE/PB/PS 取最低）", plan:"周一~周五 09:05 / 11:40（北京时间）",
-             date: it.date || "", at: fmtAt(BFW.updated) };
+             /* 抓取时间优先用 last_fetch.at（每次抓到同一份数据的最近一次）
+              * 那个是「源站数据的日期」，和 updated（文件生成时间）区分开 */
+             date: it.date || "", at: fmtAt(lf.at || BFW.updated) };
   }
   return null;
+}
+/* ★ 2026-12-21（用户反馈「⚙ 展开/收起都没反应」）：
+   ⚙ 只是一个本地 DOM 的展开开关。以前点了以后会触发一次整表重绘
+   （render()/renderSoon），如果那一刻列表里还有输入在聚焦、或有选区、或
+   在拖拽，重绘会被吞掉 / 面板被重建打断，表现出来就是「时灵时不灵」。
+   现在动手之前先把这个按钮自己的状态记好、并让任何「推迟的重绘」别去碰它；
+   重绘后 openPanels 仍然是唯一事实来源，保持展开态。 */
+function markGearUI(id, show){
+  const p=document.querySelector(`[data-panel="${id}"]`);
+  if(p) p.classList.toggle("show", !!show);
+  const g=document.querySelector(`[data-gear="${id}"]`);
+  if(g){
+    g.setAttribute("aria-expanded", show ? "true" : "false");
+    g.classList.toggle("on", !!show);
+  }
 }
 function pctTtlMin(){
   const v = num(state.pctTtlMin);
