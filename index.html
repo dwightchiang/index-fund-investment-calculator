@@ -7626,6 +7626,25 @@ function markGearUI(id, show){
     g.classList.toggle("on", !!show);
   }
 }
+/* ---------- 页面是否旧版本（局域网 / GitHub Pages 缓存都可能拿到旧页面）----------
+   ★ 2026-12-21：本地用 192.168.x.x:8080 打开时，如果浏览器缓存了旧 index.html，
+     旧同步逻辑会反复弹冲突。这里留一个全局标记：页面加载时去线上拉一下
+     index.html 的「构建时间」/内容长度，和本地比；不一样就返回提示文字。 */
+let __pageStaleHint = "";
+function stalePageHint(){ return __pageStaleHint; }
+async function checkPageFreshness(){
+  try{
+    const r = await fetchWithTimeout("https://raw.githubusercontent.com/dwightchiang/index-fund-investment-calculator/main/index.html?_="+Date.now(), 8000);
+    if(!r.ok) return;
+    const remote = await r.text();
+    const myLen = (document.documentElement.outerHTML||"").length;
+    /* 本地页面和线上长度差超过 2%（缓存很旧 / 两个入口不同版本）→ 提示 */
+    if(Math.abs(remote.length - myLen) / Math.max(1, myLen) > 0.02){
+      __pageStaleHint = "当前页面可能不是线上最新（本地用 Ctrl+F5 强刷一次）";
+      try{ syncBanner(); }catch(e){}
+    }
+  }catch(e){ /* 离线/被墙就忽略 */ }
+}
 function pctTtlMin(){
   const v = num(state.pctTtlMin);
   return (v === null || v <= 0) ? 15 : v;
@@ -8146,14 +8165,23 @@ function syncBanner(){
   const hide=()=>{ el.style.display="none"; el.textContent=""; };
   el.onclick=null;
   const cf=state.cloudConflict;
+  /* ★ 2026-12-21：局域网地址（如 192.168.x.x:8080）打开时，页面可能是浏览器缓存里的
+     旧版本 —— 旧同步逻辑会反复弹同一个冲突。这里把当前页面的版本号和线上 latest 比一下，
+     旧了就明确提示强制刷新。 */
+  const stale = (typeof stalePageHint === "function") ? stalePageHint() : "";
+  const tail = stale ? `（${stale}，按 Ctrl+F5 强制刷新）` : "";
   if(cf && cf.severe && cf.severe.length){
-    show(`⚠️ 同步冲突：本机与私有仓对不上，自动同步已暂停 —— ${cf.severe[0].text}（点这里处理）`);
+    show(`⚠️ 同步冲突：本机与私有仓对不上，自动同步已暂停 —— ${cf.severe[0].text}（点这里处理）${tail}`);
   }else if(!cloudToken()){
-    hide(); return;
+    if(stale) show(`ℹ️ 本地页面不是最新版本：${stale}，按 Ctrl+F5 强制刷新`, "#1e3a5f");
+    else hide();
+    return;
   }else if(cloudErr){
-    show(`⚠️ 云端同步失败：${cloudErr}（点这里去设置）`);
+    show(`⚠️ 云端同步失败：${cloudErr}（点这里去设置）${tail}`);
   }else{
-    hide(); return;
+    if(stale) show(`ℹ️ 本地页面不是最新版本：${stale}，按 Ctrl+F5 强制刷新`, "#1e3a5f");
+    else hide();
+    return;
   }
   el.onclick=()=>{
     const tab=document.querySelector('[data-tab="s4"]');
@@ -10042,6 +10070,9 @@ updateDdBtn();                                // 「📉 回撤对比」按钮
 cloudSetStatus();
 renderCloudPanel();                           // 「本机 / 私有仓」对比（配了 token 才有内容）
 restoreQuoteTime();
+
+// ★ 2026-12-21：比较一下线上最新 index.html，提示是否旧缓存
+setTimeout(()=>{ try{ checkPageFreshness(); }catch(e){} }, 1500);
 render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
 // ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：
