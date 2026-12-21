@@ -185,5 +185,27 @@ ok("★ 本机像是空的 →「用私有仓覆盖本机」标（推荐）",
 ok("★ 重新填 token 后主动提示用私有仓恢复",
    /本机数据看起来是空的[\s\S]{0,260}cloudConflictUseCloud\(true\)/.test(html));
 
+console.log("\n--- ⑩ 删除标记（del:1）不算清单里的指数（否则覆盖本机后冲突永远消不掉）---");
+if (stats){
+  const withTombs = {
+    updatedAt: 1, device: "t",
+    rows: { l1: [{ code: "A", at: 1, name: "甲" }, { code: "B", at: 1, del: 1, delAt: 2 }, { code: "C", at: 1, del: 1, delAt: 3 }],
+            l2: [], l3: [] },
+    items: { l1: { A: { min: "12" }, B: { min: "5" } }, l2: {}, l3: {} },
+    order: ["A"],
+    orderSnaps: [], settings: {},
+  };
+  const s2 = stats(withTombs);
+  eq("★ 清单代码不含 tombstone", s2.codes, ["A"]);
+  eq("★ 行数不含 tombstone", s2.rows, 1);
+  eq("★ 有分位行数也只数活着的行", s2.filled, 1);
+  const noRows = stats({ items: { l1: { A: { min: "1" }, B: { min: "" } } }, orderSnaps: [] });
+  eq("★ 没有 rows 时退回按 items 数（老数据不炸）", [noRows.rows, noRows.filled], [0, 1]);
+}
+
+console.log("\n--- ⑪ 本地一键启动不在 bat 里拉分位 ---");
+const bat = fs.readFileSync("run_web.bat", "utf8");
+ok("★ bat 带 --no-fetch（分位拉取代码保留在 serve.py 里，只是不放进 bat）", bat.includes("--no-fetch"));
+ok("★ serve.py 仍保留 refresh 代码", fs.readFileSync("tools/serve.py", "utf8").includes("def refresh("));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

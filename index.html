@@ -8159,15 +8159,29 @@ function cloudStats(p){
   if(!p) return null;
   const n = a => Array.isArray(a) ? a.length : 0;
   const l1 = (p.items && p.items.l1) || {};
-  const filled = Object.values(l1).filter(v => v && v.min!=="" && v.min!=null).length;
-  const rows = p.rows ? n(p.rows.l1)+n(p.rows.l2)+n(p.rows.l3) : 0;
+  /* ★ 2026-12-21：**删除标记（del:1）不算「清单里的指数」**。
+     云端 rows 里带着 tombstone 是为了让别的设备知道要删；
+     以前把它们也算进行数/代码集合 → 本地 115、云端 117，
+     点几次「用私有仓覆盖本机」都消不掉（那两条本来就该删）。 */
+  const liveL1 = ((p.rows && p.rows.l1) || []).filter(r => r && !r.del);
+  const live = a => (Array.isArray(a) ? a : []).filter(r => r && !r.del).length;
+  let filled;
+  if(p.rows && p.rows.l1){
+    filled = liveL1.filter(r => {
+      const v = l1[String(r.code||"")];
+      return v && v.min!=="" && v.min!=null;
+    }).length;
+  }else{
+    filled = Object.values(l1).filter(v => v && v.min!=="" && v.min!=null).length;
+  }
+  const rows = p.rows ? live(p.rows.l1)+live(p.rows.l2)+live(p.rows.l3) : 0;
   return {
     rows, filled,
     order: n(p.order), orderAt: p.orderAt||0,
     orderCodes: Array.isArray(p.order) ? p.order.slice() : [],
     /* ★ 顺序存档的字段是 codes（不是 order），写错过一次，测试里有断言 */
     snaps: (p.orderSnaps||[]).map(s => ({ name: s.name, n: n(s.codes), at: s.at||0 })),
-    codes: ((p.rows && p.rows.l1) || []).map(r => String(r.code||"").toUpperCase()),
+    codes: liveL1.map(r => String(r.code||"").toUpperCase()),
     settings: Object.keys(p.settings||{}),
     at: p.updatedAt||0, device: p.device||"—",
   };
