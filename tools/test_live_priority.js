@@ -110,11 +110,14 @@ ok("★ ★ 雪球脚本：数据没变就不写文件（不留空提交）", fd
 ok("★ ★ 恒生科技脚本：数据没变就不写文件", fb.includes("数据没变"));
 
 console.log("\n--- ⑤ 韭圈儿停用 ---");
-ok("★ 定时拉取已停用（改名 retired）",
-   fs.existsSync(".github/workflows/retired-update-jiucai.yml")
-   && !fs.existsSync(".github/workflows/update-jiucai.yml"));
-const jc = fs.readFileSync(".github/workflows/retired-update-jiucai.yml", "utf8");
-ok("★ 停用版里没有 cron", !/- cron:/.test(jc));
+/* ★ 2026-12-21：retired-update-jiucai.yml 被 GitHub 按 push 空跑，已删除；
+   抓取代码在 git 历史里（tools/fetch_jiucai.py、data/jiucai.json 仍在）。 */
+ok("★ 定时拉取已停用（update-jiucai.yml 不存在）",
+   !fs.existsSync(".github/workflows/update-jiucai.yml"));
+ok("★ retired 的残留文件也已清掉", !fs.existsSync(".github/workflows/retired-update-jiucai.yml"));
+const jcAny = fs.readdirSync(".github/workflows").filter(f => /jiucai/.test(f));
+ok("★ workflows 下没有任何 jiucai 工作流", jcAny.length === 0, jcAny.join(","));
+ok("★ 抓取脚本 / 数据仍保留", fs.existsSync("tools/fetch_jiucai.py") && fs.existsSync("data/jiucai.json"));
 ok("★ NDX 的日期改成优先取雪球", /const djRow =[\s\S]{0,120}peDay = \(djRow && djRow\.date\)/.test(html));
 
 console.log("\n--- ⑥ 本地一键打开用局域网地址 ---");

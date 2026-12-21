@@ -103,11 +103,14 @@ ok("★ 切换后有 markGearUI 同步 aria-expanded", /markGearUI\(id, show\);/
 ok("★ 两个板块的齿轮按钮都带 aria-expanded",
    (html.match(/data-gear="\$\{it\.id\}"[^>]*aria-expanded=/g) || []).length >= 2);
 ok("★ 打开面板仍会滚到可见位置", /scrollIntoView\(\{block:"nearest"/.test(html));
-console.log("\n--- ⑦ 旧页面缓存提示 ---");
-ok("★ 有 checkPageFreshness（和线上 index.html 比长度）",
-   /async function checkPageFreshness\(\)\{[\s\S]{0,500}Math\.abs\(remote\.length - myLen\)/.test(html));
-ok("★ 横幅会提示「当前页面可能不是最新」",
-   /__pageStaleHint = "当前页面可能不是线上最新/.test(html));
+console.log("\n--- ⑦ 旧页面缓存提示（第二版：按构建指纹比，不再比长度）---");
+ok("★ 有 BUILD_ID 构建指纹", /const BUILD_ID = "b21-\d+";/.test(html));
+ok("★ ★ checkPageFreshness 拿线上 BUILD_ID 和本页比（不再比 outerHTML 长度）",
+   /async function checkPageFreshness\(\)\{[\s\S]{0,900}BUILD_ID\\s\*=\\s\*/.test(html)
+   && !/Math\.abs\(remote\.length - myLen\)/.test(html));
+ok("★ 只有两边都有指纹且不同才提示",
+   /if\(m && mine && m\[1\] !== mine\)/.test(html));
+ok("★ 横幅文案带两个版本号", /当前页面版本 \$\{mine\}，线上已是 \$\{m\[1\]\}/.test(html));
 ok("★ 页面加载后调用一次", /setTimeout\(\(\)=>\{ try\{ checkPageFreshness\(\); \}catch\(e\)\{\} \}, 1500\)/.test(html));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);
