@@ -110,7 +110,8 @@ vm.runInContext("state.jcAlgo=\"pct\"", sandbox);
 
     const av = vm.runInContext("amtView(calcRow(state.list1.find(x=>x.code==='NDX')))", sandbox);
     console.log(`✅ 显示：${av.txt}  cls=${av.cls || "(默认)"}`);
-    if (av.txt !== "¥" + wantAmt) { console.log("❌ 显示不对"); process.exit(1); }
+    /* ★ 2026-12-22：NDX 分位已到 37.08（≥20 不投），amtView 显示「分位≥20 不投」而不是 ¥0 —— 只有 wantAmt>0 时才要求 ¥金额 */
+    if (wantAmt > 0 ? av.txt !== "¥" + wantAmt : av.cls !== "zero") { console.log("❌ 显示不对: " + av.txt); process.exit(1); }
 
     if (errors.length) { console.log("❌ 异步异常:", errors); process.exit(1); }
     console.log("\n全部通过");

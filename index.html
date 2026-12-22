@@ -378,10 +378,10 @@
     <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
       <div style="font-size:13px;font-weight:600;margin-bottom:6px">恒生科技分位口径</div>
       <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
-        蛋卷（雪球）<b>日更</b>，只给 PE / PB 两个分位；baifenwei <b>周更</b>，多一个 PS。<br>
-        默认只用蛋卷的 PE/PB 取较小值（时点一致、每天更新）。
+        恒生科技的分位以 <b>baifenwei</b> 为准：取市盈率（PE）、市净率（PB）、市销率（PS）的近 10 年百分位最低值。<br>
+        每个交易日 09:05 / 11:40 拉取；雪球（蛋卷）的恒生科技分位暂不显示（代码保留）。
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div style="display:none">
         <button class="mini" id="pctModeDanjuan" style="flex:1">蛋卷 PE/PB（推荐）</button>
         <button class="mini" id="pctModeAll" style="flex:1">含 PS（三者取最低）</button>
       </div>
@@ -710,6 +710,7 @@ let DANJUAN = { updated:"", items:{} };
    取不到就走期货（新浪 hf_NQ，浏览器端 JSONP 可直连）。 */
 let AH = { qivPost:null, qiv:null, fut:null, at:0, src:"" };
 let state = load();
+try{ __lastSavedJSON = localStorage.getItem(KEY); }catch(e){}
 let quotes = {};
 let autoOn = true, onlyHit = false, onlyTodo = false, fillMode = false, prevAuto = true, prevSort = "order", monFilter = "all", tab = "s1";
 /* 填表模式下「只看待填」的行快照：填完的行不会立刻消失，避免列表跳动 */
@@ -938,20 +939,84 @@ function migrate(s){
   s.seedVer = SEED_VER;
   return s;
 }
+/* ---------- 跨标签页防覆盖（2026-12-22）----------
+   事故：页面在多个标签页同时打开（昨天留着的旧标签 + 今天新开的标签）。
+   在一个标签里导入 CSV → 保存成功；另一个「旧」标签的定时刷新（行情/cloudPull）
+   仍拿着内存里的旧 state 调 save()，把旧的整份 JSON 写回 localStorage →
+   新标签刷新后读到的就是旧数据，今天的导入「丢了」。
+   修法：每个标签记住自己最后一次写/读的 JSON 指纹；save() 时若发现
+   localStorage 已被别的标签改成别的版本，就不再拿自己的旧 state 覆盖，
+   而是采纳磁盘上那份（并让界面跟着刷新）。storage 事件也同步一下。 */
+let __lastSavedJSON = null;
+let __adoptingOtherTab = false;
 function save(){
   try{
     /* ★ 2026-12-20：顺手记下「本地数据最后一次真的变了」的时间（dirtyAt）。
        云同步判断「谁更新」要用它，而不是「谁刚保存过」——
        否则每点一次界面都像是在改数据。 */
     try{
-      if(typeof cloudPack === "function"){
+      if(typeof cloudPack === "function" && typeof cloudHash === "function"){
         const h = cloudHash(cloudPack());
         if(h !== state.cloudHash){ state.cloudHash = h; state.dirtyAt = Date.now(); }
       }
     }catch(e){}
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const json = JSON.stringify(state);
+    let disk = null;
+    try{ disk = localStorage.getItem(KEY); }catch(e){}
+    if(__lastSavedJSON===null){ __lastSavedJSON = disk; }
+    /* 别的标签改过 storage → 采纳对方那份，不拿自己的旧 state 盖掉 */
+    if(disk!==null && __lastSavedJSON!==null && disk!==__lastSavedJSON && json!==__lastSavedJSON){
+      try{
+        const other = JSON.parse(disk);
+        if(other && other.list1 && other.list2 && other.list3){
+          state = (typeof migrate==="function") ? migrate(other) : other;
+          __lastSavedJSON = disk;
+          if(typeof render==="function" && !__adoptingOtherTab){
+            __adoptingOtherTab = true;
+            try{ render(); }catch(e){}
+            __adoptingOtherTab = false;
+            __lastSavedJSON = localStorage.getItem(KEY) || disk;
+          }
+          return;
+        }
+      }catch(e){}
+    }
+    if(json===disk){ __lastSavedJSON = disk; return; }   // 没变化 → 不写
+    localStorage.setItem(KEY, json);
+    __lastSavedJSON = json;
   }catch(e){}
 }
+/* 别的标签页保存了 → 这个标签也跟着换成最新 state（正在输入时不打断，延后处理） */
+if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
+  window.addEventListener("storage", (ev)=>{
+    if(!ev || ev.key!==KEY || !ev.newValue) return;
+    try{
+      const other = JSON.parse(ev.newValue);
+      if(!other || !other.list1) return;
+      const ae = document.activeElement;
+      if(ae && ae.tagName==="INPUT" && ae.closest && ae.closest("#list1,#list2,#list3")){
+        __pendingTabSync = true; return;         // 正在输入：先不打断
+      }
+      state = (typeof migrate==="function") ? migrate(other) : other;
+      __lastSavedJSON = ev.newValue;
+      __adoptingOtherTab = true;
+      try{ if(typeof render==="function") render(); }finally{ __adoptingOtherTab = false; }
+      __lastSavedJSON = localStorage.getItem(KEY) || ev.newValue;
+    }catch(e){}
+  });
+  document.addEventListener("focusout", ()=>{
+    if(!__pendingTabSync) return;
+    setTimeout(()=>{
+      try{
+        const raw = localStorage.getItem(KEY);
+        if(raw && raw!==__lastSavedJSON){ const o=JSON.parse(raw);
+          if(o && o.list1){ state = migrate(o); __lastSavedJSON = raw; render(); __lastSavedJSON = localStorage.getItem(KEY)||raw; } }
+      }catch(e){}
+      __pendingTabSync = false;
+    }, 60);
+  }, true);
+}
+let __pendingTabSync = false;
 const $ = s => document.querySelector(s);
 /* 把输入转成数字。除了常规的 Number()，还要吃掉常见的「手滑」：
    · 中文逗号/句号当小数点（"3，05" → 3.05）
@@ -2818,8 +2883,9 @@ function effPct(it){
      原来无条件用 b.min_pct（它可能含 PS），导致切换开关对**金额**不起作用。 */
   const bFrac = (()=>{
     if(!b || typeof b !== "object") return null;
-    const mode = (state.pctMode === "all") ? "all" : "danjuan";
-    const use = (mode === "all") ? ["pe_pct","pb_pct","ps_pct"] : ["pe_pct","pb_pct"];
+    /* ★ 2026-12-22（用户）：恒生科技的分位以 baifenwei 为准，PE/PB/PS 三者取最低 */
+    const mode = "all";
+    const use = ["pe_pct","pb_pct","ps_pct"];
     const vals = use.map(k => b[k]).filter(v => typeof v === "number" && isFinite(v));
     if(vals.length) return Math.min(...vals);
     // 没有分位字段时退回 min_pct（兼容旧数据文件）
@@ -3058,8 +3124,9 @@ function bfwMinTxt(it){
 
      切换存在 state.pctMode，默认 danjuan。
      数据文件里也有 pct_mode 记录抓取时用的模式，供参考。 */
-  const mode = (state.pctMode === "all") ? "all" : "danjuan";
-  let use = (mode === "all") ? ["pe_pct", "pb_pct", "ps_pct"] : ["pe_pct", "pb_pct"];
+  /* ★ 2026-12-22：恒生科技固定用 baifenwei 的 PE/PB/PS 三者最低（不再受 pctMode 影响） */
+  const mode = "all";
+  let use = ["pe_pct", "pb_pct", "ps_pct"];
   const vals = use.map(k => b[k]).filter(v => typeof v === "number" && isFinite(v));
   if(!vals.length) return "";
   const m = Math.min(...vals);
@@ -3069,8 +3136,7 @@ function bfwMinTxt(it){
 function bfwWhichTxt(it){
   const b = bfwRaw(it);
   if(!b) return "";
-  const mode = (state.pctMode === "all") ? "all" : "danjuan";
-  const use = (mode === "all") ? ["pe_pct", "pb_pct", "ps_pct"] : ["pe_pct", "pb_pct"];
+  const use = ["pe_pct", "pb_pct", "ps_pct"];      // ★ 2026-12-22：恒生科技固定三者最低
   let best = null, bestV = Infinity;
   use.forEach(k => {
     const v = b[k];

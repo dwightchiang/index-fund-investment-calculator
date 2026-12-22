@@ -1,0 +1,36 @@
+// 跨标签页防覆盖（2026-12-22）：旧标签的定时 save() 不能把新标签刚导入的分位盖回旧数据
+const fs = require("fs");
+const html = fs.readFileSync("index.html", "utf8");
+let bad = 0, pass = 0;
+const ok = (n, c, e) => { c ? pass++ : bad++;
+  console.log(`${c ? "✓" : "✗"} ${n}` + (c || !e ? "" : `\n    ${e}`)); };
+
+console.log("--- ① save() 检测别的标签改过 localStorage ---");
+ok("★ 有 __lastSavedJSON 跟踪本标签最后一次写/读的数据",
+   /let __lastSavedJSON = null;/.test(html));
+ok("★ ★ 磁盘内容与本标签记录不一致时，采纳磁盘那份而不是写回旧 state",
+   /if\(disk!==null && __lastSavedJSON!==null && disk!==__lastSavedJSON && json!==__lastSavedJSON\)\{[\s\S]{0,400}state = \(typeof migrate==="function"\) \? migrate\(other\) : other;/.test(html));
+ok("★ 没变化不写（减少互相覆盖的机会）", /if\(json===disk\)\{ __lastSavedJSON = disk; return; \}/.test(html));
+ok("★ 监听 storage 事件，别的标签保存后本标签跟着刷新",
+   /window\.addEventListener\("storage", \(ev\)=>\{[\s\S]{0,200}ev\.key!==KEY/.test(html));
+ok("★ 初始化时记下 localStorage 当前内容", /__lastSavedJSON = localStorage\.getItem\(KEY\)/.test(html));
+
+console.log("--- ② 今天的导入为什么可能丢（注释里写清）---");
+ok("★ 注释说明「多标签页旧 state 覆盖 localStorage」这个根因",
+   html.includes("跨标签页防覆盖") && html.includes("旧 state 盖掉"));
+
+console.log("--- ③ HSTECH 分位只认 baifenwei 的 PE/PB/PS 最低 ---");
+ok("★ 设置页文案写明以 baifenwei 为准、取三者最低、雪球暂不显示",
+   html.includes("恒生科技的分位以 <b>baifenwei</b> 为准") && html.includes("雪球（蛋卷）的恒生科技分位暂不显示（代码保留）"));
+ok("★ 口径切换按钮被隐藏（不再影响 HSTECH）", /<div style="display:none">[\s\S]{0,200}pctModeDanjuan/.test(html));
+const py = fs.readFileSync("tools/fetch_baifenwei.py", "utf8");
+ok("★ 抓取脚本：DJ_OVERRIDE_ENABLED = False（雪球代码保留但不生效）",
+   /DJ_OVERRIDE_ENABLED = False/.test(py) && /def fetch_danjuan\(/.test(py));
+ok("★ 抓取结果 date_from 不再是 danjuan，pct_mode=all",
+   (() => { const d = JSON.parse(fs.readFileSync("data/baifenwei.json", "utf8"));
+            const it = d.items.HSTECH;
+            return it.pct_mode === "all" && it.date_from !== "danjuan"
+                && it.min_pct === Math.min(it.pe_pct, it.pb_pct, it.ps_pct); })());
+
+console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
+process.exit(bad ? 1 : 0);

@@ -102,6 +102,9 @@ DANJUAN_TARGETS = {
     "HSTECH": "HKHSTECH",
 }
 
+# 2026-12-22: True = 旧的蛋卷覆盖逻辑（代码保留）；当前 False = 恒生科技只用 baifenwei
+DJ_OVERRIDE_ENABLED = False
+
 
 def fetch_danjuan(index_code: str, retries: int = 3) -> dict:
     """拉蛋卷估值。返回 {pe, pb, pe_pct, pb_pct, date} 或 {}。"""
@@ -250,23 +253,26 @@ def build_item(slug: str, name: str, code: str) -> dict:
 
     item: dict = {"name": name, "code": code, "src": url}
 
-    # ★★★ 2026-12-10：先问蛋卷（日更），拿到的字段**优先覆盖** baifenwei（周更）。
-    #   蛋卷只有 PE/PB 分位，没有 PS —— 所以 ps_pct 仍用 baifenwei 的。
+    # ★★★ 2026-12-22（用户）：恒生科技的分位以 baifenwei 为准（PE/PB/PS 三者取最低）。
+    #   雪球（蛋卷）的数据暂时不显示，但代码保留：把 DJ_OVERRIDE_ENABLED 改回 True
+    #   就恢复原来的「蛋卷覆盖 PE/PB、baifenwei 只补 PS」行为。
+    dj = {}
     dj_code = DANJUAN_TARGETS.get(code)
-    dj = fetch_danjuan(dj_code) if dj_code else {}
-    if dj:
-        for k in ("pe", "pb", "pe_pct", "pb_pct", "date"):
-            if dj.get(k) is not None:
-                item[k] = dj[k]
-        item["dj_src"] = dj.get("src")
-        item["dj_date"] = dj.get("date")
-        print(f"  [蛋卷] {dj_code} ✓ {dj.get('date')} "
-              f"PE {dj.get('pe')}({dj.get('pe_pct')}%) "
-              f"PB {dj.get('pb')}({dj.get('pb_pct')}%)")
+    if DJ_OVERRIDE_ENABLED:
+        dj = fetch_danjuan(dj_code) if dj_code else {}
+        if dj:
+            for k in ("pe", "pb", "pe_pct", "pb_pct", "date"):
+                if dj.get(k) is not None:
+                    item[k] = dj[k]
+            item["dj_src"] = dj.get("src")
+            item["dj_date"] = dj.get("date")
+            print(f"  [蛋卷] {dj_code} ✓ {dj.get('date')} "
+                  f"PE {dj.get('pe')}({dj.get('pe_pct')}%) "
+                  f"PB {dj.get('pb')}({dj.get('pb_pct')}%)")
 
     # 蛋卷已经给过的字段，后面 baifenwei 不许覆盖（日更数据优先）
     dj_owned = set(k for k in ("pe", "pb", "pe_pct", "pb_pct", "date")
-                   if dj.get(k) is not None)
+                   if dj.get(k) is not None) if DJ_OVERRIDE_ENABLED else set()
 
     hist = parse_history(body)
     if hist:
@@ -332,7 +338,7 @@ def build_item(slug: str, name: str, code: str) -> dict:
     #     "danjuan"  → 只用蛋卷 PE/PB（默认）
     #     "all"      → PE/PB/PS 三者取最低（旧行为，保留兼容）
     pcts = {}
-    mode = (item.get("pct_mode") or "danjuan").lower()
+    mode = (item.get("pct_mode") or "all").lower()
     keys = ("pe_pct", "pb_pct") if mode != "all" else ("pe_pct", "pb_pct", "ps_pct")
     for key in keys:
         if isinstance(item.get(key), (int, float)):

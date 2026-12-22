@@ -47,18 +47,18 @@ ok("★ 数据日期格式正确（YYYY-MM-DD）", /^\d{4}-\d{2}-\d{2}$/.test(St
 ok("★ 数据日期不比 baifenwei 旧",
    String(it.date) >= String(((JSON.parse(fs.readFileSync("data/baifenwei.json","utf8")).items||{}).HSTECH||{}).date || ""),
    String(it.date));
-eq("★ date_from 标明来自蛋卷", it.date_from, "danjuan");
+eq("★ 2026-12-22 起 baifenwei 不再采用蛋卷（date_from 非 danjuan）", it.date_from === "danjuan", false);
 // 蛋卷每天更新，不硬编码具体值；校验「用的是蛋卷口径」即可
 ok("★ PE 分位存在且在合理区间", typeof it.pe_pct === "number" && it.pe_pct >= 0 && it.pe_pct <= 100, String(it.pe_pct));
 ok("★ PB 分位存在且在合理区间", typeof it.pb_pct === "number" && it.pb_pct >= 0 && it.pb_pct <= 100, String(it.pb_pct));
 ok("★ PS 分位来自 baifenwei（蛋卷没有 PS）",
    typeof it.ps_pct === "number" && it.ps_pct >= 0, String(it.ps_pct));
 // ★ 核心：min 必须是 PE/PB 里较小的那个，不能是 PS
-ok("★ ★ min_pct = min(PE, PB)，不含 PS",
-   Math.abs(it.min_pct - Math.min(it.pe_pct, it.pb_pct)) < 0.01,
+ok("★ ★ min_pct = min(PE, PB, PS)（含 PS）",
+   Math.abs(it.min_pct - Math.min(it.pe_pct, it.pb_pct, it.ps_pct)) < 0.01,
    `min=${it.min_pct} pe=${it.pe_pct} pb=${it.pb_pct} ps=${it.ps_pct}`);
-eq("★ min_which 是 PE 或 PB（不是 PS）", ["PE","PB"].includes(it.min_which), true);
-eq("★ pcts 里只有 PE/PB 两项（不含 PS）", Object.keys(it.pcts || {}).sort(), ["PB","PE"]);
+eq("★ min_which 是 PE/PB/PS 之一", ["PE","PB","PS"].includes(it.min_which), true);
+eq("★ pcts 里是 PE/PB/PS 三项（都来自 baifenwei）", Object.keys(it.pcts || {}).sort(), ["PB","PE","PS"]);
 // 蛋卷数值每天变，不硬编码具体值；校验「是个合理的 PE/PB」即可
 ok("★ PE/PB 绝对值来自蛋卷（合理区间）",
    typeof it.pe === "number" && it.pe > 0 && it.pe < 200

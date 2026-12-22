@@ -44,5 +44,8 @@ jobs:
             echo "数据没变化，不提交"
           else
             git commit -m "chore: 更新恒生科技百分位 $(date -u +'%Y-%m-%d %H:%M')"
-            git push
+            # 两个抓取任务同在 09:05/11:40 跑：先 pull --rebase 再 push，
+            # 免得被并发的 danjuan 提交顶回（push 失败不让整条工作流挂）
+            git pull --rebase --autostash origin main || true
+            git push || echo "⚠️ push 失败（下次定时会重试）"
           fi
