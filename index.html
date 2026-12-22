@@ -618,7 +618,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2213";
+const BUILD_ID = "b22-2214";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -969,7 +969,9 @@ function save(){
       try{
         const other = JSON.parse(disk);
         if(other && other.list1 && other.list2 && other.list3){
+          const keepSort = state.sort;                 // 排序是「显示偏好」，不是数据：换数据时保留用户选的排序
           state = (typeof migrate==="function") ? migrate(other) : other;
+          if(keepSort) state.sort = keepSort;
           __lastSavedJSON = disk;
           if(typeof render==="function" && !__adoptingOtherTab){
             __adoptingOtherTab = true;
@@ -997,7 +999,9 @@ if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
       if(ae && ae.tagName==="INPUT" && ae.closest && ae.closest("#list1,#list2,#list3")){
         __pendingTabSync = true; return;         // 正在输入：先不打断
       }
+      const keepSort = state.sort;                   // 别的标签保存了 → 采纳数据，但不改我当前的排序偏好
       state = (typeof migrate==="function") ? migrate(other) : other;
+      if(keepSort) state.sort = keepSort;
       __lastSavedJSON = ev.newValue;
       __adoptingOtherTab = true;
       try{ if(typeof render==="function") render(); }finally{ __adoptingOtherTab = false; }
@@ -1010,7 +1014,7 @@ if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
       try{
         const raw = localStorage.getItem(KEY);
         if(raw && raw!==__lastSavedJSON){ const o=JSON.parse(raw);
-          if(o && o.list1){ state = migrate(o); __lastSavedJSON = raw; render(); __lastSavedJSON = localStorage.getItem(KEY)||raw; } }
+          if(o && o.list1){ const ks=state.sort; state = migrate(o); if(ks) state.sort=ks; __lastSavedJSON = raw; render(); __lastSavedJSON = localStorage.getItem(KEY)||raw; } }
       }catch(e){}
       __pendingTabSync = false;
     }, 60);
@@ -5594,6 +5598,10 @@ function render(){
     : null;
   state.list1.forEach(remember); state.list3.forEach(remember);
   renderSec1(); renderSec2(); if(SHOW_MON) renderMon(); renderTotals();
+  /* ★ 2026-12-22：每次重绘都把「排序」下拉同步成 state.sort ——
+     之前下拉只在个别操作后更新，别的路径改了 state.sort（或采纳别的标签页状态）时
+     列表已经换了顺序、下拉还停在旧选项。 */
+  try{ if(typeof updateFilters1==="function") updateFilters1(); }catch(e){}
   try{ markJcTime(); }catch(e){}      // 顶部「韭圈儿分位拿到哪一天」
   save();
   if(fi){

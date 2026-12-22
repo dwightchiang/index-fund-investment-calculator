@@ -32,5 +32,12 @@ ok("★ 抓取结果 date_from 不再是 danjuan，pct_mode=all",
             return it.pct_mode === "all" && it.date_from !== "danjuan"
                 && it.min_pct === Math.min(it.pe_pct, it.pb_pct, it.ps_pct); })());
 
+console.log("\n--- ④ 排序/下拉一致性（2026-12-22 盘中排序变自定义）---");
+ok("★ 采纳别的标签页状态时保留自己的排序偏好（keepSort）",
+   (html.match(/const keepSort = state\.sort/g) || []).length >= 2);
+ok("★ 每次 render 都同步排序下拉 updateFilters1()",
+   /renderSec1\(\); renderSec2\(\); if\(SHOW_MON\) renderMon\(\); renderTotals\(\);[\s\S]{0,500}updateFilters1\(\)/.test(html));
+ok("★ 行情刷新/定时器不调用 forceCustomOrder（只有手动调序/拖动才切回自定义顺序）",
+   (html.match(/forceCustomOrder\(\)/g) || []).length === 3);
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);
