@@ -104,7 +104,7 @@ ok("★ 两个板块的齿轮按钮都带 aria-expanded",
    (html.match(/data-gear="\$\{it\.id\}"[^>]*aria-expanded=/g) || []).length >= 2);
 ok("★ 打开面板仍会滚到可见位置", /scrollIntoView\(\{block:"nearest"/.test(html));
 console.log("\n--- ⑦ 旧页面缓存提示（第二版：按构建指纹比，不再比长度）---");
-ok("★ 有 BUILD_ID 构建指纹", /const BUILD_ID = "b21-\d+";/.test(html));
+ok("★ 有 BUILD_ID 构建指纹", /const BUILD_ID = "b\d+-\d+";/.test(html));
 ok("★ ★ checkPageFreshness 拿线上 BUILD_ID 和本页比（不再比 outerHTML 长度）",
    /async function checkPageFreshness\(\)\{[\s\S]{0,900}BUILD_ID\\s\*=\\s\*/.test(html)
    && !/Math\.abs\(remote\.length - myLen\)/.test(html));
