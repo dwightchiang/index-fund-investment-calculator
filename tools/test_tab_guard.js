@@ -20,9 +20,9 @@ ok("★ 注释说明「多标签页旧 state 覆盖 localStorage」这个根因"
    html.includes("跨标签页防覆盖") && html.includes("旧 state 盖掉"));
 
 console.log("--- ③ HSTECH 分位只认 baifenwei 的 PE/PB/PS 最低 ---");
-ok("★ 设置页文案写明以 baifenwei 为准、取三者最低、雪球暂不显示",
-   html.includes("恒生科技的分位以 <b>baifenwei</b> 为准") && html.includes("雪球（蛋卷）的恒生科技分位暂不显示（代码保留）"));
-ok("★ 口径切换按钮被隐藏（不再影响 HSTECH）", /<div style="display:none">[\s\S]{0,200}pctModeDanjuan/.test(html));
+ok("★ 恒生科技设置面板文案写明以 baifenwei 为准、取三者最低、雪球暂不显示（2026-12-22 移入指数设置）",
+   html.includes("恒生科技分位口径：以 <b>baifenwei</b> 为准") && html.includes("雪球（蛋卷）的恒生科技分位暂不显示（代码保留）"));
+ok("★ 口径切换按钮已移除（恒生科技固定 baifenwei 三项最低）", !html.includes('id="pctModeDanjuan"') && !html.includes('id="pctModeAll"'));
 const py = fs.readFileSync("tools/fetch_baifenwei.py", "utf8");
 ok("★ 抓取脚本：DJ_OVERRIDE_ENABLED = False（雪球代码保留但不生效）",
    /DJ_OVERRIDE_ENABLED = False/.test(py) && /def fetch_danjuan\(/.test(py));

@@ -39,7 +39,7 @@ ok("★ 有直连源站兜底（fetchBaifenweiLive）",
    html.includes("function fetchBaifenweiLive") &&
    html.includes("baifenwei.com/index/"));
 ok("★ effPct 恒生科技固定用 BFW 的 pe_pct/pb_pct/ps_pct 三者最低（2026-12-22）",
-   /const use = \["pe_pct","pb_pct","ps_pct"\];/.test(html) && /恒生科技的分位以 <b>baifenwei<\/b> 为准/.test(html));
+   /const use = \["pe_pct","pb_pct","ps_pct"\];/.test(html) && /恒生科技分位口径：以 <b>baifenwei<\/b> 为准/.test(html));
 ok("★ SEED_VER 升到 10", /const SEED_VER = 10/.test(html));
 ok("★ 迁移时只追加、不复活删掉的行",
    html.includes("const haveBfw = new Set"));

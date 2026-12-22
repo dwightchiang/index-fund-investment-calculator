@@ -59,9 +59,9 @@ const r = env.snapRowHintHtml({code:"399997"}, {tag:"hit", min:5, amount:10});
 ok("★ 含 22日 / 23日 / 今日 标签", r.includes("22日") && r.includes("23日") && r.includes("今日"), r);
 ok("★ 含日期对应的金额（22日 -¥4 / 23日 +¥4 / 今日 +¥10）",
    (r.includes("¥-4") || r.includes("-¥4")) && r.includes("+¥4") && r.includes("+¥10"), r);
-ok("★ ★ 总额按负值作 0：0 + 4 + 10 = 14", r.includes("总额 +¥14"), r);
+ok("★ ★ 总额按负值作 0：0 + 4 + 10 = 14", r.includes("总额") && r.includes(">¥14<"), r);
 ok("★ 有「负值按0计」提示", r.includes("负值按0计"));
-ok("★ 日期在下、金额在上（bsPart 内含 bsAmt + bsDate）", /bsPart"><span class="bsAmt">[^<]+<\/span><span class="bsDate">22日<\/span>/.test(r), r);
+ok("★ ★ 日期在下、金额在上（bsAmt 在上，bsDate 在下，且带可叉掉的 ×）", /bsPart( excluded)?"><span class="bsAmt">[^<]+<\/span><span class="bsDate">22日<button[^>]*data-bsexclude=/.test(r), r);
 
 console.log("\n--- ③ 未勾选任何日期 → 不显示 ---");
 setup(); state.stackDates = [];
@@ -78,7 +78,7 @@ eq("★ 同一天再存 → 覆盖那一天", state.baselines.find(b=>b.date==="
 eq("★ 另一天不受影响", state.baselines.find(b=>b.date==="2026-12-23").rows["399997"].amt, 5);
 state.stackDates = ["2026-12-22","2026-12-23"];
 const r2 = env.snapRowHintHtml({code:"399997"}, {tag:"hit", min:5, amount:10});
-ok("★ 叠加 22日 ¥9 + 23日 ¥5 + 今日 ¥10 = 24", r2.includes("总额 +¥24"), r2);
+ok("★ 叠加 22日 ¥9 + 23日 ¥5 + 今日 ¥10 = 24", r2.includes("总额") && r2.includes(">¥24<"), r2);
 
 console.log("\n--- ⑤ 同步字段在 cloudPack 里 ---");
 ok("★ cloudPack 带 baselines/baselinesGone/baseClearedAt/stackDates",
@@ -94,6 +94,16 @@ ok("★ 定投页不再有 histBox 行（基准合计条移到设置页）", !ht
 ok("★ 保存日期可改：存为基准弹日期对话框，默认智能日期（盘前取最近已收盘交易日）",
    /function snapSmartDate\(now\)\{[\s\S]{0,400}if\(hm < 930\) return lastClosedTradingYmdDash\(d\)/.test(html)
    && /prompt\("存入哪一天？"/.test(html));
+
+console.log("\n--- ⑥ 叉掉某天不计入（2026-12-22）---");
+setup();
+state.stackExclude = { "2026-12-23": ["399997"] };
+const rx = env.snapRowHintHtml({code:"399997"}, {tag:"hit", min:5, amount:10});
+ok("★ 叉掉 23 日后总额 = 22日(-4按0) + 今日 10 = 10", rx.includes(">¥10<"), rx);
+ok("★ 被叉掉的那项标 excluded 且不能计入", /bsPart excluded/.test(rx), rx);
+ok("★ 可再点 ↺ 恢复", rx.includes("↺"), rx);
+ok("★ 总额标签在上、金额在下（bsTotalLab + bsTotalAmt）", /bsTotalLab">总额<\/span><span class="bsTotalAmt">¥10<\/span>/.test(rx), rx);
+ok("★ 交叉排除字段在同步包中", /stackExclude: state\.stackExclude\|\|\{\},/.test(html) && /data-bsexclude=/.test(html));
 
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

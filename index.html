@@ -77,6 +77,14 @@
   .bsDate{color:var(--dim);font-size:8.5px}
   .bsOp{color:var(--dim)}
   .bsTotal{color:var(--accent);font-weight:700}
+  .bsTotalPart{align-items:center}
+  .bsTotalLab{color:var(--accent);font-weight:700}
+  .bsTotalAmt{color:var(--accent);font-weight:700;font-size:11px}
+  .bsPart.excluded .bsAmt{text-decoration:line-through;color:var(--dim)}
+  .bsPart.excluded .bsDate{color:var(--amber)}
+  .bsX{background:transparent;border:none;color:var(--dim);padding:0 0 0 2px;margin:0;font-size:9px;line-height:1;cursor:pointer}
+  .bsX:hover{color:var(--red)}
+  .bsPart.excluded .bsX{color:var(--amber)}
 
   .note{font-size:12px;color:var(--gray);line-height:1.6;margin:8px 0 0}
   .ptime2{font-size:11px;color:var(--gray);margin:-2px 0 8px}
@@ -118,6 +126,11 @@
         border-radius:8px;padding:6px 8px;font-size:15px;font-variant-numeric:tabular-nums}
   input:focus{outline:none;border-color:var(--accent)}
   input::placeholder{color:#475569}
+  /* ★ 2026-12-22：复选框不要继承全局 input{width:100%} 的样式（设置页基准列表被撑歪） */
+  input[type=checkbox]{width:16px;height:16px;min-width:0;padding:0;margin:0;flex:none;accent-color:var(--accent)}
+  .baseRow{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px dashed #26334a;flex-wrap:wrap}
+  .baseRow .bDate{font-weight:600;white-space:nowrap}
+  .baseRow .bNote{color:var(--dim);font-size:11.5px;flex:1 1 200px;min-width:0;word-break:break-word}
   .amt{font-size:16px;font-weight:700;color:var(--green);text-align:right;
        font-variant-numeric:tabular-nums;white-space:nowrap}
   .amt.zero{color:var(--gray)}
@@ -265,7 +278,6 @@
       <button id="btnCopy" title="把今天的金额清单复制成文字，可直接粘贴到微信/备忘录">复制</button>
     </div>
     <div class="ptime2" id="t1time">行情 —</div>
-    <div class="ptime2" id="jcTime" style="color:var(--dim)"></div>
     <div class="filters" id="filters1">
       <button id="btnCancelSort" title="点列头排序后，点这里回到自定义顺序；不排序时自动隐藏">取消排序</button>
       <button id="fTodo">只看待填</button>
@@ -371,18 +383,6 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="mini" id="dcaModeStrict" style="flex:1">严格（2 分钟）</button>
         <button class="mini" id="dcaModeFallback" style="flex:1">兜底（14:45 后即可）</button>
-      </div>
-    </div>
-    <!-- ★ 2026-12-10：分位口径切换（用户要求「留一个切换开关」） -->
-    <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">恒生科技分位口径</div>
-      <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
-        恒生科技的分位以 <b>baifenwei</b> 为准：取市盈率（PE）、市净率（PB）、市销率（PS）的近 10 年百分位最低值。<br>
-        每个交易日 09:05 / 11:40 拉取；雪球（蛋卷）的恒生科技分位暂不显示（代码保留）。
-      </div>
-      <div style="display:none">
-        <button class="mini" id="pctModeDanjuan" style="flex:1">蛋卷 PE/PB（推荐）</button>
-        <button class="mini" id="pctModeAll" style="flex:1">含 PS（三者取最低）</button>
       </div>
     </div>
     <div class="row" style="padding:12px">
@@ -635,7 +635,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2218";
+const BUILD_ID = "b22-2219";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -4866,23 +4866,23 @@ function dedupHstechRows(){
 /* 一次性修正：把置顶功能行（纳指100）拉回 order 第一位。
    起因：上一版把「新加的行」插到了它前面，用户看到的顺序变成「科创综指、纳指100」。
    只跑一次；之后用户自己拖动不再干预。 */
-const PIN_TOP_VER = 1;
+/* ★ 2026-12-22（用户）：2 支境外指数（纳指100 jc20 + 恒生科技 bfw）都置顶；v2 迁移一次 */
+const PIN_TOP_VER = 2;
 function pinJcRowsTop(){
   if((state.pinTopVer||0) >= PIN_TOP_VER) return;
   ensureOrder();
-  const pinned = state.list1.filter(x=>x.formula==="jc20").map(x=>x.code);
+  const isTop = x => x && (x.formula==="jc20" || !!x.bfw);
+  const pinned = state.list1.filter(isTop).map(x=>x.code);
   if(pinned.length){
     const head = state.order.filter(c=>pinned.includes(c));
     const rest = state.order.filter(c=>!pinned.includes(c));
-    // 只有「pinned 不在最前面」时才调整，避免无意义地改 orderAt
     if(head.join(",") !== state.order.slice(0, head.length).join(",")){
       state.order = [...head, ...rest];
       state.orderAt = Date.now();
     }
-    // list1 同步：把功能行也排到最前
-    const rows = state.list1.filter(x=>x.formula==="jc20");
-    const others = state.list1.filter(x=>x.formula!=="jc20");
-    if(state.list1[0] && state.list1[0].formula!=="jc20"){
+    const rows = state.list1.filter(isTop);
+    const others = state.list1.filter(x=>!isTop(x));
+    if(!isTop(state.list1[0])){
       state.list1 = [...rows, ...others];
     }
   }
@@ -5327,8 +5327,13 @@ function renderSec1(){
             预计拉取：${fi.plan}<br>
             实际：数据日期 <b style="color:${fi.date ? "var(--fg)" : "var(--amber)"}">${fi.date || "没拿到"}</b>
             · 抓取时间 ${fi.at || "未记录"}
+            ${it.code==="NDX" ? `<div id="jcTime" style="color:var(--dim);font-size:12px;line-height:1.6;margin-top:2px"></div>` : ""}
           </div>` : "";
         })()}
+        ${bfw ? `<div style="grid-column:1/-1;font-size:12px;line-height:1.7;color:var(--dim);border-bottom:1px dashed #26334a;padding-bottom:4px;margin-bottom:2px">
+            恒生科技分位口径：以 <b>baifenwei</b> 为准，取市盈率（PE）、市净率（PB）、市销率（PS）的近 10 年百分位最低值。<br>
+            每个交易日 09:05 / 11:40 拉取；雪球（蛋卷）的恒生科技分位暂不显示（代码保留）。
+          </div>` : ""}
         <div><label>单位/元</label><input inputmode="decimal" data-k="unit" data-id="${it.id}" value="${it.unit??10}"></div>
         <div><label>手动涨跌%</label><input inputmode="decimal" data-k="mpct" data-id="${it.id}" value="${it.mpct??""}" placeholder="自动"></div>
         <div><label>数据起点</label><input data-k="startDate" data-id="${it.id}" value="${it.startDate??""}" placeholder="${startOf(it)||"YYYY-MM-DD"}"></div>
@@ -5865,7 +5870,8 @@ function snapDeleteDate(date){
   state.baselines = (state.baselines||[]).filter(b=>b && b.date!==date);
   state.baselinesGone = Object.assign({}, state.baselinesGone||{}, { [date]: Date.now() });
   state.stackDates = (state.stackDates||[]).filter(d=>d!==date);
-  save(); render(); renderBaseList(); scheduleCloudPush();
+  if(state.stackExclude) delete state.stackExclude[date];
+  save(); render(); renderBaseList();
   if(typeof scheduleCloudPush==="function") scheduleCloudPush();
 }
 /* 清除全部基准（留 tombstone，不再从旧 snap.json 复活） */
@@ -5917,21 +5923,33 @@ function snapRowHintHtml(it, r){
   if(!days.length) return "";
   const code = String(it.code||"").toUpperCase();
   const curRaw = Math.round((r.amount||0)*100)/100;
+  const exMap = state.stackExclude || {};
   const parts = [];
   let total = Math.max(0, curRaw);
   let anyNeg = curRaw < 0;
+  let anyEx = false;
   days.forEach(d=>{
     const row = snapRowOf(code, d);
     const raw = row ? Math.round((row.amt||0)*100)/100 : 0;
-    if(raw < 0) anyNeg = true;
-    total += Math.max(0, raw);
-    parts.push({label: snapDayLabel(d), raw: fmtSigned(raw)});
+    const ex = Array.isArray(exMap[d]) && exMap[d].includes(code);
+    if(ex) anyEx = true;
+    if(!ex){
+      if(raw < 0) anyNeg = true;
+      total += Math.max(0, raw);
+    }
+    parts.push({date:d, code, label: snapDayLabel(d), raw: fmtSigned(raw), ex});
   });
-  parts.push({label: "今日", raw: fmtSigned(curRaw)});
+  parts.push({date:"", code, label: "今日", raw: fmtSigned(curRaw), ex:false, noX:true});
   total = Math.round(total*100)/100;
   const negNote = anyNeg ? "（负值按0计）" : "";
-  const seg = parts.map(x=>`<span class="bsPart"><span class="bsAmt">${x.raw}</span><span class="bsDate">${x.label}</span></span>`).join(`<span class="bsOp">+</span>`);
-  return `<div class="snapHint bsHint" title="勾选日期合计 + 今日；负值按0计${negNote}">${seg}<span class="bsOp">=</span><span class="bsTotal">总额 ${fmtSigned(total)}</span></div>`;
+  /* ★ 2026-12-22：每个已存日期下面带一个小 ×（已投的可以叉掉，不计入总额；再点 ↺ 恢复） */
+  const seg = parts.map(x=>{
+    const xbtn = x.noX ? "" : `<button class="bsX" data-bsexclude="${x.date}|${x.code}" title="${x.ex?"恢复计入":"这一天已投？叉掉不计入"}">${x.ex?"↺":"×"}</button>`;
+    return `<span class="bsPart${x.ex?" excluded":""}"><span class="bsAmt">${x.raw}</span><span class="bsDate">${x.label}${xbtn}</span></span>`;
+  }).join(`<span class="bsOp">+</span>`);
+  /* ★ 总额也做成和其它日期一样的「上行标签、下行金额」结构：上「总额」下「¥xx」 */
+  const totalPart = `<span class="bsPart bsTotalPart"><span class="bsDate bsTotalLab">总额</span><span class="bsTotalAmt">${fmtSigned(total).replace(/^\+/, "")}</span></span>`;
+  return `<div class="snapHint bsHint" title="勾选日期合计 + 今日；负值按0计${negNote}${anyEx?"；已叉掉的不计入":""}">${seg}<span class="bsOp">=</span>${totalPart}</div>`;
 }
 function fmtSigned(v){ const n = Math.round((v||0)*100)/100; return (n>0?"+":n<0?"-":"")+"¥"+Math.abs(n); }
 /* 设置页：基准列表（日期 / 合计 / 勾选叠加 / 删除）+ 开关状态 */
@@ -5944,13 +5962,13 @@ function renderBaseList(){
   el.innerHTML = list.map(b=>{
     const n = Object.keys(b.rows||{}).length;
     const checked = sel.has(b.date) ? " checked" : "";
-    return `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed #26334a">
-      <label style="display:flex;align-items:center;gap:5px;flex:1;cursor:pointer">
+    return `<div class="baseRow">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:none">
         <input type="checkbox" data-stackdate="${b.date}"${checked}>
-        <b>${b.date}</b>
-        <span style="color:var(--dim)">合计 ¥${b.total} · ${n} 个指数${b.note?" · "+b.note:""}</span>
+        <span class="bDate">${b.date}</span>
       </label>
-      <button class="mini" data-basedel="${b.date}" style="color:#f87171">删除</button>
+      <span class="bNote">合计 ¥${b.total} · ${n} 个指数${b.note?" · "+b.note:""}</span>
+      <button class="mini" data-basedel="${b.date}" style="color:#f87171;flex:none">删除</button>
     </div>`;
   }).join("") + `<div style="margin-top:6px;color:var(--dim)">已勾选 ${stackDatesSelected().length} 天用于叠加（在定投页显示需打开上面的开关）。</div>`;
 }
@@ -6002,6 +6020,20 @@ document.addEventListener("click", e=>{
   /* ★ 2026-12-22：列头点击排序（名称/分位/涨跌幅/定投金额） */
   const sc=e.target.closest("[data-sortcol]");
   if(sc){ sortByColumn(sc.dataset.sortcol); return; }
+  /* ★ 2026-12-22：叉掉某个指数某天（已投 → 不计入总额）；再点 ↺ 恢复 */
+  const bx=e.target.closest("[data-bsexclude]");
+  if(bx){
+    const [d0,c0]=String(bx.dataset.bsexclude||"").split("|");
+    if(d0 && c0){
+      state.stackExclude = state.stackExclude || {};
+      const arr = new Set(state.stackExclude[d0]||[]);
+      if(arr.has(c0)) arr.delete(c0); else arr.add(c0);
+      if(arr.size) state.stackExclude[d0]=[...arr]; else delete state.stackExclude[d0];
+      save(); render();
+      if(typeof scheduleCloudPush==="function") scheduleCloudPush();
+      return;
+    }
+  }
   /* 往日快照的按钮：
        store → 把今天每个指数的金额存成基准（明天用来对比）
        clear → 清除基准 */
@@ -8273,6 +8305,7 @@ function cloudPack(){
            baselinesGone: state.baselinesGone||{},
            baseClearedAt: state.baseClearedAt||0,
            stackDates: state.stackDates||[],
+           stackExclude: state.stackExclude||{},
            // 定投记录（「记为已投」存的）：按 id 去重合并，不会被别的设备覆盖掉
            recs: (state.recs||[]).slice(-800),
            jcAlgo: state.jcAlgo||"pe",
@@ -8318,6 +8351,14 @@ function mergeBaselinesFrom(remote){
   state.stackDates = (state.stackDates||[]).filter(d=>have.has(d));
   // 远端勾选的叠加日期也吸收（去重并集）
   (remote.stackDates||[]).forEach(d=>{ if(have.has(d) && !state.stackDates.includes(d)){ state.stackDates.push(d); changed++; } });
+  /* 已叉掉（已投不计入）的日期×指数：并集合并 */
+  state.stackExclude = state.stackExclude || {};
+  Object.keys(remote.stackExclude||{}).forEach(d=>{
+    if(!have.has(d)) return;
+    const cur = new Set(state.stackExclude[d]||[]);
+    (remote.stackExclude[d]||[]).forEach(c=>{ if(!cur.has(c)){ cur.add(c); changed++; } });
+    state.stackExclude[d] = [...cur];
+  });
   if(changed && typeof save==="function") save();
   return changed;
 }
@@ -9389,19 +9430,7 @@ syncDcaModeBtns();
    all           ：PE/PB/PS 三者取最低（PS 来自 baifenwei 周更）
    用户要求：「不要 baifenwei 的 PS 百分位数据了，只要蛋卷的两个数据，
              取较小的那个，或者留一个切换开关」 */
-function syncPctModeBtns(){
-  const mode = (state.pctMode === "all") ? "all" : "danjuan";
-  const a = $("#pctModeDanjuan"), b = $("#pctModeAll");
-  if(a) a.classList.toggle("primary", mode === "danjuan");
-  if(b) b.classList.toggle("primary", mode === "all");
-}
-if($("#pctModeDanjuan")) $("#pctModeDanjuan").onclick = ()=>{
-  state.pctMode = "danjuan"; save(); syncPctModeBtns(); render();
-};
-if($("#pctModeAll")) $("#pctModeAll").onclick = ()=>{
-  state.pctMode = "all"; save(); syncPctModeBtns(); render();
-};
-syncPctModeBtns();
+function syncPctModeBtns(){ /* 2026-12-22：恒生科技固定 baifenwei 三项最低，口径切换按钮已移除（设置说明已移到恒生科技设置面板） */ }
 
 /* 手动触发清理（兜底：一次性迁移可能已经跑过、或判据没命中） */
 $("#btnCleanup").onclick=()=>{
