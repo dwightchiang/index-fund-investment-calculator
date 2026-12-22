@@ -80,11 +80,12 @@
   .bsTotalPart{align-items:center}
   .bsTotalLab{color:var(--accent);font-weight:700}
   .bsTotalAmt{color:var(--accent);font-weight:700;font-size:11px}
-  .bsPart.excluded .bsAmt{text-decoration:line-through;color:var(--dim)}
-  .bsPart.excluded .bsDate{color:var(--amber)}
+  .bsPart.excluded .bsAmt, .bsAmt.excluded{text-decoration:line-through;color:var(--dim)}
+  .bsPart.excluded .bsDate, .bsDate.excluded{color:var(--amber)}
   .bsX{background:transparent;border:none;color:var(--dim);padding:0 0 0 2px;margin:0;font-size:9px;line-height:1;cursor:pointer}
   .bsX:hover{color:var(--red)}
-  .bsPart.excluded .bsX{color:var(--amber)}
+  .bsPart.excluded .bsX, .bsDate.excluded .bsX{color:var(--amber)}
+  .bsDate{white-space:nowrap}
 
   .note{font-size:12px;color:var(--gray);line-height:1.6;margin:8px 0 0}
   .ptime2{font-size:11px;color:var(--gray);margin:-2px 0 8px}
@@ -635,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2219";
+const BUILD_ID = "b23-2220";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5496,13 +5497,18 @@ function renderSec1(){
       ${colBtn("amt","定投金额","text-align:right")}
       <span></span>
     </div>`;
-  let html1 = header + aRows.map(rowHtml).join("");
+  /* ★ 2026-12-23（用户）：境外指数（纳指100、恒生科技）放到 A 股指数整体之前 */
+  let html1 = "";
   if(osRows.length){
     const note = osSum.n
       ? `${osRows.length} 支 · 触发 ${osSum.n} 个 ¥${osSum.hitSum}`
       : `${osRows.length} 支 · 今日无触发`;
     html1 += sectionHead("境外指数", note) + header + osRows.map(rowHtml).join("");
   }
+  if(aRows.length){
+    html1 += sectionHead("A股指数", `${aRows.length} 支`) + header + aRows.map(rowHtml).join("");
+  }
+  if(!html1) html1 = header + aRows.map(rowHtml).join("");
   box.innerHTML = html1;
 }
 
@@ -5942,14 +5948,20 @@ function snapRowHintHtml(it, r){
   parts.push({date:"", code, label: "今日", raw: fmtSigned(curRaw), ex:false, noX:true});
   total = Math.round(total*100)/100;
   const negNote = anyNeg ? "（负值按0计）" : "";
-  /* ★ 2026-12-22：每个已存日期下面带一个小 ×（已投的可以叉掉，不计入总额；再点 ↺ 恢复） */
-  const seg = parts.map(x=>{
+  /* ★ 2026-12-23（用户）：两行对齐的网格 —— 上行「金额 + 金额 = 结果」，下行「日期 日期 总额」；
+     运算符只出现在上行金额之间；总额金额在上、『总额』标签在下。已叉掉的日期划线不计入。 */
+  const top=[], bot=[];
+  parts.forEach((x, idx)=>{
+    if(idx>0){ top.push(`<span class="bsOp">+</span>`); bot.push(`<span></span>`); }
     const xbtn = x.noX ? "" : `<button class="bsX" data-bsexclude="${x.date}|${x.code}" title="${x.ex?"恢复计入":"这一天已投？叉掉不计入"}">${x.ex?"↺":"×"}</button>`;
-    return `<span class="bsPart${x.ex?" excluded":""}"><span class="bsAmt">${x.raw}</span><span class="bsDate">${x.label}${xbtn}</span></span>`;
-  }).join(`<span class="bsOp">+</span>`);
-  /* ★ 总额也做成和其它日期一样的「上行标签、下行金额」结构：上「总额」下「¥xx」 */
-  const totalPart = `<span class="bsPart bsTotalPart"><span class="bsDate bsTotalLab">总额</span><span class="bsTotalAmt">${fmtSigned(total).replace(/^\+/, "")}</span></span>`;
-  return `<div class="snapHint bsHint" title="勾选日期合计 + 今日；负值按0计${negNote}${anyEx?"；已叉掉的不计入":""}">${seg}<span class="bsOp">=</span>${totalPart}</div>`;
+    top.push(`<span class="bsAmt${x.ex?" excluded":""}">${x.raw}</span>`);
+    bot.push(`<span class="bsDate${x.ex?" excluded":""}">${x.label}${xbtn}</span>`);
+  });
+  top.push(`<span class="bsOp">=</span>`); bot.push(`<span></span>`);
+  top.push(`<span class="bsAmt bsTotalAmt">${fmtSigned(total).replace(/^\+/, "")}</span>`);
+  bot.push(`<span class="bsDate bsTotalLab">总额</span>`);
+  const ncol = top.length;
+  return `<div class="snapHint bsHint" style="display:grid;grid-template-columns:repeat(${ncol},auto);column-gap:2px;row-gap:0;justify-content:start;align-items:end;font-size:9.5px" title="勾选日期合计 + 今日；负值按0计${negNote}${anyEx?"；已叉掉的不计入":""}">${top.join("")}${bot.join("")}</div>`;
 }
 function fmtSigned(v){ const n = Math.round((v||0)*100)/100; return (n>0?"+":n<0?"-":"")+"¥"+Math.abs(n); }
 /* 设置页：基准列表（日期 / 合计 / 勾选叠加 / 删除）+ 开关状态 */

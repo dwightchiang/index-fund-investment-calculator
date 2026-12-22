@@ -61,7 +61,8 @@ ok("★ 含日期对应的金额（22日 -¥4 / 23日 +¥4 / 今日 +¥10）",
    (r.includes("¥-4") || r.includes("-¥4")) && r.includes("+¥4") && r.includes("+¥10"), r);
 ok("★ ★ 总额按负值作 0：0 + 4 + 10 = 14", r.includes("总额") && r.includes(">¥14<"), r);
 ok("★ 有「负值按0计」提示", r.includes("负值按0计"));
-ok("★ ★ 日期在下、金额在上（bsAmt 在上，bsDate 在下，且带可叉掉的 ×）", /bsPart( excluded)?"><span class="bsAmt">[^<]+<\/span><span class="bsDate">22日<button[^>]*data-bsexclude=/.test(r), r);
+ok("★ ★ 两行网格：上行金额+运算符、下行日期（带可叉掉的 ×）", /<div class="snapHint bsHint" style="display:grid[^>]*>.*<\/span><span class="bsDate">22日<button[^>]*data-bsexclude=/.test(r), r);
+ok("★ 运算符只在上行金额之间（+ 在 bsAmt 之间，不在日期行）", /<span class="bsAmt">[^<]+<\/span><span class="bsOp">\+<\/span><span class="bsAmt/.test(r), r);
 
 console.log("\n--- ③ 未勾选任何日期 → 不显示 ---");
 setup(); state.stackDates = [];
@@ -100,10 +101,12 @@ setup();
 state.stackExclude = { "2026-12-23": ["399997"] };
 const rx = env.snapRowHintHtml({code:"399997"}, {tag:"hit", min:5, amount:10});
 ok("★ 叉掉 23 日后总额 = 22日(-4按0) + 今日 10 = 10", rx.includes(">¥10<"), rx);
-ok("★ 被叉掉的那项标 excluded 且不能计入", /bsPart excluded/.test(rx), rx);
+ok("★ 被叉掉的那项标 excluded 且不能计入", /class="bsAmt excluded"/.test(rx) && /class="bsDate excluded"/.test(rx), rx);
 ok("★ 可再点 ↺ 恢复", rx.includes("↺"), rx);
-ok("★ 总额标签在上、金额在下（bsTotalLab + bsTotalAmt）", /bsTotalLab">总额<\/span><span class="bsTotalAmt">¥10<\/span>/.test(rx), rx);
+ok("★ ★ 总额金额在上、标签在下（bsTotalAmt 在前，bsTotalLab 在后）", /bsTotalAmt">¥10<\/span>.*bsTotalLab">总额<\/span>/.test(rx), rx);
 ok("★ 交叉排除字段在同步包中", /stackExclude: state\.stackExclude\|\|\{\},/.test(html) && /data-bsexclude=/.test(html));
 
-console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
+console.log("\n--- ⑦ 境外指数段在 A 股整体之前（2026-12-23）---");
+ok("★ html1 先拼境外段，再拼 A 股段", /let html1 = "";[\s\S]{0,700}境外指数[\s\S]{0,600}A股指数/.test(html));
+ok("★ A 股段有单独小标题", html.includes('sectionHead("A股指数"'));console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

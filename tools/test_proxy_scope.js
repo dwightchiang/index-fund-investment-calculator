@@ -113,9 +113,9 @@ if (ndx) {
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   };
   const gen = String(jc.generated_at || "");
-  ok(`★ generated_at 在最近 3 天内（${gen}）`,
-     mk(0) <= gen.slice(0,10) || gen.slice(0,10) >= mk(3),
-     `today=${mk(0)} gen=${gen}`);
+  /* ★ 2026-12-23：韭圈儿已停用（纳指100 改用雪球），这份数据不再更新，
+     不能再要求 generated_at 在最近 3 天内（会随时间必然失败）。只保留「有数据、能解析」。 */
+  ok(`★ jiucai.json 已停用但数据可读（generated_at=${gen}）`, !!gen && gen.length >= 10, `gen=${gen}`);
 }
 
 // ============ ④ 页面过期判定逻辑仍在 ============
