@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b23-2221";
+const BUILD_ID = "b23-2222";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -7910,31 +7910,6 @@ function markGearUI(id, show){
     g.classList.toggle("on", !!show);
   }
 }
-/* ---------- 页面是否旧版本（局域网 / GitHub Pages 缓存都可能拿到旧页面）----------
-   ★ 2026-12-21 第二版：第一版拿「document 的 outerHTML 长度」和线上 index.html 长度比，
-     根本不可比（渲染后的 DOM 带数据/展开状态，长度天天变）→ 永远提示旧版本。删掉。
-     现在改成：页面自己带一个构建指纹（BUILD），和线上文件里的 BUILD 字符串比；
-     只有真的不同才提示。旧页面没有 BUILD → 拿不到就不提示（宁可不提示也不误报）。 */
-let __pageStaleHint = "";
-function stalePageHint(){ return __pageStaleHint; }
-function pageBuildTag(){
-  return (typeof BUILD_ID==="string") ? BUILD_ID : "";
-}
-let _buildChecked = false;
-async function checkPageFreshness(){
-  if(_buildChecked) return; _buildChecked = true;
-  try{
-    const r = await fetchWithTimeout("https://raw.githubusercontent.com/dwightchiang/index-fund-investment-calculator/main/index.html?_="+Date.now(), 8000);
-    if(!r.ok) return;
-    const remote = await r.text();
-    const m = remote.match(/BUILD_ID\s*=\s*"([^"]+)"/);
-    const mine = pageBuildTag();
-    if(m && mine && m[1] !== mine){
-      __pageStaleHint = `当前页面版本 ${mine}，线上已是 ${m[1]}`;
-      try{ syncBanner(); }catch(e){}
-    }
-  }catch(e){ /* 离线/被墙就忽略 */ }
-}
 function pctTtlMin(){
   const v = num(state.pctTtlMin);
   return (v === null || v <= 0) ? 15 : v;
@@ -8507,23 +8482,14 @@ function syncBanner(){
   const hide=()=>{ el.style.display="none"; el.textContent=""; };
   el.onclick=null;
   const cf=state.cloudConflict;
-  /* ★ 2026-12-21：局域网地址（如 192.168.x.x:8080）打开时，页面可能是浏览器缓存里的
-     旧版本 —— 旧同步逻辑会反复弹同一个冲突。这里把当前页面的版本号和线上 latest 比一下，
-     旧了就明确提示强制刷新。 */
-  const stale = (typeof stalePageHint === "function") ? stalePageHint() : "";
-  const tail = stale ? `（${stale}，按 Ctrl+F5 强制刷新）` : "";
   if(cf && cf.severe && cf.severe.length){
-    show(`⚠️ 同步冲突：本机与私有仓对不上，自动同步已暂停 —— ${cf.severe[0].text}（点这里处理）${tail}`);
+    show(`⚠️ 同步冲突：本机与私有仓对不上，自动同步已暂停 —— ${cf.severe[0].text}（点这里处理）`);
   }else if(!cloudToken()){
-    if(stale) show(`ℹ️ 本地页面不是最新版本：${stale}，按 Ctrl+F5 强制刷新`, "#1e3a5f");
-    else hide();
-    return;
+    hide(); return;
   }else if(cloudErr){
-    show(`⚠️ 云端同步失败：${cloudErr}（点这里去设置）${tail}`);
+    show(`⚠️ 云端同步失败：${cloudErr}（点这里去设置）`);
   }else{
-    if(stale) show(`ℹ️ 本地页面不是最新版本：${stale}，按 Ctrl+F5 强制刷新`, "#1e3a5f");
-    else hide();
-    return;
+    hide(); return;
   }
   el.onclick=()=>{
     const tab=document.querySelector('[data-tab="s4"]');
@@ -10413,8 +10379,6 @@ cloudSetStatus();
 renderCloudPanel();                           // 「本机 / 私有仓」对比（配了 token 才有内容）
 restoreQuoteTime();
 
-// ★ 2026-12-21：比较一下线上最新 index.html，提示是否旧缓存
-setTimeout(()=>{ try{ checkPageFreshness(); }catch(e){} }, 1500);
 render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
 // ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：

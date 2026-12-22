@@ -103,14 +103,10 @@ ok("★ 切换后有 markGearUI 同步 aria-expanded", /markGearUI\(id, show\);/
 ok("★ 两个板块的齿轮按钮都带 aria-expanded",
    (html.match(/data-gear="\$\{it\.id\}"[^>]*aria-expanded=/g) || []).length >= 2);
 ok("★ 打开面板仍会滚到可见位置", /scrollIntoView\(\{block:"nearest"/.test(html));
-console.log("\n--- ⑦ 旧页面缓存提示（第二版：按构建指纹比，不再比长度）---");
-ok("★ 有 BUILD_ID 构建指纹", /const BUILD_ID = "b\d+-\d+";/.test(html));
-ok("★ ★ checkPageFreshness 拿线上 BUILD_ID 和本页比（不再比 outerHTML 长度）",
-   /async function checkPageFreshness\(\)\{[\s\S]{0,900}BUILD_ID\\s\*=\\s\*/.test(html)
-   && !/Math\.abs\(remote\.length - myLen\)/.test(html));
-ok("★ 只有两边都有指纹且不同才提示",
-   /if\(m && mine && m\[1\] !== mine\)/.test(html));
-ok("★ 横幅文案带两个版本号", /当前页面版本 \$\{mine\}，线上已是 \$\{m\[1\]\}/.test(html));
-ok("★ 页面加载后调用一次", /setTimeout\(\(\)=>\{ try\{ checkPageFreshness\(\); \}catch\(e\)\{\} \}, 1500\)/.test(html));
+console.log("\n--- ⑦ 旧页面提示已移除（客户端比对线上版本会误报，2026-12-23 删掉）---");
+ok("★ 仍有 BUILD_ID 构建指纹（版本对照用）", /const BUILD_ID = "b\d+-\d+";/.test(html));
+ok("★ ★ 不再在页面里拉线上 index.html 比对版本", !/function checkPageFreshness/.test(html) && !/checkPageFreshness\(\)/.test(html));
+ok("★ ★ 不再有「本地页面不是最新版本」横幅", !/本地页面不是最新版本/.test(html) && !/stalePageHint/.test(html));
+ok("★ 冲突横幅仍是冲突/失败提示（syncBanner 保留）", /function syncBanner\(\)\{[\s\S]{0,900}同步冲突/.test(html) && /云端同步失败/.test(html));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);
