@@ -618,7 +618,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2215";
+const BUILD_ID = "b22-2216";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -4920,19 +4920,20 @@ function applySort(key){
   save(); render(); updateFilters1();
 }
 /* ★ 2026-12-22（用户截图建议）：点「名称 / 分位 / 涨跌幅 / 定投金额」列头排序 ——
-   点一次从小到大，再点一次大到小，第三次回到自定义顺序。
+   点一次从小到大，再点一次大到小（同一列两个方向循环；回自定义用下拉）。
    只改显示顺序（state.order 永远不动），行情刷新也不会改变这个选择。
    刷新页面回默认自定义排序（startup 里强制 state.sort="order"）。 */
 function sortByColumn(col){
   const cur = state.sort || "order";
   if(cur === col){
-    if(sortDir === 1){ sortDir = -1; }
-    else { state.sort = "order"; sortDir = 1; }
+    /* ★ 2026-12-22：同一列只有升/降两个方向来回切换（点 3 次回到升、点 4 次回到降），不再切回自定义 */
+    sortDir = (sortDir === 1) ? -1 : 1;
   }else{
     state.sort = col; sortDir = 1;
   }
   save(); render();
 }
+/* 回到自定义顺序（不靠点列头第三次；用下拉选「自定义顺序」或手动调序/拖动时自动切回） */
 /* 一行的「涨跌%」：普通行取当日涨跌，纳指100(jc20) 行取盘后涨跌。
    ★ 这一层封装是为了「按涨跌排序」——jc20 行的计算结果里没有 chg 字段，
      以前直接读 r.chg.pct 会抛 TypeError，把整个 render() 打断，
@@ -5486,7 +5487,7 @@ function renderSec1(){
   /* ★ 2026-12-22：可点击的列头（名称 / 分位 / 涨跌幅 / 定投金额）—— 和行用同一套 grid 模板对齐 */
   const curSort = state.sort || "order";
   const arrow = col => curSort===col ? (sortDir<0 ? " ↓" : " ↑") : "";
-  const colBtn = (col,label,extra) => `<span data-sortcol="${col}" title="点一下从小到大，再点一下大到小，第三次回自定义顺序" style="cursor:pointer;user-select:none;color:${curSort===col?"var(--fg)":"var(--dim)"};${extra||""}">${label}${arrow(col)}</span>`;
+  const colBtn = (col,label,extra) => `<span data-sortcol="${col}" title="点一下从小到大，再点一下大到小（再点往复切换）；回自定义顺序请用排序下拉选「自定义顺序」" style="cursor:pointer;user-select:none;color:${curSort===col?"var(--fg)":"var(--dim)"};${extra||""}">${label}${arrow(col)}</span>`;
   const header = `<div class="sortHeader grid" style="padding:4px 10px 2px;font-size:11.5px;align-items:center;gap:6px">
       ${colBtn("name","名称")}
       ${colBtn("pctile","分位","text-align:center")}

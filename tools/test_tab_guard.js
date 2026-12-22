@@ -42,8 +42,8 @@ ok("★ 行情刷新/定时器不调用 forceCustomOrder（只有手动调序/�
 console.log("\n--- ⑤ 列头点击排序（2026-12-22 用户建议）---");
 ok("★ 列表有可点击列头：名称 / 分位 / 涨跌幅 / 定投金额",
    ["name","pctile","pct","amt"].every(c => html.includes(`colBtn("${c}"`)));
-ok("★ ★ 点第一次小到大、第二次大到小、第三次回自定义（sortByColumn）",
-   /function sortByColumn\(col\)\{[\s\S]{0,260}sortDir = -1;[\s\S]{0,180}state\.sort = "order";/.test(html));
+ok("★ ★ 同一列升/降循环（第三次回到小到大，第四次大到小；sortByColumn）",
+   (() => { const m = html.match(/function sortByColumn\(col\)\{[\s\S]*?\n\}/); return !!m && /sortDir = \(sortDir === 1\) \? -1 : 1;/.test(m[0]) && !/state\.sort = "order"/.test(m[0]); })());
 ok("★ ★ 默认自定义排序，刷新页面回自定义（启动强制 state.sort=\"order\"）",
    /state\.sort="order"; sortDir=1;/.test(html.replace(/\r/g,"")));
 ok("★ 排序只改显示顺序 viewOrder，不改 state.order", /function viewOrder\(\)\{[\s\S]{0,200}ensureOrder\(\);/.test(html));
