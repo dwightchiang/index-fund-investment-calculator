@@ -69,7 +69,14 @@
 
   /* 每行金额下面的「基准¥N·两日¥M」小字 */
   .snapHint{font-size:9px;line-height:1.25;color:var(--dim);
-            font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
+            font-variant-numeric:tabular-nums;margin-top:1px;white-space:normal}
+  /* ★ 2026-12-22：多日叠加（22日+23日+今日=总额）——金额在上、日期在下 */
+  .bsHint{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 3px;font-size:9.5px}
+  .bsPart{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15}
+  .bsAmt{color:var(--fg);font-weight:600}
+  .bsDate{color:var(--dim);font-size:8.5px}
+  .bsOp{color:var(--dim)}
+  .bsTotal{color:var(--accent);font-weight:700}
 
   .note{font-size:12px;color:var(--gray);line-height:1.6;margin:8px 0 0}
   .ptime2{font-size:11px;color:var(--gray);margin:-2px 0 8px}
@@ -257,7 +264,6 @@
       <button id="toggle1">只看 &lt;5</button>
       <button id="btnCopy" title="把今天的金额清单复制成文字，可直接粘贴到微信/备忘录">复制</button>
     </div>
-    <div class="histBox" id="histBox" style="display:none"></div>
     <div class="ptime2" id="t1time">行情 —</div>
     <div class="ptime2" id="jcTime" style="color:var(--dim)"></div>
     <div class="filters" id="filters1">
@@ -447,6 +453,24 @@
           <b>建议现在点「复制 token」存到密码管理器</b> —— 这是唯一需要手工备份的东西。
         </p>
       </div>
+      <!-- ★ 2026-12-22（用户）：基准/补投 从定投页移到设置页；按日期存多份；可勾选多天叠加 -->
+      <div class="row" style="padding:12px;border-top:1px solid var(--line);margin-top:10px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:6px">定投基准 / 补投合计（按日存档）</div>
+        <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
+          把某一天的每个指数定投金额存成一份基准（日期可改）。<br>
+          在下面勾选几天（例如 22日 + 23日），再打开「显示补投合计」，定投页每个指数金额下方会显示：
+          <b>22日 ¥x + 23日 ¥y + 今日 ¥z = 总额</b>（默认不显示）。
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="mini" id="btnBaseSave">存为基准…</button>
+          <button class="mini" id="btnBaseResave">重存（今天）…</button>
+          <button class="mini" id="btnBaseClearAll">清除全部基准</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fg);margin-bottom:8px">
+          <input type="checkbox" id="chkBaseShow"> 显示补投合计（每个指数金额下方，默认不显示）
+        </label>
+        <div id="baseList" style="font-size:12px;line-height:1.8;color:var(--fg)"></div>
+      </div>
       <input type="file" id="fileImport" accept=".json" hidden>
       <p class="note" id="cleanupHint" style="color:var(--amber);margin-top:6px"></p>
       <p class="note" id="verLine" style="margin-top:10px;color:#64748b"></p>
@@ -611,7 +635,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2217";
+const BUILD_ID = "b22-2218";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5286,27 +5310,7 @@ function renderSec1(){
         </div>
         ${pctCell}
         ${chgCell}
-        <div class="amt ${amtView(r).cls}">${amtView(r).txt}${
-          (()=>{                                        // 往日基准：小字显示「基准 ¥N / 两日 ¥M」
-            const s = snapRowOf(it.code);
-            if(!s) return "";
-            const baseRaw = Math.round((s.amt||0)*100)/100;
-            const curRaw  = Math.round((r.amount||0)*100)/100;
-            if(r.tag==="na" || r.min===null) return "";
-            /* ★ 负值按 0 计（2026-12-09 用户要求）
-               「昨天未投的金额如果为负数，今天只能当做 0 计算进去」
-               负金额的意思是「按公式算出来是负的，即不该投」，
-               把它当负债累加进两日合计没有意义。所以：
-                 · 显示时保留原值（让你看到昨天算出的是 -¥6）
-                 · 合计时按 max(0, x) 累加 */
-            const baseAdd = Math.max(0, baseRaw);
-            const curAdd  = Math.max(0, curRaw);
-            const both = Math.round((baseAdd+curAdd)*100)/100;
-            const negNote = (baseRaw < 0 || curRaw < 0) ? "（负值按 0 计）" : "";
-            return `<div class="snapHint" title="${s2md(snapBaseDate())} 基准 ¥${baseRaw}，今日 ¥${curRaw}，两日合计 ¥${both}${negNote}">`
-                 + `基准¥${baseRaw}·两日¥${both}</div>`;
-          })()
-        }</div>
+        <div class="amt ${amtView(r).cls}">${amtView(r).txt}${snapRowHintHtml(it, r)}</div>
         <div class="ops">
           ${fillMode?`<button class="ico drag" data-drag="${it.id}" title="按住拖动排序">≡</button>`:""}
           <button class="ico" data-gear="${it.id}" title="设置" aria-expanded="${openPanels.has(it.id)?"true":"false"}">⚙</button>
@@ -5627,6 +5631,7 @@ function render(){
      之前下拉只在个别操作后更新，别的路径改了 state.sort（或采纳别的标签页状态）时
      列表已经换了顺序、下拉还停在旧选项。 */
   try{ if(typeof updateFilters1==="function") updateFilters1(); }catch(e){}
+  try{ if(typeof renderBaseList==='function') renderBaseList(); }catch(e){}
   try{ markJcTime(); }catch(e){}      // 顶部「韭圈儿分位拿到哪一天」
   save();
   if(fi){
@@ -5667,8 +5672,6 @@ function renderTotals(){
   b1.className="badge"+((n1+nj)?"":" zero");
   b2.className="badge"+(n2?"":" zero");
 
-  // ★ 往日对比（逐指数）：手动存基准，明天逐行显示"基准/今日/两日合计"
-  renderSnapTotals(total);
 
   // 回撤的「重试无行情」：按钮上直接显示还有几个没行情
   const r2=$("#retry2");
@@ -5715,35 +5718,90 @@ function renderTotals(){
      }
    ★ 只存 index 级别的金额，不存整份 state —— 体积小、跨天稳定
      （用户可能中途加删指数，用 code 做 key 才不会错位）。 */
+/* ---------- 定投基准 / 补投合计（按日存档，2026-12-22 改版） ----------
+   用户要求：
+     · 定投页不再显示「基准 / 重存 / ×」；功能移到设置页
+     · 存档按日期：可以手动改日期；默认智能日期（盘前=最近已收盘交易日）
+     · 可以勾选多天叠加：22日 + 23日 + 今日 = 总额（每个指数金额下方，日期标注在金额下）
+     · 默认不显示补投合计；设置里打开「显示补投合计」才显示
+     · 纳入云端同步（state.baselines / state.baselinesGone / state.baseClearedAt）
+   存储：state.baselines = [{date, at, unit, note, rows:{CODE:{name,pct,pctile,amt,tag}}, total}, ...]
+   删除留痕：state.baselinesGone = { "YYYY-MM-DD": ts }；全部清除：state.baseClearedAt = ts
+   兼容旧 localStorage key（SNAP_KEY）里的 { base: {...} }：迁移进 state.baselines（有 baseClearedAt 则不迁）
+*/
 const SNAP_KEY = "dca-snap-v2";
-function snapLoad(){
-  try{
-    const j = JSON.parse(localStorage.getItem(SNAP_KEY)||"null");
-    return (j && j.base && j.base.rows) ? j : { base:null };
-  }catch(e){ return { base:null }; }
-}
-function snapSave(obj){
-  try{ localStorage.setItem(SNAP_KEY, JSON.stringify(obj)); }catch(e){}
-}
-/* 从 data/snap.json 加载基准（换设备 / 清缓存后恢复）。
-   ★ 只在本地还没有基准时采用 —— 本地的才是最新的（用户刚存过）。 */
-async function snapLoadRemote(){
-  try{
-    if(snapLoad().base) return false;          // 本地已有，不覆盖
-    const r = await fetchWithTimeout("data/snap.json?_="+Date.now(), 10000);
-    if(!r.ok) return false;
-    const j = await r.json();
-    if(!j || !j.base || !j.base.rows) return false;
-    snapSave({ base: j.base });
-    return true;
-  }catch(e){ return false; }
-}
 function snapToday(){
   const d=new Date(), p=n=>String(n).padStart(2,"0");
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
 }
-/* 把当前这一屏的结果存成基准快照 */
-function snapCaptureCurrent(note){
+function snapSortDesc(arr){
+  return (arr||[]).slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+}
+/* 智能默认日期：盘前（工作日 09:30 前，或周末）→ 最近已收盘交易日；否则今天 */
+function snapSmartDate(now){
+  const d = now || new Date();
+  const hm = d.getHours()*100 + d.getMinutes();
+  const wd = d.getDay();
+  if(wd===0 || wd===6) return lastClosedTradingYmdDash(d);
+  if(hm < 930) return lastClosedTradingYmdDash(d);
+  return snapToday();
+}
+/* 读：{ base: 最新一份, baselines: [...] }（base 兼容旧调用） */
+function snapLoad(){
+  if(!Array.isArray(state.baselines)) state.baselines = [];
+  const list = snapSortDesc(state.baselines);
+  return { base: list[0] || null, baselines: list };
+}
+/* 写：obj.base 按 date 存入 state.baselines（同一天覆盖），并 save() */
+function snapSave(obj){
+  if(!obj || !obj.base) return;
+  if(!Array.isArray(state.baselines)) state.baselines = [];
+  const b = obj.base;
+  const d = String(b.date||"").trim() || snapToday();
+  b.date = d;
+  state.baselines = state.baselines.filter(x=>x && x.date!==d);
+  state.baselines.push(b);
+  state.baselines = snapSortDesc(state.baselines);
+  state.baselinesGone = state.baselinesGone || {};
+  delete state.baselinesGone[d];
+  state.baselines = state.baselines.filter(x=>!((state.baselinesGone||{})[x.date]));
+  if(typeof save==="function") save();
+}
+/* 旧版 localStorage 基准 → 迁移进 state（不复活已被清除的） */
+function snapMigrateLegacy(){
+  try{
+    if(!Array.isArray(state.baselines)) state.baselines = [];
+    if(state.baseClearedAt || Object.keys(state.baselinesGone||{}).length) return;
+    if(state.baselines.length) return;
+    const j = JSON.parse(localStorage.getItem(SNAP_KEY)||"null");
+    if(j && j.base && j.base.rows){
+      const b = Object.assign({}, j.base);
+      if(!b.date) b.date = snapToday();
+      if(!b.at) b.at = Date.now();
+      state.baselines = [b];
+    }
+  }catch(e){}
+}
+/* 旧 data/snap.json 兜底加载：只有从未清除过、且 state 里没有基准时才可以采用；
+   已被用户清除（baseClearedAt）→ 不再复活。 */
+async function snapLoadRemote(){
+  try{
+    if(state.baseClearedAt) return false;
+    if(Object.keys(state.baselinesGone||{}).length) return false;
+    if((state.baselines||[]).length) return false;
+    const r = await fetchWithTimeout("data/snap.json?_="+Date.now(), 10000);
+    if(!r.ok) return false;
+    const j = await r.json();
+    if(!j || !j.base || !j.base.rows) return false;
+    if(!j.base.date) j.base.date = snapToday();
+    if(!j.base.at) j.base.at = Date.now();
+    state.baselines = [j.base];
+    save();
+    return true;
+  }catch(e){ return false; }
+}
+/* 把当前这一屏的结果存成基准（日期可传 dateOverride） */
+function snapCaptureCurrent(note, dateOverride){
   const rows = {};
   let total = 0;
   state.list1.forEach(it=>{
@@ -5766,7 +5824,7 @@ function snapCaptureCurrent(note){
   const n = Object.keys(rows).length;
   if(!n) return null;
   const base = {
-    date: snapToday(),
+    date: String(dateOverride||"").trim() || snapToday(),
     at: Date.now(),
     unit: num(state.unit1) ?? 10,
     note: note || "",
@@ -5776,36 +5834,64 @@ function snapCaptureCurrent(note){
   snapSave({ base });
   return base;
 }
-/* 取基准快照（只认「不是今天」的，否则对比没意义） */
+/* 取基准（旧的「对比前一天」用途）：最新一份 date !== 今天的 */
 function snapBase(){
-  const s = snapLoad();
-  const b = s.base;
-  if(!b || !b.rows) return null;
-  if(b.date === snapToday()) return null;    // 今天的快照不能拿来自比
-  return b;
+  const list = (state.baselines||[]).filter(b=>b && b.rows);
+  const hit = snapSortDesc(list).find(b=>b.date !== snapToday());
+  return hit || null;
 }
-/* 手动存档按钮 */
-function snapStoreNow(){
-  const b = snapCaptureCurrent("手动存档");
+/* 手动存档（设置页按钮）：先弹日期对话框（默认智能日期），确认才存 */
+function snapStoreDialog(resaveToday){
+  const input = resaveToday ? prompt("存入哪一天？", snapToday()) : prompt("存入哪一天？（默认：盘前取最近已收盘交易日，否则今天）", snapSmartDate());
+  if(input===null) return;
+  const date = String(input||"").trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ alert("日期格式应为 YYYY-MM-DD"); return; }
+  const b = snapCaptureCurrent(resaveToday ? "重存" : "手动存档", date);
   if(!b){ alert("现在没有任何可保存的金额（都是待填）"); return; }
-  render();
-  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}\n`
-      + `明天打开时，每个指数旁边会显示这个数，并算出两日合计。`);
+  render(); renderBaseList();
+  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}`);
 }
-function snapClear(){
-  if(!confirm("清除已存的基准快照？")) return;
+/* 旧的直接存（无对话框）：
+   snapStoreNow() → 用智能日期存一份 */
+function snapStoreNow(){
+  const b = snapCaptureCurrent("手动存档", snapSmartDate());
+  if(!b){ alert("现在没有任何可保存的金额（都是待填）"); return; }
+  render(); renderBaseList();
+  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}`);
+}
+/* 删除某一天 */
+function snapDeleteDate(date){
+  if(!confirm(`删除基准 ${date}？`)) return;
+  state.baselines = (state.baselines||[]).filter(b=>b && b.date!==date);
+  state.baselinesGone = Object.assign({}, state.baselinesGone||{}, { [date]: Date.now() });
+  state.stackDates = (state.stackDates||[]).filter(d=>d!==date);
+  save(); render(); renderBaseList(); scheduleCloudPush();
+  if(typeof scheduleCloudPush==="function") scheduleCloudPush();
+}
+/* 清除全部基准（留 tombstone，不再从旧 snap.json 复活） */
+function snapClearAllNow(){
+  if(!confirm("清除全部已存的基准快照？")) return;
+  const now = Date.now();
+  state.baseClearedAt = now;
+  (state.baselines||[]).forEach(b=>{ if(b && b.date) state.baselinesGone = Object.assign({}, state.baselinesGone||{}, {[b.date]: now}); });
+  state.baselines = [];
+  state.stackDates = [];
   try{ localStorage.removeItem(SNAP_KEY); }catch(e){}
-  render();
+  save(); render(); renderBaseList(); scheduleCloudPush();
 }
-
-/* ---------- 昨日对比的显示 ---------- */
-/* 某一行在基准快照里的记录 */
-function snapRowOf(code){
-  const b = snapBase();
+/* 旧的 snapClear（单条 × 的调用）：有 date 传就删那一天，没有就清全部 */
+function snapClear(date){
+  if(date){ snapDeleteDate(date); return; }
+  snapClearAllNow();
+}
+/* 某一行在某天基准里的记录 */
+function snapRowOf(code, date){
+  let b = null;
+  if(date){ b = (state.baselines||[]).find(x=>x && x.date===date) || null; }
+  else b = snapBase();
   if(!b) return null;
-  return b.rows[String(code||"").toUpperCase()] || null;
+  return (b.rows||{})[String(code||"").toUpperCase()] || null;
 }
-/* 基准快照的日期（没有就空串） */
 function snapBaseDate(){
   const b = snapBase();
   return b ? b.date : "";
@@ -5813,41 +5899,90 @@ function snapBaseDate(){
 function s2md(ymd){
   return ymd ? String(ymd).slice(5) : "";
 }
-/* 合计条：昨日合计 / 昨日+今日 / 每一行的小计 */
-function renderSnapTotals(todayTotal){
-  const box = $("#histBox");
-  if(!box) return;
-  const b = snapBase();
-  if(!b){
-    // 没有基准 → 显示「存为基准」入口（特殊情况手动存，明天就能对比）
-    const hasAny = Object.keys((snapLoad().base?.rows)||{}).length > 0;
-    box.style.display = "";
-    box.innerHTML = hasAny
-      ? `<span class="histLab">基准</span>`
-        + `<span class="histSum" style="color:var(--dim)">${snapLoad().base.date}（今天，明天生效）</span>`
-        + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
-        + ` <button class="mini histBtn" data-snap="clear" title="清除基准">×</button>`
-      : `<span class="histLab">往日对比</span>`
-        + `<span class="histSum" style="color:var(--dim)">没存基准</span>`
-        + ` <button class="mini histBtn" data-snap="store" title="把今天的每个指数金额存下来，明天用来对比">存为基准</button>`;
-    return;
-  }
-  box.style.display = "";
-  const md = b.date.slice(5);
-  /* ★ 负值按 0 计：昨日/今日的合计里如果有负数（公式算出"不该投"），
-     累加时按 0 处理，不把"负投入"抵掉正投入。
-     显示时仍保留原值，让你能看出昨天算出来是负的。 */
-  const bAdd = Math.max(0, b.total);
-  const tAdd = Math.max(0, todayTotal);
-  const sum = Math.round((bAdd + tAdd)*100)/100;
-  const negNote = (b.total < 0 || todayTotal < 0) ? "（负值按 0 计）" : "";
-  box.innerHTML =
-    `<span class="histLab">基准 ${md}</span>`
-    + `<span class="histSum">¥${b.total} + 今日 ¥${Math.round(todayTotal*100)/100} `
-    + `= <b>¥${sum}</b>${negNote}</span>`
-    + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
-    + ` <button class="mini histBtn" data-snap="clear" title="清除">×</button>`;
+/* 月-日 标签：2026-12-22 → 22日 */
+function snapDayLabel(ymd){
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(ymd||""));
+  return m ? (Number(m[2])+"日") : String(ymd||"");
 }
+/* 当前勾选用于叠加的日期（只保留仍存在的基准） */
+function stackDatesSelected(){
+  const have = new Set((state.baselines||[]).map(b=>b.date));
+  return [...new Set(state.stackDates||[])].filter(d=>have.has(d)).sort();
+}
+/* 单行补投合计 html（渲染在定投金额下方）。默认不显示：须 state.showBaselineStack 为真 */
+function snapRowHintHtml(it, r){
+  if(!state.showBaselineStack) return "";
+  if(!r || r.tag==="na" || r.min===null) return "";
+  const days = stackDatesSelected();
+  if(!days.length) return "";
+  const code = String(it.code||"").toUpperCase();
+  const curRaw = Math.round((r.amount||0)*100)/100;
+  const parts = [];
+  let total = Math.max(0, curRaw);
+  let anyNeg = curRaw < 0;
+  days.forEach(d=>{
+    const row = snapRowOf(code, d);
+    const raw = row ? Math.round((row.amt||0)*100)/100 : 0;
+    if(raw < 0) anyNeg = true;
+    total += Math.max(0, raw);
+    parts.push({label: snapDayLabel(d), raw: fmtSigned(raw)});
+  });
+  parts.push({label: "今日", raw: fmtSigned(curRaw)});
+  total = Math.round(total*100)/100;
+  const negNote = anyNeg ? "（负值按0计）" : "";
+  const seg = parts.map(x=>`<span class="bsPart"><span class="bsAmt">${x.raw}</span><span class="bsDate">${x.label}</span></span>`).join(`<span class="bsOp">+</span>`);
+  return `<div class="snapHint bsHint" title="勾选日期合计 + 今日；负值按0计${negNote}">${seg}<span class="bsOp">=</span><span class="bsTotal">总额 ${fmtSigned(total)}</span></div>`;
+}
+function fmtSigned(v){ const n = Math.round((v||0)*100)/100; return (n>0?"+":n<0?"-":"")+"¥"+Math.abs(n); }
+/* 设置页：基准列表（日期 / 合计 / 勾选叠加 / 删除）+ 开关状态 */
+function renderBaseList(){
+  const el = $("#baseList"); if(!el) return;
+  const chk = $("#chkBaseShow"); if(chk) chk.checked = !!state.showBaselineStack;
+  const list = snapSortDesc(state.baselines||[]);
+  if(!list.length){ el.innerHTML = `<span style="color:var(--dim)">还没有基准。点「存为基准…」把当前各指数定投金额存成某一天的一份。</span>`; return; }
+  const sel = new Set(state.stackDates||[]);
+  el.innerHTML = list.map(b=>{
+    const n = Object.keys(b.rows||{}).length;
+    const checked = sel.has(b.date) ? " checked" : "";
+    return `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed #26334a">
+      <label style="display:flex;align-items:center;gap:5px;flex:1;cursor:pointer">
+        <input type="checkbox" data-stackdate="${b.date}"${checked}>
+        <b>${b.date}</b>
+        <span style="color:var(--dim)">合计 ¥${b.total} · ${n} 个指数${b.note?" · "+b.note:""}</span>
+      </label>
+      <button class="mini" data-basedel="${b.date}" style="color:#f87171">删除</button>
+    </div>`;
+  }).join("") + `<div style="margin-top:6px;color:var(--dim)">已勾选 ${stackDatesSelected().length} 天用于叠加（在定投页显示需打开上面的开关）。</div>`;
+}
+/* 旧的 renderSnapTotals（定投页那条合计带）：功能已移到设置页，这里保留为空实现 */
+function renderSnapTotals(todayTotal){ /* moved to settings: renderBaseList() */ }
+
+(function(){ if(typeof document==="undefined" || typeof $!=="function") return;
+
+if($("#btnBaseSave")) $("#btnBaseSave").onclick = ()=>snapStoreDialog(false);
+if($("#btnBaseResave")) $("#btnBaseResave").onclick = ()=>snapStoreDialog(true);
+if($("#btnBaseClearAll")) $("#btnBaseClearAll").onclick = ()=>snapClearAllNow();
+if($("#chkBaseShow")) $("#chkBaseShow").onchange = ()=>{
+  state.showBaselineStack = !!$("#chkBaseShow").checked;
+  save(); render(); renderBaseList(); scheduleCloudPush();
+};
+document.addEventListener("change", e=>{
+  const t0=e.target;
+  if(t0 && t0.dataset && t0.dataset.stackdate){
+    const d=t0.dataset.stackdate;
+    const set=new Set(state.stackDates||[]);
+    if(t0.checked) set.add(d); else set.delete(d);
+    state.stackDates=[...set];
+    save(); render(); renderBaseList(); scheduleCloudPush();
+  }
+});
+document.addEventListener("click", e=>{
+  const bd=e.target.closest && e.target.closest("[data-basedel]");
+  if(bd){ snapDeleteDate(bd.dataset.basedel); }
+});
+
+
+})();
 
 /* ---------- 选项卡 ---------- */
 function switchTab(t){
@@ -8053,7 +8188,7 @@ const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peF
      这样正常使用时不会被别的设备的设置覆盖；
      清缓存后（本地全空）能完整恢复。 */
 const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl","pctTtlMin"];
-const SETTING_KEYS_BOOL = ["ahOn","yw"];
+const SETTING_KEYS_BOOL = ["ahOn","yw","showBaselineStack"];
 
 function packSettings(){
   const o = {};
@@ -8133,6 +8268,11 @@ function cloudPack(){
            orderAt: state.orderAt||0,
            orderSnaps: state.orderSnaps||[],
            snapGone,
+           /* ★ 2026-12-22：定投基准（按日期存的多份）+ 删除留痕，纳入云端同步 */
+           baselines: state.baselines||[],
+           baselinesGone: state.baselinesGone||{},
+           baseClearedAt: state.baseClearedAt||0,
+           stackDates: state.stackDates||[],
            // 定投记录（「记为已投」存的）：按 id 去重合并，不会被别的设备覆盖掉
            recs: (state.recs||[]).slice(-800),
            jcAlgo: state.jcAlgo||"pe",
@@ -8142,6 +8282,44 @@ function cloudPack(){
                 清缓存后要重新设「严格/兜底」「分位口径」「算法」「OCR 节点」「代理地址」…
               现在把这些也一起打包，重填 token 即可全部恢复。 */
            settings: packSettings() };
+}
+/* ★ 2026-12-22：把云端来的基准合并进本地（按 date 对齐，at 新者胜；删除留痕优先） */
+function mergeBaselinesFrom(remote){
+  if(!remote) return 0;
+  let changed = 0;
+  if(!Array.isArray(state.baselines)) state.baselines = [];
+  const gone = Object.assign({}, state.baselinesGone||{});
+  // 远端留痕合并（取更大的时间）
+  Object.keys(remote.baselinesGone||{}).forEach(d=>{
+    const ts = remote.baselinesGone[d]||0;
+    if(!gone[d] || ts > gone[d]){ gone[d] = ts; changed++; }
+  });
+  state.baselinesGone = gone;
+  const remoteCleared = remote.baseClearedAt||0;
+  if(remoteCleared > (state.baseClearedAt||0)){
+    state.baseClearedAt = remoteCleared; changed++;
+    state.baselines = state.baselines.filter(b=>b && (b.at||0) > remoteCleared);
+    state.stackDates = (state.stackDates||[]).filter(d=>state.baselines.some(b=>b.date===d));
+  }
+  // 按 date 合并（两边都有的取 at 新的）
+  const byDate = new Map((state.baselines||[]).map(b=>[b.date, b]));
+  (remote.baselines||[]).forEach(rb=>{
+    if(!rb || !rb.date || !rb.rows) return;
+    const lb = byDate.get(rb.date);
+    if(!lb || (rb.at||0) >= (lb.at||0)){ byDate.set(rb.date, rb); changed++; }
+  });
+  // 应用删除留痕
+  state.baselines = snapSortDesc([...byDate.values()].filter(b=>{
+    const g = (state.baselinesGone||{})[b.date]||0;
+    return !(g && (b.at||0) <= g);
+  }));
+  // 勾选日期清理
+  const have = new Set(state.baselines.map(b=>b.date));
+  state.stackDates = (state.stackDates||[]).filter(d=>have.has(d));
+  // 远端勾选的叠加日期也吸收（去重并集）
+  (remote.stackDates||[]).forEach(d=>{ if(have.has(d) && !state.stackDates.includes(d)){ state.stackDates.push(d); changed++; } });
+  if(changed && typeof save==="function") save();
+  return changed;
 }
 function mergeSnaps(a, b){
   const map=new Map();
@@ -8347,6 +8525,7 @@ function cloudStats(p){
     snaps: (p.orderSnaps||[]).map(s => ({ name: s.name, n: n(s.codes), at: s.at||0 })),
     codes: liveL1.map(r => String(r.code||"").toUpperCase()),
     settings: Object.keys(p.settings||{}),
+    baselines: (p.baselines||[]).length,
     at: p.updatedAt||0, device: p.device||"—",
   };
 }
@@ -8766,6 +8945,7 @@ async function cloudPush(){
         if(validOrder.length){ state.order = validOrder; state.orderAt = cur.content.orderAt||0; }
       }
       applySettings(cur.content.settings, true);   // 本地没设过的键才用云端的
+      mergeBaselinesFrom(cur.content);            // ★ 2026-12-22：基准也合并（留痕优先）
       save();
       render();
     }
@@ -8841,6 +9021,8 @@ async function cloudPull(){
       state.orderSnaps=(state.orderSnaps||[]).filter(s => !(state.snapGone[s.name] > (s.at||0)));
       if(state.orderSnaps.length!==before) n++;
     }
+    /* ★ 2026-12-22：基准（按日期）合并 + 删除留痕（baselinesGone / baseClearedAt） */
+    mergeBaselinesFrom(cur.content);
     // ⑤ 回收站：两边合并（按 code+sec 去重）
     if(Array.isArray(cur.content.trash)){
       const map=new Map((state.trash||[]).map(t=>[t.sec+"|"+t.code, t]));
@@ -10181,6 +10363,8 @@ if($("#cloudTokenInput")) $("#cloudTokenInput").value = cloudToken();
 if(typeof syncDataRepoInput==="function") syncDataRepoInput();   // 「数据仓库」输入框回填
 syncPctTtlInput();                            // 「手填涨跌有效期」输入框回填
 updateFilters1();
+try{ snapMigrateLegacy(); }catch(e){}
+try{ renderBaseList(); }catch(e){}
 syncYWBtn();                                  // 「年数加权」开关的状态同步到按钮
 syncAHBtn();                                  // 「盘后加减」开关
 updateDdBtn();                                // 「📉 回撤对比」按钮
