@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b23-2220";
+const BUILD_ID = "b23-2221";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -5481,7 +5481,7 @@ function renderSec1(){
      「今天境外还要投多少」，不用在 40 行里自己加。 */
   const sectionHead = (title, note)=>`
     <div class="secHead" style="display:flex;align-items:center;gap:8px;
-         margin:14px 2px 6px;padding-top:10px;border-top:1px solid var(--line)">
+         margin:14px 2px 6px;padding-top:2px">
       <span style="font-size:13px;font-weight:600">${title}</span>
       <span style="font-size:11px;color:var(--dim)">${note}</span>
     </div>`;

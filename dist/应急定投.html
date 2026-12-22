@@ -69,7 +69,23 @@
 
   /* 每行金额下面的「基准¥N·两日¥M」小字 */
   .snapHint{font-size:9px;line-height:1.25;color:var(--dim);
-            font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
+            font-variant-numeric:tabular-nums;margin-top:1px;white-space:normal}
+  /* ★ 2026-12-22：多日叠加（22日+23日+今日=总额）——金额在上、日期在下 */
+  .bsHint{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 3px;font-size:9.5px}
+  .bsPart{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15}
+  .bsAmt{color:var(--fg);font-weight:600}
+  .bsDate{color:var(--dim);font-size:8.5px}
+  .bsOp{color:var(--dim)}
+  .bsTotal{color:var(--accent);font-weight:700}
+  .bsTotalPart{align-items:center}
+  .bsTotalLab{color:var(--accent);font-weight:700}
+  .bsTotalAmt{color:var(--accent);font-weight:700;font-size:11px}
+  .bsPart.excluded .bsAmt, .bsAmt.excluded{text-decoration:line-through;color:var(--dim)}
+  .bsPart.excluded .bsDate, .bsDate.excluded{color:var(--amber)}
+  .bsX{background:transparent;border:none;color:var(--dim);padding:0 0 0 2px;margin:0;font-size:9px;line-height:1;cursor:pointer}
+  .bsX:hover{color:var(--red)}
+  .bsPart.excluded .bsX, .bsDate.excluded .bsX{color:var(--amber)}
+  .bsDate{white-space:nowrap}
 
   .note{font-size:12px;color:var(--gray);line-height:1.6;margin:8px 0 0}
   .ptime2{font-size:11px;color:var(--gray);margin:-2px 0 8px}
@@ -111,6 +127,11 @@
         border-radius:8px;padding:6px 8px;font-size:15px;font-variant-numeric:tabular-nums}
   input:focus{outline:none;border-color:var(--accent)}
   input::placeholder{color:#475569}
+  /* ★ 2026-12-22：复选框不要继承全局 input{width:100%} 的样式（设置页基准列表被撑歪） */
+  input[type=checkbox]{width:16px;height:16px;min-width:0;padding:0;margin:0;flex:none;accent-color:var(--accent)}
+  .baseRow{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px dashed #26334a;flex-wrap:wrap}
+  .baseRow .bDate{font-weight:600;white-space:nowrap}
+  .baseRow .bNote{color:var(--dim);font-size:11.5px;flex:1 1 200px;min-width:0;word-break:break-word}
   .amt{font-size:16px;font-weight:700;color:var(--green);text-align:right;
        font-variant-numeric:tabular-nums;white-space:nowrap}
   .amt.zero{color:var(--gray)}
@@ -241,6 +262,10 @@
   </div>
 </header>
 
+<!-- ★ 2026-12-20：同步冲突/失败必须在状态栏显眼处标出来（用户要求），点一下去处理 -->
+<div id="syncBanner" style="display:none;position:sticky;top:0;z-index:40;padding:8px 12px;
+     font-size:13px;line-height:1.5;cursor:pointer;background:#7c2d12;color:#fff"></div>
+
 <div class="wrap">
   <!-- ① 定投 -->
   <section class="pane on" id="pane-s1">
@@ -253,18 +278,9 @@
       <button id="toggle1">只看 &lt;5</button>
       <button id="btnCopy" title="把今天的金额清单复制成文字，可直接粘贴到微信/备忘录">复制</button>
     </div>
-    <div class="histBox" id="histBox" style="display:none"></div>
     <div class="ptime2" id="t1time">行情 —</div>
-    <div class="ptime2" id="jcTime" style="color:var(--dim)"></div>
     <div class="filters" id="filters1">
-      <span style="font-size:12px;color:var(--dim);align-self:center">排序</span>
-      <select id="sortSel" style="width:auto;padding:4px 8px;font-size:12px;border-radius:999px">
-        <option value="order">自定义顺序</option>
-        <option value="pctile">分位 ↑（低在前）</option>
-        <option value="name">名称（拼音）</option>
-        <option value="pct">涨跌幅（跌多在前）</option>
-        <option value="amt">金额（大在前）</option>
-      </select>
+      <button id="btnCancelSort" title="点列头排序后，点这里回到自定义顺序；不排序时自动隐藏">取消排序</button>
       <button id="fTodo">只看待填</button>
       <button id="fFill">📝 填表模式</button>
       <button id="fExpandAll" style="display:none">⤵ 展开全部</button>
@@ -370,18 +386,6 @@
         <button class="mini" id="dcaModeFallback" style="flex:1">兜底（14:45 后即可）</button>
       </div>
     </div>
-    <!-- ★ 2026-12-10：分位口径切换（用户要求「留一个切换开关」） -->
-    <div class="row" style="padding:12px;border-bottom:1px solid var(--line)">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">恒生科技分位口径</div>
-      <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
-        蛋卷（雪球）<b>日更</b>，只给 PE / PB 两个分位；baifenwei <b>周更</b>，多一个 PS。<br>
-        默认只用蛋卷的 PE/PB 取较小值（时点一致、每天更新）。
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="mini" id="pctModeDanjuan" style="flex:1">蛋卷 PE/PB（推荐）</button>
-        <button class="mini" id="pctModeAll" style="flex:1">含 PS（三者取最低）</button>
-      </div>
-    </div>
     <div class="row" style="padding:12px">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="btnReload">重新拉分位</button>
@@ -401,6 +405,11 @@
         <label>分位数据地址（可选，留空=同目录 data/percentiles.json）</label>
         <input id="pctUrlInput" placeholder="https://cdn.jsdelivr.net/gh/用户名/仓库@main/data/percentiles.json" style="margin-top:4px">
         <button class="mini" id="btnPctUrlSave" style="margin-top:6px">保存地址</button>
+      </div>
+      <div style="margin-top:10px">
+        <label>手填涨跌的有效期（分钟，默认 15）—— 到点自动清除，回到实时行情</label>
+        <input id="pctTtlInput" inputmode="numeric" placeholder="15" style="margin-top:4px">
+        <button class="mini" id="btnPctTtlSave" style="margin-top:6px">保存</button>
       </div>
       <div style="margin-top:10px">
         <label>行情代理地址（可选，部署 tools/worker.js 后填 worker 地址）</label>
@@ -444,6 +453,24 @@
           （云端存档在 GitHub 仓库里，不会因为清缓存而丢）。<br>
           <b>建议现在点「复制 token」存到密码管理器</b> —— 这是唯一需要手工备份的东西。
         </p>
+      </div>
+      <!-- ★ 2026-12-22（用户）：基准/补投 从定投页移到设置页；按日期存多份；可勾选多天叠加 -->
+      <div class="row" style="padding:12px;border-top:1px solid var(--line);margin-top:10px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:6px">定投基准 / 补投合计（按日存档）</div>
+        <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:8px">
+          把某一天的每个指数定投金额存成一份基准（日期可改）。<br>
+          在下面勾选几天（例如 22日 + 23日），再打开「显示补投合计」，定投页每个指数金额下方会显示：
+          <b>22日 ¥x + 23日 ¥y + 今日 ¥z = 总额</b>（默认不显示）。
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="mini" id="btnBaseSave">存为基准…</button>
+          <button class="mini" id="btnBaseResave">重存（今天）…</button>
+          <button class="mini" id="btnBaseClearAll">清除全部基准</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fg);margin-bottom:8px">
+          <input type="checkbox" id="chkBaseShow"> 显示补投合计（每个指数金额下方，默认不显示）
+        </label>
+        <div id="baseList" style="font-size:12px;line-height:1.8;color:var(--fg)"></div>
       </div>
       <input type="file" id="fileImport" accept=".json" hidden>
       <p class="note" id="cleanupHint" style="color:var(--amber);margin-top:6px"></p>
@@ -612,9 +639,12 @@ const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，�
 const EMERGENCY = true;
 const EMERGENCY_DATE = "2026-12-09";
 const EMERGENCY_SOURCE = "同花顺手机端截图（12-09 14:47）";
-const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
-const EMERGENCY_PCT = {"000300": {"pe": 13.1809, "pb": 1.3683, "pe_pct": 59.48, "pb_pct": 29.68, "min_pct": 29.68}, "SH000300": {"pe": 13.1809, "pb": 1.3683, "pe_pct": 59.48, "pb_pct": 29.68, "min_pct": 29.68}, "000905": {"pe": 25.7708, "pb": 1.8978, "pe_pct": 49.2, "pb_pct": 47.24, "min_pct": 47.24}, "SH000905": {"pe": 25.7708, "pb": 1.8978, "pe_pct": 49.2, "pb_pct": 47.24, "min_pct": 47.24}, "000852": {"pe": 35.594, "pb": 1.9214, "pe_pct": 32.68, "pb_pct": 10.56, "min_pct": 10.56}, "SH000852": {"pe": 35.594, "pb": 1.9214, "pe_pct": 32.68, "pb_pct": 10.56, "min_pct": 10.56}, "000016": {"pe": 11.8772, "pb": 1.2868, "pe_pct": 88.64, "pb_pct": 71.76, "min_pct": 71.76}, "SH000016": {"pe": 11.8772, "pb": 1.2868, "pe_pct": 88.64, "pb_pct": 71.76, "min_pct": 71.76}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 44.2085, "pb": 7.6792, "pe_pct": 28.28, "pb_pct": 90.53, "min_pct": 28.28}, "SH000688": {"pe": 44.2085, "pb": 7.6792, "pe_pct": 28.28, "pb_pct": 90.53, "min_pct": 28.28}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2237, "pb": 0.893, "pe_pct": 97.52, "pb_pct": 66.2, "min_pct": 66.2}, "SH000015": {"pe": 9.2237, "pb": 0.893, "pe_pct": 97.52, "pb_pct": 66.2, "min_pct": 66.2}, "000991": {"pe": 28.5916, "pb": 2.8848, "pe_pct": 14.88, "pb_pct": 5.28, "min_pct": 5.28}, "SH000991": {"pe": 28.5916, "pb": 2.8848, "pe_pct": 14.88, "pb_pct": 5.28, "min_pct": 5.28}, "000978": {"pe": 28.5144, "pb": 2.9866, "pe_pct": 17.44, "pb_pct": 6.6, "min_pct": 6.6}, "SH000978": {"pe": 28.5144, "pb": 2.9866, "pe_pct": 17.44, "pb_pct": 6.6, "min_pct": 6.6}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 28.837, "pb": 4.0029, "pe_pct": 49.52, "pb_pct": 13.72, "min_pct": 13.72}, "SH000932": {"pe": 28.837, "pb": 4.0029, "pe_pct": 49.52, "pb_pct": 13.72, "min_pct": 13.72}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.6462, "pb": 0.7283, "pe_pct": 96.72, "pb_pct": 56.8, "min_pct": 56.8}, "SZ399986": {"pe": 7.6462, "pb": 0.7283, "pe_pct": 96.72, "pb_pct": 56.8, "min_pct": 56.8}, "399967": {"pe": 51.6913, "pb": 2.8402, "pe_pct": 11.44, "pb_pct": 32.92, "min_pct": 11.44}, "SZ399967": {"pe": 51.6913, "pb": 2.8402, "pe_pct": 11.44, "pb_pct": 32.92, "min_pct": 11.44}, "000827": {"pe": 24.5235, "pb": 1.9791, "pe_pct": 31.92, "pb_pct": 3.16, "min_pct": 3.16}, "SH000827": {"pe": 24.5235, "pb": 1.9791, "pe_pct": 31.92, "pb_pct": 3.16, "min_pct": 3.16}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.7705, "pb": 10.0359, "pe_pct": 11.76, "pb_pct": 95.61, "min_pct": 11.76}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
-const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+const EMERGENCY_ROSTER = [{"code": "NDX", "name": "纳斯达克100", "unit": 10, "mpct": "", "min": ""}, {"code": "HSTECH", "name": "恒生科技", "unit": 10, "mpct": "", "min": ""}, {"code": "000827", "name": "中证环保", "unit": 10, "mpct": "", "min": ""}, {"code": "H11059", "name": "工业有色", "unit": 10, "mpct": "", "min": ""}, {"code": "930632", "name": "CS稀金属", "unit": 10, "mpct": "", "min": ""}, {"code": "930598", "name": "稀土产业", "unit": 10, "mpct": "", "min": ""}, {"code": "932365", "name": "中证现金流", "unit": 10, "mpct": "", "min": ""}, {"code": "930851", "name": "云计算", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0852", "name": "中证1000", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0680", "name": "科创综指", "unit": 10, "mpct": "", "min": ""}, {"code": "931152", "name": "CS创新药", "unit": 10, "mpct": "", "min": ""}, {"code": "930901", "name": "动漫游戏", "unit": 10, "mpct": "", "min": ""}, {"code": "000813", "name": "细分化工", "unit": 10, "mpct": "", "min": ""}, {"code": "980138", "name": "存储芯片", "unit": 10, "mpct": "", "min": ""}, {"code": "399808", "name": "中证新能", "unit": 10, "mpct": "", "min": ""}, {"code": "931719", "name": "CS电池", "unit": 10, "mpct": "", "min": ""}, {"code": "931247", "name": "中证信创", "unit": 10, "mpct": "", "min": ""}, {"code": "931079", "name": "5G通信", "unit": 10, "mpct": "", "min": ""}, {"code": "399976", "name": "CS新能车", "unit": 10, "mpct": "", "min": ""}, {"code": "931071", "name": "人工智能", "unit": 10, "mpct": "", "min": ""}, {"code": "399295", "name": "创价值", "unit": 10, "mpct": "", "min": ""}, {"code": "399673", "name": "创业板50", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0690", "name": "科创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "980092", "name": "CNIFCF", "unit": 10, "mpct": "", "min": ""}, {"code": "H11136", "name": "中国互联网", "unit": 10, "mpct": "", "min": ""}, {"code": "399975", "name": "证券公司", "unit": 10, "mpct": "", "min": ""}, {"code": "931139", "name": "CS消费50", "unit": 10, "mpct": "", "min": ""}, {"code": "931068", "name": "消费龙头", "unit": 10, "mpct": "", "min": ""}, {"code": "399989", "name": "中证医疗", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0905", "name": "中证500", "unit": 10, "mpct": "", "min": ""}, {"code": "950090", "name": "50AH优选", "unit": 10, "mpct": "", "min": ""}, {"code": "000919", "name": "300价值", "unit": 10, "mpct": "", "min": ""}, {"code": "930743", "name": "中证生科", "unit": 10, "mpct": "", "min": ""}, {"code": "1B0932", "name": "中证消费", "unit": 10, "mpct": "", "min": ""}, {"code": "399997", "name": "中证白酒", "unit": 10, "mpct": "", "min": ""}, {"code": "930641", "name": "中证中药", "unit": 10, "mpct": "", "min": ""}, {"code": "000922", "name": "中证红利", "unit": 10, "mpct": "", "min": ""}, {"code": "399296", "name": "创成长", "unit": 10, "mpct": "", "min": ""}, {"code": "399006", "name": "创业板指", "unit": 10, "mpct": "", "min": ""}, {"code": "000985", "name": "中证全指", "unit": 10, "mpct": "", "min": ""}];
+const EMERGENCY_PCT = {"000300": {"pe": 13.1394, "pb": 1.3637, "pe_pct": 57.84, "pb_pct": 28.48, "min_pct": 28.48}, "SH000300": {"pe": 13.1394, "pb": 1.3637, "pe_pct": 57.84, "pb_pct": 28.48, "min_pct": 28.48}, "000905": {"pe": 25.7785, "pb": 1.8984, "pe_pct": 49.24, "pb_pct": 47.36, "min_pct": 47.36}, "SH000905": {"pe": 25.7785, "pb": 1.8984, "pe_pct": 49.24, "pb_pct": 47.36, "min_pct": 47.36}, "000852": {"pe": 35.6266, "pb": 1.9223, "pe_pct": 32.92, "pb_pct": 10.64, "min_pct": 10.64}, "SH000852": {"pe": 35.6266, "pb": 1.9223, "pe_pct": 32.92, "pb_pct": 10.64, "min_pct": 10.64}, "000016": {"pe": 11.8528, "pb": 1.2841, "pe_pct": 87.72, "pb_pct": 70.88, "min_pct": 70.88}, "SH000016": {"pe": 11.8528, "pb": 1.2841, "pe_pct": 87.72, "pb_pct": 70.88, "min_pct": 70.88}, "399006": {"pe_pct": 4.04, "min_pct": 4.04}, "SZ399006": {"pe_pct": 4.04, "min_pct": 4.04}, "000688": {"pe": 41.7593, "pb": 7.2537, "pe_pct": 13.95, "pb_pct": 82.68, "min_pct": 13.95}, "SH000688": {"pe": 41.7593, "pb": 7.2537, "pe_pct": 13.95, "pb_pct": 82.68, "min_pct": 13.95}, "000922": {"pe_pct": 65.29, "min_pct": 65.29}, "SH000922": {"pe_pct": 65.29, "min_pct": 65.29}, "000015": {"pe": 9.2967, "pb": 0.8994, "pe_pct": 97.88, "pb_pct": 66.52, "min_pct": 66.52}, "SH000015": {"pe": 9.2967, "pb": 0.8994, "pe_pct": 97.88, "pb_pct": 66.52, "min_pct": 66.52}, "000991": {"pe": 28.6037, "pb": 2.886, "pe_pct": 15.04, "pb_pct": 5.36, "min_pct": 5.36}, "SH000991": {"pe": 28.6037, "pb": 2.886, "pe_pct": 15.04, "pb_pct": 5.36, "min_pct": 5.36}, "000978": {"pe": 28.5064, "pb": 2.9858, "pe_pct": 17.32, "pb_pct": 6.56, "min_pct": 6.56}, "SH000978": {"pe": 28.5064, "pb": 2.9858, "pe_pct": 17.32, "pb_pct": 6.56, "min_pct": 6.56}, "399989": {"pe_pct": 13.19, "min_pct": 13.19}, "SZ399989": {"pe_pct": 13.19, "min_pct": 13.19}, "000932": {"pe": 29.0435, "pb": 4.0316, "pe_pct": 50.56, "pb_pct": 14.24, "min_pct": 14.24}, "SH000932": {"pe": 29.0435, "pb": 4.0316, "pe_pct": 50.56, "pb_pct": 14.24, "min_pct": 14.24}, "399997": {"pe_pct": 7.21, "min_pct": 7.21}, "SZ399997": {"pe_pct": 7.21, "min_pct": 7.21}, "399975": {"pe_pct": 0.41, "min_pct": 0.41}, "SZ399975": {"pe_pct": 0.41, "min_pct": 0.41}, "399986": {"pe": 7.68, "pb": 0.7312, "pe_pct": 96.92, "pb_pct": 57.8, "min_pct": 57.8}, "SZ399986": {"pe": 7.68, "pb": 0.7312, "pe_pct": 96.92, "pb_pct": 57.8, "min_pct": 57.8}, "399967": {"pe": 52.6817, "pb": 2.8951, "pe_pct": 14.28, "pb_pct": 35.8, "min_pct": 14.28}, "SZ399967": {"pe": 52.6817, "pb": 2.8951, "pe_pct": 14.28, "pb_pct": 35.8, "min_pct": 14.28}, "000827": {"pe": 24.5788, "pb": 1.9836, "pe_pct": 32.68, "pb_pct": 3.4, "min_pct": 3.4}, "SH000827": {"pe": 24.5788, "pb": 1.9836, "pe_pct": 32.68, "pb_pct": 3.4, "min_pct": 3.4}, "HSTECH": {"pe_pct": 1.3, "min_pct": 1.3}, "NDX": {"pe": 24.7705, "pb": 10.0359, "pe_pct": 11.76, "pb_pct": 95.61, "min_pct": 11.76}, "1B0827": {"pe_pct": 4.08, "min_pct": 4.08}, "H11059": {"pe_pct": 2.76, "min_pct": 2.76}, "930632": {"pe_pct": 20.57, "min_pct": 20.57}, "SH930632": {"pe_pct": 20.57, "min_pct": 20.57}, "930598": {"pe_pct": 0.49, "min_pct": 0.49}, "SH930598": {"pe_pct": 0.49, "min_pct": 0.49}, "932365": {"pe_pct": 0.41, "min_pct": 0.41}, "SH932365": {"pe_pct": 0.41, "min_pct": 0.41}, "930851": {"pe_pct": 11.71, "min_pct": 11.71}, "SH930851": {"pe_pct": 11.71, "min_pct": 11.71}, "1B0852": {"pe_pct": 11.21, "min_pct": 11.21}, "1B0680": {"pe_pct": 5.93, "min_pct": 5.93}, "931152": {"pe_pct": 17.83, "min_pct": 17.83}, "SH931152": {"pe_pct": 17.83, "min_pct": 17.83}, "930901": {"pe_pct": 1.32, "min_pct": 1.32}, "SH930901": {"pe_pct": 1.32, "min_pct": 1.32}, "000813": {"pe_pct": 2.27, "min_pct": 2.27}, "SH000813": {"pe_pct": 2.27, "min_pct": 2.27}, "980138": {"pe_pct": 12.95, "min_pct": 12.95}, "SH980138": {"pe_pct": 12.95, "min_pct": 12.95}, "399808": {"pe_pct": 0.87, "min_pct": 0.87}, "SZ399808": {"pe_pct": 0.87, "min_pct": 0.87}, "931719": {"pe_pct": 0.08, "min_pct": 0.08}, "SH931719": {"pe_pct": 0.08, "min_pct": 0.08}, "931247": {"pe_pct": 5.61, "min_pct": 5.61}, "SH931247": {"pe_pct": 5.61, "min_pct": 5.61}, "931079": {"pe_pct": 5.41, "min_pct": 5.41}, "SH931079": {"pe_pct": 5.41, "min_pct": 5.41}, "399976": {"pe_pct": 0.95, "min_pct": 0.95}, "SZ399976": {"pe_pct": 0.95, "min_pct": 0.95}, "931071": {"pe_pct": 2.1, "min_pct": 2.1}, "SH931071": {"pe_pct": 2.1, "min_pct": 2.1}, "399295": {"pe_pct": 0.58, "min_pct": 0.58}, "SZ399295": {"pe_pct": 0.58, "min_pct": 0.58}, "399673": {"pe_pct": 0.54, "min_pct": 0.54}, "SZ399673": {"pe_pct": 0.54, "min_pct": 0.54}, "1B0690": {"pe_pct": 18.65, "min_pct": 18.65}, "980092": {"pe_pct": 4.84, "min_pct": 4.84}, "SH980092": {"pe_pct": 4.84, "min_pct": 4.84}, "H11136": {"pe_pct": 1.41, "min_pct": 1.41}, "HS2083": {"pe_pct": 1.3, "min_pct": 1.3}, "931139": {"pe_pct": 9.34, "min_pct": 9.34}, "SH931139": {"pe_pct": 9.34, "min_pct": 9.34}, "931068": {"pe_pct": 8.2, "min_pct": 8.2}, "SH931068": {"pe_pct": 8.2, "min_pct": 8.2}, "1B0905": {"pe_pct": 57.3, "min_pct": 57.3}, "950090": {"pe_pct": 48.78, "min_pct": 48.78}, "SH950090": {"pe_pct": 48.78, "min_pct": 48.78}, "000919": {"pe_pct": 66.27, "min_pct": 66.27}, "SH000919": {"pe_pct": 66.27, "min_pct": 66.27}, "930743": {"pe_pct": 17.77, "min_pct": 17.77}, "SH930743": {"pe_pct": 17.77, "min_pct": 17.77}, "1B0932": {"pe_pct": 7.17, "min_pct": 7.17}, "930641": {"pe_pct": 4.53, "min_pct": 4.53}, "SH930641": {"pe_pct": 4.53, "min_pct": 4.53}, "399296": {"pe_pct": 0.52, "min_pct": 0.52}, "SZ399296": {"pe_pct": 0.52, "min_pct": 0.52}, "000985": {"pe_pct": 24.48, "min_pct": 24.48}, "SH000985": {"pe_pct": 24.48, "min_pct": 24.48}};
+const EMERGENCY_QUOTES = {"1B0827": {"pct": -0.62, "price": 1327.38}, "000827": {"pct": -0.62, "price": 1327.38}, "0827": {"pct": -0.62, "price": 1327.38}, "H11059": {"pct": -0.61, "price": 2907.655}, "930632": {"pct": -1.16, "price": 1944.6067}, "930598": {"pct": -0.4, "price": 2042.3151}, "932365": {"pct": -0.71, "price": 4368.9118}, "930851": {"pct": -0.13, "price": 5458.8453}, "1B0852": {"pct": -0.89, "price": 6119.86}, "0852": {"pct": -0.89, "price": 6119.86}, "000852": {"pct": -0.89, "price": 6119.86}, "1B0680": {"pct": 0.65, "price": 1552.65}, "000680": {"pct": 0.65, "price": 1552.65}, "0680": {"pct": 0.65, "price": 1552.65}, "931152": {"pct": -1.52, "price": 1777.7278}, "930901": {"pct": -0.92, "price": 1330.0236}, "000813": {"pct": 0.23, "price": 2981.5688}, "813": {"pct": 0.23, "price": 2981.5688}, "980138": {"pct": 0.21, "price": 2086.068}, "399808": {"pct": -0.82, "price": 1757.65}, "931719": {"pct": -0.71, "price": 2569.1655}, "931247": {"pct": 0.92, "price": 1251.8395}, "931079": {"pct": -2.18, "price": 1588.6283}, "399976": {"pct": -0.78, "price": 2807.14}, "931071": {"pct": 0.26, "price": 2062.8176}, "399295": {"pct": -0.86, "price": 3774.04}, "399673": {"pct": -1.35, "price": 2269.72}, "1B0690": {"pct": -0.82, "price": 1581.02}, "0690": {"pct": -0.82, "price": 1581.02}, "000690": {"pct": -0.82, "price": 1581.02}, "980092": {"pct": -0.61, "price": 4835.7}, "H11136": {"pct": -0.86, "price": 3195.5228}, "HS2083": {"pct": -1.46, "price": 3496.83}, "HSTECH": {"pct": -1.46, "price": 3496.83}, "399975": {"pct": -0.78, "price": 665.75}, "931139": {"pct": -0.42, "price": 15413.981}, "931068": {"pct": -0.16, "price": 11588.4079}, "399989": {"pct": -1.6, "price": 6553.64}, "1B0905": {"pct": -1.21, "price": 6444.6}, "000905": {"pct": -1.21, "price": 6444.6}, "0905": {"pct": -1.21, "price": 6444.6}, "950090": {"pct": 0.0, "price": 5495.033}, "000919": {"pct": -0.13, "price": 5149.3508}, "919": {"pct": -0.13, "price": 5149.3508}, "930743": {"pct": -1.43, "price": 3041.3791}, "1B0932": {"pct": -0.05, "price": 13759.97}, "0932": {"pct": -0.05, "price": 13759.97}, "000932": {"pct": -0.05, "price": 13759.97}, "399997": {"pct": -0.38, "price": 7217.69}, "930641": {"pct": -1.0, "price": 8500.1861}, "000922": {"pct": -0.26, "price": 5517.0867}, "922": {"pct": -0.26, "price": 5517.0867}, "399296": {"pct": -1.74, "price": 4522.36}, "399006": {"pct": -1.23, "price": 2307.02}, "000985": {"pct": -0.6, "price": 4965.4617}, "985": {"pct": -0.6, "price": 4965.4617}, "NDX": {"pct": 0.9, "price": 26691.377}, "827": {"pct": -0.62, "price": 1327.38}};
+/* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
+   index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
+const BUILD_ID = "b23-2221";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -706,8 +736,11 @@ let DANJUAN = { updated:"", items:{} };
    取不到就走期货（新浪 hf_NQ，浏览器端 JSONP 可直连）。 */
 let AH = { qivPost:null, qiv:null, fut:null, at:0, src:"" };
 let state = load();
+try{ __lastSavedJSON = localStorage.getItem(KEY); }catch(e){}
 let quotes = {};
 let autoOn = true, onlyHit = false, onlyTodo = false, fillMode = false, prevAuto = true, prevSort = "order", monFilter = "all", tab = "s1";
+/* ★ 2026-12-22：点列头排序的方向（1 = 小到大，-1 = 大到小）；只存在内存里，刷新页面回默认 */
+let sortDir = 1;
 /* 填表模式下「只看待填」的行快照：填完的行不会立刻消失，避免列表跳动 */
 let todoSnapshot = null;
 const openPanels = new Set();   // ⚙ 展开的面板，重绘后保持打开
@@ -934,7 +967,88 @@ function migrate(s){
   s.seedVer = SEED_VER;
   return s;
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+/* ---------- 跨标签页防覆盖（2026-12-22）----------
+   事故：页面在多个标签页同时打开（昨天留着的旧标签 + 今天新开的标签）。
+   在一个标签里导入 CSV → 保存成功；另一个「旧」标签的定时刷新（行情/cloudPull）
+   仍拿着内存里的旧 state 调 save()，把旧的整份 JSON 写回 localStorage →
+   新标签刷新后读到的就是旧数据，今天的导入「丢了」。
+   修法：每个标签记住自己最后一次写/读的 JSON 指纹；save() 时若发现
+   localStorage 已被别的标签改成别的版本，就不再拿自己的旧 state 覆盖，
+   而是采纳磁盘上那份（并让界面跟着刷新）。storage 事件也同步一下。 */
+let __lastSavedJSON = null;
+let __adoptingOtherTab = false;
+function save(){
+  try{
+    /* ★ 2026-12-20：顺手记下「本地数据最后一次真的变了」的时间（dirtyAt）。
+       云同步判断「谁更新」要用它，而不是「谁刚保存过」——
+       否则每点一次界面都像是在改数据。 */
+    try{
+      if(typeof cloudPack === "function" && typeof cloudHash === "function"){
+        const h = cloudHash(cloudPack());
+        if(h !== state.cloudHash){ state.cloudHash = h; state.dirtyAt = Date.now(); }
+      }
+    }catch(e){}
+    const json = JSON.stringify(state);
+    let disk = null;
+    try{ disk = localStorage.getItem(KEY); }catch(e){}
+    if(__lastSavedJSON===null){ __lastSavedJSON = disk; }
+    /* 别的标签改过 storage → 采纳对方那份，不拿自己的旧 state 盖掉 */
+    if(disk!==null && __lastSavedJSON!==null && disk!==__lastSavedJSON && json!==__lastSavedJSON){
+      try{
+        const other = JSON.parse(disk);
+        if(other && other.list1 && other.list2 && other.list3){
+          const keepSort = state.sort;                 // 排序是「显示偏好」，不是数据：换数据时保留用户选的排序
+          state = (typeof migrate==="function") ? migrate(other) : other;
+          if(keepSort) state.sort = keepSort;
+          __lastSavedJSON = disk;
+          if(typeof render==="function" && !__adoptingOtherTab){
+            __adoptingOtherTab = true;
+            try{ render(); }catch(e){}
+            __adoptingOtherTab = false;
+            __lastSavedJSON = localStorage.getItem(KEY) || disk;
+          }
+          return;
+        }
+      }catch(e){}
+    }
+    if(json===disk){ __lastSavedJSON = disk; return; }   // 没变化 → 不写
+    localStorage.setItem(KEY, json);
+    __lastSavedJSON = json;
+  }catch(e){}
+}
+/* 别的标签页保存了 → 这个标签也跟着换成最新 state（正在输入时不打断，延后处理） */
+if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
+  window.addEventListener("storage", (ev)=>{
+    if(!ev || ev.key!==KEY || !ev.newValue) return;
+    try{
+      const other = JSON.parse(ev.newValue);
+      if(!other || !other.list1) return;
+      const ae = document.activeElement;
+      if(ae && ae.tagName==="INPUT" && ae.closest && ae.closest("#list1,#list2,#list3")){
+        __pendingTabSync = true; return;         // 正在输入：先不打断
+      }
+      const keepSort = state.sort;                   // 别的标签保存了 → 采纳数据，但不改我当前的排序偏好
+      state = (typeof migrate==="function") ? migrate(other) : other;
+      if(keepSort) state.sort = keepSort;
+      __lastSavedJSON = ev.newValue;
+      __adoptingOtherTab = true;
+      try{ if(typeof render==="function") render(); }finally{ __adoptingOtherTab = false; }
+      __lastSavedJSON = localStorage.getItem(KEY) || ev.newValue;
+    }catch(e){}
+  });
+  document.addEventListener("focusout", ()=>{
+    if(!__pendingTabSync) return;
+    setTimeout(()=>{
+      try{
+        const raw = localStorage.getItem(KEY);
+        if(raw && raw!==__lastSavedJSON){ const o=JSON.parse(raw);
+          if(o && o.list1){ const ks=state.sort; state = migrate(o); if(ks) state.sort=ks; __lastSavedJSON = raw; render(); __lastSavedJSON = localStorage.getItem(KEY)||raw; } }
+      }catch(e){}
+      __pendingTabSync = false;
+    }, 60);
+  }, true);
+}
+let __pendingTabSync = false;
 const $ = s => document.querySelector(s);
 /* 把输入转成数字。除了常规的 Number()，还要吃掉常见的「手滑」：
    · 中文逗号/句号当小数点（"3，05" → 3.05）
@@ -2801,8 +2915,9 @@ function effPct(it){
      原来无条件用 b.min_pct（它可能含 PS），导致切换开关对**金额**不起作用。 */
   const bFrac = (()=>{
     if(!b || typeof b !== "object") return null;
-    const mode = (state.pctMode === "all") ? "all" : "danjuan";
-    const use = (mode === "all") ? ["pe_pct","pb_pct","ps_pct"] : ["pe_pct","pb_pct"];
+    /* ★ 2026-12-22（用户）：恒生科技的分位以 baifenwei 为准，PE/PB/PS 三者取最低 */
+    const mode = "all";
+    const use = ["pe_pct","pb_pct","ps_pct"];
     const vals = use.map(k => b[k]).filter(v => typeof v === "number" && isFinite(v));
     if(vals.length) return Math.min(...vals);
     // 没有分位字段时退回 min_pct（兼容旧数据文件）
@@ -3041,8 +3156,9 @@ function bfwMinTxt(it){
 
      切换存在 state.pctMode，默认 danjuan。
      数据文件里也有 pct_mode 记录抓取时用的模式，供参考。 */
-  const mode = (state.pctMode === "all") ? "all" : "danjuan";
-  let use = (mode === "all") ? ["pe_pct", "pb_pct", "ps_pct"] : ["pe_pct", "pb_pct"];
+  /* ★ 2026-12-22：恒生科技固定用 baifenwei 的 PE/PB/PS 三者最低（不再受 pctMode 影响） */
+  const mode = "all";
+  let use = ["pe_pct", "pb_pct", "ps_pct"];
   const vals = use.map(k => b[k]).filter(v => typeof v === "number" && isFinite(v));
   if(!vals.length) return "";
   const m = Math.min(...vals);
@@ -3052,8 +3168,7 @@ function bfwMinTxt(it){
 function bfwWhichTxt(it){
   const b = bfwRaw(it);
   if(!b) return "";
-  const mode = (state.pctMode === "all") ? "all" : "danjuan";
-  const use = (mode === "all") ? ["pe_pct", "pb_pct", "ps_pct"] : ["pe_pct", "pb_pct"];
+  const use = ["pe_pct", "pb_pct", "ps_pct"];      // ★ 2026-12-22：恒生科技固定三者最低
   let best = null, bestV = Infinity;
   use.forEach(k => {
     const v = b[k];
@@ -3141,52 +3256,33 @@ function quoteStaleWhy(it){
 function chgOf(it){
   const q=quotes[it.code]||{};
   const m=num(it.mpct);
-  if(m!==null){
-    /* ★★★ 2026-12-10 修复「昨天的涨跌今天还在用」：
-       it.mpct 是手填/导入的值，原来是**无条件最高优先级**，
-       完全绕过日期校验 —— 导入过一次，第二天还显示昨天的涨跌。
-       （用户实测：CS电池 +1.06%、创成长 -1.80% 一直是这两天的旧值）
-
-       现在要求 mpctDay 必须等于「期望日期」才生效：
-         该市场今天已开盘 → 必须是今天
-         还没开盘         → 最近一个已收盘交易日
-       没有 mpctDay 的（老数据）→ 一律视为过期，回去取实时行情。
-       这样既不会用错日期，也不用用户清缓存。 */
-    const dayOk = (()=>{
-      const d = String(it.mpctDay||"").replace(/[^\d]/g,"");
-      if(d.length !== 8) return false;              // 老数据没有日期 → 不敢用
-      const t = new Date(), p = x => String(x).padStart(2,"0");
-      const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
-      if(d === today8) return true;                // 今天填的 → 有效
-      /* ★★ 跨零点：现在 00:21 时「最近已收盘交易日」是昨天，
-         而 mpctDay 记的是填入那天的自然日 —— 两者对不上，
-         凌晨填的值会立刻失效。
-         所以额外接受「最近一个已收盘交易日」：
-           12-11 00:21 填 → mpctDay=12-11 → 当天 ✅
-           12-11 09:00 看 → mpctDay=12-10，最近已收盘=12-10 ✅ 仍有效
-           12-12 09:00 看 → mpctDay=12-10，最近已收盘=12-11 ❌ 已过期 */
-      const closed8 = (typeof lastClosedTradingYmdDash === "function")
-        ? lastClosedTradingYmdDash().replace(/-/g,"") : "";
-      return !!closed8 && d === closed8;
-    })();
-    if(dayOk) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
-    // 过期的手填值：不删（用户可能还想看），但本次不采用
+  /* 手填值是否还有效：mpctDay 必须等于「期望日期」（今天的 / 最近已收盘交易日） */
+  const manualOk = (()=>{
+    if(m===null) return false;
+    const d = String(it.mpctDay||"").replace(/[^\d]/g,"");
+    if(d.length !== 8) return false;              // 老数据没有日期 → 不敢用
+    const t = new Date(), p = x => String(x).padStart(2,"0");
+    const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
+    if(d === today8) return true;
+    const closed8 = (typeof lastClosedTradingYmdDash === "function")
+      ? lastClosedTradingYmdDash().replace(/-/g,"") : "";
+    return !!closed8 && d === closed8;
+  })();
+  /* ★★★ 2026-12-21（用户要求）：**能拉到实时涨跌时，实时优先，手填让位**。
+     手填只是「拉不到行情的临时替代」，不是最高优先级 ——
+     之前手填值会压住实时值，填过一次就看不到新涨跌了。 */
+  const livePct = (typeof q.pct==="number" && !q.err) ? q.pct : null;
+  let liveOk = livePct !== null;
+  if(liveOk && typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
+     && needFreshQuoteFor(it.code) && !q.manual){
+    /* 定投窗口里，超过 2 分钟的行情不参与计算（用户 2026-12 的要求） */
+    liveOk = dcaFresh(q, null, it.code).ok;
   }
-  if(q.err||q.pct===undefined) return { pct:null, price:null, date:null, src:null, err:q.err||"无行情" };
-  /* ★★★ 定投窗口（14:40-15:00）里，超过 2 分钟的行情**不参与计算**。
-     用户要求：「数据超过 2 分钟没有获取到就显示输入框，不显示2分钟以前的行情」。
-     这里必须拦住，不能只靠界面层 —— 否则金额仍然是用旧价算出来的，
-     用户看到输入框但合计里已经混进了错的值。 */
-  if(typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
-     && needFreshQuoteFor(it.code)          // ★ 按该指数所属市场判断，不用全局
-     && !q.manual){                        // ★ 手动录入的不做新鲜度校验
-    const fr = dcaFresh(q, null, it.code);
-    if(!fr.ok){
-      return { pct:null, price:null, date:null, src:null,
-               err:fr.why, staleQuote:true };
-    }
-  }
-  return { pct:q.pct, price:q.price, date:q.date, src:q.src, manual:false };
+  if(liveOk) return { pct:q.pct, price:q.price, date:q.date, src:q.src, manual:false };
+  if(manualOk) return { pct:m, price:q.price, date:q.date, src:"手动", manual:true };
+  if(q.err || q.pct===undefined) return { pct:null, price:null, date:null, src:null, err:q.err||"无行情" };
+  const fr = (typeof dcaFresh === "function") ? dcaFresh(q, null, it.code) : { ok:false, why:"行情未更新" };
+  return { pct:null, price:null, date:null, src:null, err:fr.why || "行情未更新", staleQuote:true };
 }
 
 /* ---------- 计算 ---------- */
@@ -3538,7 +3634,9 @@ async function loadAfterHours(force){
         let peDay = "";
         try{
           const jcRow = (JC_ROWS&&JC_ROWS[0]) || { code:"NDX", jc:"NDX.GI" };
-          peDay = jiucaiDate(jcRow) || AH.ndxDate || "";
+          /* ★ 2026-12-21：优先用雪球的日期（韭圈儿已停用），拿不到再退回旧源 */
+          const djRow = (typeof DANJUAN!=="undefined" && DANJUAN.items) ? DANJUAN.items["NDX"] : null;
+          peDay = (djRow && djRow.date) || jiucaiDate(jcRow) || AH.ndxDate || "";
         }catch(e){
           peDay = AH.ndxDate || "";
         }
@@ -4381,11 +4479,12 @@ function coefOf(dd){ return dd<20 ? 0 : 1 + 0.5*Math.floor((dd-20)/10); }
 function calc2(it){
   const q=quotes[it.code]||{};
   const high=num(it.high);
-  // 涨跌：手填 mpct2 优先，其次行情
-  const mPct=num(it.mpct2);
+  // 涨跌：★ 2026-12-21 改成「实时优先」，手填只在拉不到行情时用（用户要求）
   const livePct=(typeof q.pct==="number"&&!q.err)?q.pct:null;
+  const useLive=livePct!==null;
+  const mPct=useLive?null:num(it.mpct2);
   const o={dd:null,coef:0,amount:0,tag:"off",text:"",price:null,date:q.date,
-           pct:(mPct!==null?mPct:livePct), manualPct:mPct!==null, src:q.src||"", qerr:q.err||""};
+           pct:(useLive?livePct:mPct), manualPct:!useLive&&mPct!==null, src:q.src||"", qerr:q.err||""};
   if(!(high>0)){ o.text="未填最高点"; return o; }
   const manual=num(it.manual);
   const price=manual!==null?manual:(q.price||null);
@@ -4776,23 +4875,23 @@ function dedupHstechRows(){
 /* 一次性修正：把置顶功能行（纳指100）拉回 order 第一位。
    起因：上一版把「新加的行」插到了它前面，用户看到的顺序变成「科创综指、纳指100」。
    只跑一次；之后用户自己拖动不再干预。 */
-const PIN_TOP_VER = 1;
+/* ★ 2026-12-22（用户）：2 支境外指数（纳指100 jc20 + 恒生科技 bfw）都置顶；v2 迁移一次 */
+const PIN_TOP_VER = 2;
 function pinJcRowsTop(){
   if((state.pinTopVer||0) >= PIN_TOP_VER) return;
   ensureOrder();
-  const pinned = state.list1.filter(x=>x.formula==="jc20").map(x=>x.code);
+  const isTop = x => x && (x.formula==="jc20" || !!x.bfw);
+  const pinned = state.list1.filter(isTop).map(x=>x.code);
   if(pinned.length){
     const head = state.order.filter(c=>pinned.includes(c));
     const rest = state.order.filter(c=>!pinned.includes(c));
-    // 只有「pinned 不在最前面」时才调整，避免无意义地改 orderAt
     if(head.join(",") !== state.order.slice(0, head.length).join(",")){
       state.order = [...head, ...rest];
       state.orderAt = Date.now();
     }
-    // list1 同步：把功能行也排到最前
-    const rows = state.list1.filter(x=>x.formula==="jc20");
-    const others = state.list1.filter(x=>x.formula!=="jc20");
-    if(state.list1[0] && state.list1[0].formula!=="jc20"){
+    const rows = state.list1.filter(isTop);
+    const others = state.list1.filter(x=>!isTop(x));
+    if(!isTop(state.list1[0])){
       state.list1 = [...rows, ...others];
     }
   }
@@ -4843,8 +4942,24 @@ function applyOrderMigration(){
    切回「自定义顺序」也回不来。 */
 function applySort(key){
   state.sort=key;
+  sortDir=1;                      // 换排序方式时默认「从小到大」
+  save(); render(); updateFilters1();
+}
+/* ★ 2026-12-22（用户截图建议）：点「名称 / 分位 / 涨跌幅 / 定投金额」列头排序 ——
+   点一次从小到大，再点一次大到小（同一列两个方向循环；回自定义用下拉）。
+   只改显示顺序（state.order 永远不动），行情刷新也不会改变这个选择。
+   刷新页面回默认自定义排序（startup 里强制 state.sort="order"）。 */
+function sortByColumn(col){
+  const cur = state.sort || "order";
+  if(cur === col){
+    /* ★ 2026-12-22：同一列只有升/降两个方向来回切换（点 3 次回到升、点 4 次回到降），不再切回自定义 */
+    sortDir = (sortDir === 1) ? -1 : 1;
+  }else{
+    state.sort = col; sortDir = 1;
+  }
   save(); render();
 }
+/* 回到自定义顺序（不靠点列头第三次；用下拉选「自定义顺序」或手动调序/拖动时自动切回） */
 /* 一行的「涨跌%」：普通行取当日涨跌，纳指100(jc20) 行取盘后涨跌。
    ★ 这一层封装是为了「按涨跌排序」——jc20 行的计算结果里没有 chg 字段，
      以前直接读 r.chg.pct 会抛 TypeError，把整个 render() 打断，
@@ -4862,8 +4977,9 @@ function viewOrder(){
   ensureOrder();
   const arr=state.order.map(c=>state.list1.find(x=>x.code===c)).filter(Boolean);
   const key=state.sort||"order";
+  const dir=sortDir<0?-1:1;
   if(key==="order") return arr;
-  if(key==="name") return arr.slice().sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"zh"));
+  if(key==="name") return arr.slice().sort((a,b)=>dir*String(a.name||"").localeCompare(String(b.name||""),"zh"));
   // 其它排序都要算一次金额/分位；任何一行算炸都不能连累整体顺序
   const rows=arr.map(it=>{
     let r=null;
@@ -4871,17 +4987,20 @@ function viewOrder(){
     return {it, r};
   });
   const pair=new Map(rows.map(p=>[p.it.code,p]));
-  const big=1e9;
   const keyOf={
-    pctile:p=>{ const v=p.r?p.r.min:null; return (v===null||v===undefined)?big:v; },
-    pct:   p=>{ const v=rowPctOf(p.it,p.r); return v===null?big:v; },  // 跌得多在前
-    amt:   p=>{ const v=p.r?p.r.amount:0; return -(isFinite(v)?v:0); }, // 金额大在前
+    pctile:p=>{ const v=p.r?p.r.min:null; return (v===null||v===undefined)?null:v; },
+    pct:   p=>{ const v=rowPctOf(p.it,p.r); return v===null?null:v; },
+    amt:   p=>{ const v=p.r?p.r.amount:null; return (v===null||v===undefined||!isFinite(v))?null:v; },
   };
   const f=keyOf[key]||keyOf.pctile;
   return arr.slice().sort((a,b)=>{
     const x=f(pair.get(a.code)), y=f(pair.get(b.code));
-    if(x===y) return 0;                       // 相等时保持自定义顺序（sort 在 V8 是稳定的）
-    return (x<y?-1:1);                        // 不用 x-y：big 相减不会错，但字符串比较更安全
+    // 没值（待填/无行情）的永远沉底，不随方向翻转
+    if(x===null && y===null) return 0;
+    if(x===null) return 1;
+    if(y===null) return -1;
+    if(x===y) return 0;
+    return dir*(x<y?-1:1);
   });
 }
 /* 手动调序：⚙ 面板里的置顶/上移/下移/移到底部（顺序也可在填表模式拖动） */
@@ -4904,7 +5023,6 @@ function forceCustomOrder(){
   ensureOrder();
   if((state.sort||"order")!=="order"){
     state.sort="order";
-    const sel=$("#sortSel"); if(sel) sel.value="order";
   }
 }
 /* 手动调序：填表模式里按住 ≡ 自由拖动（触屏/鼠标都支持，交换式） */
@@ -5080,7 +5198,7 @@ async function retryGo(){
 
 function renderSec1(){
   const box=$("#list1");
-  // 显示顺序由 viewOrder() 决定；自定义顺序（state.order）不受排序下拉影响
+  // 显示顺序由 viewOrder() 决定；自定义顺序（state.order）不受列头/排序按钮影响
   const rows=viewOrder().map(it=>({it:it, r:calcRow(it)}));
   let shown=rows;
   if(onlyHit) shown=shown.filter(x=>x.r.tag==="hit");
@@ -5201,34 +5319,30 @@ function renderSec1(){
         </div>
         ${pctCell}
         ${chgCell}
-        <div class="amt ${amtView(r).cls}">${amtView(r).txt}${
-          (()=>{                                        // 往日基准：小字显示「基准 ¥N / 两日 ¥M」
-            const s = snapRowOf(it.code);
-            if(!s) return "";
-            const baseRaw = Math.round((s.amt||0)*100)/100;
-            const curRaw  = Math.round((r.amount||0)*100)/100;
-            if(r.tag==="na" || r.min===null) return "";
-            /* ★ 负值按 0 计（2026-12-09 用户要求）
-               「昨天未投的金额如果为负数，今天只能当做 0 计算进去」
-               负金额的意思是「按公式算出来是负的，即不该投」，
-               把它当负债累加进两日合计没有意义。所以：
-                 · 显示时保留原值（让你看到昨天算出的是 -¥6）
-                 · 合计时按 max(0, x) 累加 */
-            const baseAdd = Math.max(0, baseRaw);
-            const curAdd  = Math.max(0, curRaw);
-            const both = Math.round((baseAdd+curAdd)*100)/100;
-            const negNote = (baseRaw < 0 || curRaw < 0) ? "（负值按 0 计）" : "";
-            return `<div class="snapHint" title="${s2md(snapBaseDate())} 基准 ¥${baseRaw}，今日 ¥${curRaw}，两日合计 ¥${both}${negNote}">`
-                 + `基准¥${baseRaw}·两日¥${both}</div>`;
-          })()
-        }</div>
+        <div class="amt ${amtView(r).cls}">${amtView(r).txt}${snapRowHintHtml(it, r)}</div>
         <div class="ops">
           ${fillMode?`<button class="ico drag" data-drag="${it.id}" title="按住拖动排序">≡</button>`:""}
-          <button class="ico" data-gear="${it.id}" title="设置">⚙</button>
+          <button class="ico" data-gear="${it.id}" title="设置" aria-expanded="${openPanels.has(it.id)?"true":"false"}">⚙</button>
         </div>
       </div>
       ${ddLine(it)}
       <div class="expand ${openPanels.has(it.id)?"show":""}" data-panel="${it.id}">
+        ${(()=>{
+          /* ★ 2026-12-21（用户）：在指数设置里写清「预计什么时候拉、这一次实际拉到了什么」，
+             省得盯着 12-17 猜是不是没跑。 */
+          const fi = (typeof fetchInfoOf === "function") ? fetchInfoOf(it.code) : null;
+          return fi ? `<div style="grid-column:1/-1;font-size:12px;line-height:1.7;color:var(--dim);border-bottom:1px dashed #26334a;padding-bottom:4px;margin-bottom:2px">
+            数据源：${fi.src}<br>
+            预计拉取：${fi.plan}<br>
+            实际：数据日期 <b style="color:${fi.date ? "var(--fg)" : "var(--amber)"}">${fi.date || "没拿到"}</b>
+            · 抓取时间 ${fi.at || "未记录"}
+            ${it.code==="NDX" ? `<div id="jcTime" style="color:var(--dim);font-size:12px;line-height:1.6;margin-top:2px"></div>` : ""}
+          </div>` : "";
+        })()}
+        ${bfw ? `<div style="grid-column:1/-1;font-size:12px;line-height:1.7;color:var(--dim);border-bottom:1px dashed #26334a;padding-bottom:4px;margin-bottom:2px">
+            恒生科技分位口径：以 <b>baifenwei</b> 为准，取市盈率（PE）、市净率（PB）、市销率（PS）的近 10 年百分位最低值。<br>
+            每个交易日 09:05 / 11:40 拉取；雪球（蛋卷）的恒生科技分位暂不显示（代码保留）。
+          </div>` : ""}
         <div><label>单位/元</label><input inputmode="decimal" data-k="unit" data-id="${it.id}" value="${it.unit??10}"></div>
         <div><label>手动涨跌%</label><input inputmode="decimal" data-k="mpct" data-id="${it.id}" value="${it.mpct??""}" placeholder="自动"></div>
         <div><label>数据起点</label><input data-k="startDate" data-id="${it.id}" value="${it.startDate??""}" placeholder="${startOf(it)||"YYYY-MM-DD"}"></div>
@@ -5375,18 +5489,34 @@ function renderSec1(){
      「今天境外还要投多少」，不用在 40 行里自己加。 */
   const sectionHead = (title, note)=>`
     <div class="secHead" style="display:flex;align-items:center;gap:8px;
-         margin:14px 2px 6px;padding-top:10px;border-top:1px solid var(--line)">
+         margin:14px 2px 6px;padding-top:2px">
       <span style="font-size:13px;font-weight:600">${title}</span>
       <span style="font-size:11px;color:var(--dim)">${note}</span>
     </div>`;
 
-  let html1 = aRows.map(rowHtml).join("");
+  /* ★ 2026-12-22：可点击的列头（名称 / 分位 / 涨跌幅 / 定投金额）—— 和行用同一套 grid 模板对齐 */
+  const curSort = state.sort || "order";
+  const arrow = col => curSort===col ? (sortDir<0 ? " ↓" : " ↑") : "";
+  const colBtn = (col,label,extra) => `<span data-sortcol="${col}" title="点一下从小到大，再点一下大到小（再点往复切换）；回自定义顺序点上面的「取消排序」" style="cursor:pointer;user-select:none;color:${curSort===col?"var(--fg)":"var(--dim)"};${extra||""}">${label}${arrow(col)}</span>`;
+  const header = `<div class="sortHeader grid" style="padding:4px 10px 2px;font-size:11.5px;align-items:center;gap:6px">
+      ${colBtn("name","名称")}
+      ${colBtn("pctile","分位","text-align:center")}
+      ${colBtn("pct","涨跌幅","text-align:center")}
+      ${colBtn("amt","定投金额","text-align:right")}
+      <span></span>
+    </div>`;
+  /* ★ 2026-12-23（用户）：境外指数（纳指100、恒生科技）放到 A 股指数整体之前 */
+  let html1 = "";
   if(osRows.length){
     const note = osSum.n
       ? `${osRows.length} 支 · 触发 ${osSum.n} 个 ¥${osSum.hitSum}`
       : `${osRows.length} 支 · 今日无触发`;
-    html1 += sectionHead("境外指数", note) + osRows.map(rowHtml).join("");
+    html1 += sectionHead("境外指数", note) + header + osRows.map(rowHtml).join("");
   }
+  if(aRows.length){
+    html1 += sectionHead("A股指数", `${aRows.length} 支`) + header + aRows.map(rowHtml).join("");
+  }
+  if(!html1) html1 = header + aRows.map(rowHtml).join("");
   box.innerHTML = html1;
 }
 
@@ -5413,7 +5543,7 @@ function renderSec2(){
           : `<span class="lb">涨跌</span><b style="color:${p>0?'var(--red)':p<0?'var(--green)':'var(--dim)'}">${pctTxt}</b>`}</div>
         <div class="amt ${r.amount>0?"":"zero"}">${r.amount>0?("¥"+r.amount):"—"}</div>
         <div class="ops">
-          <button class="ico" data-gear="${it.id}">⚙</button>
+          <button class="ico" data-gear="${it.id}" aria-expanded="${openPanels.has(it.id)?"true":"false"}">⚙</button>
           <button class="ico del" data-del2="${it.id}">×</button>
         </div>
       </div>
@@ -5516,6 +5646,11 @@ function render(){
     : null;
   state.list1.forEach(remember); state.list3.forEach(remember);
   renderSec1(); renderSec2(); if(SHOW_MON) renderMon(); renderTotals();
+  /* ★ 2026-12-22：每次重绘都把「排序」下拉同步成 state.sort ——
+     之前下拉只在个别操作后更新，别的路径改了 state.sort（或采纳别的标签页状态）时
+     列表已经换了顺序、下拉还停在旧选项。 */
+  try{ if(typeof updateFilters1==="function") updateFilters1(); }catch(e){}
+  try{ if(typeof renderBaseList==='function') renderBaseList(); }catch(e){}
   try{ markJcTime(); }catch(e){}      // 顶部「韭圈儿分位拿到哪一天」
   save();
   if(fi){
@@ -5556,8 +5691,6 @@ function renderTotals(){
   b1.className="badge"+((n1+nj)?"":" zero");
   b2.className="badge"+(n2?"":" zero");
 
-  // ★ 往日对比（逐指数）：手动存基准，明天逐行显示"基准/今日/两日合计"
-  renderSnapTotals(total);
 
   // 回撤的「重试无行情」：按钮上直接显示还有几个没行情
   const r2=$("#retry2");
@@ -5604,35 +5737,90 @@ function renderTotals(){
      }
    ★ 只存 index 级别的金额，不存整份 state —— 体积小、跨天稳定
      （用户可能中途加删指数，用 code 做 key 才不会错位）。 */
+/* ---------- 定投基准 / 补投合计（按日存档，2026-12-22 改版） ----------
+   用户要求：
+     · 定投页不再显示「基准 / 重存 / ×」；功能移到设置页
+     · 存档按日期：可以手动改日期；默认智能日期（盘前=最近已收盘交易日）
+     · 可以勾选多天叠加：22日 + 23日 + 今日 = 总额（每个指数金额下方，日期标注在金额下）
+     · 默认不显示补投合计；设置里打开「显示补投合计」才显示
+     · 纳入云端同步（state.baselines / state.baselinesGone / state.baseClearedAt）
+   存储：state.baselines = [{date, at, unit, note, rows:{CODE:{name,pct,pctile,amt,tag}}, total}, ...]
+   删除留痕：state.baselinesGone = { "YYYY-MM-DD": ts }；全部清除：state.baseClearedAt = ts
+   兼容旧 localStorage key（SNAP_KEY）里的 { base: {...} }：迁移进 state.baselines（有 baseClearedAt 则不迁）
+*/
 const SNAP_KEY = "dca-snap-v2";
-function snapLoad(){
-  try{
-    const j = JSON.parse(localStorage.getItem(SNAP_KEY)||"null");
-    return (j && j.base && j.base.rows) ? j : { base:null };
-  }catch(e){ return { base:null }; }
-}
-function snapSave(obj){
-  try{ localStorage.setItem(SNAP_KEY, JSON.stringify(obj)); }catch(e){}
-}
-/* 从 data/snap.json 加载基准（换设备 / 清缓存后恢复）。
-   ★ 只在本地还没有基准时采用 —— 本地的才是最新的（用户刚存过）。 */
-async function snapLoadRemote(){
-  try{
-    if(snapLoad().base) return false;          // 本地已有，不覆盖
-    const r = await fetchWithTimeout("data/snap.json?_="+Date.now(), 10000);
-    if(!r.ok) return false;
-    const j = await r.json();
-    if(!j || !j.base || !j.base.rows) return false;
-    snapSave({ base: j.base });
-    return true;
-  }catch(e){ return false; }
-}
 function snapToday(){
   const d=new Date(), p=n=>String(n).padStart(2,"0");
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
 }
-/* 把当前这一屏的结果存成基准快照 */
-function snapCaptureCurrent(note){
+function snapSortDesc(arr){
+  return (arr||[]).slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+}
+/* 智能默认日期：盘前（工作日 09:30 前，或周末）→ 最近已收盘交易日；否则今天 */
+function snapSmartDate(now){
+  const d = now || new Date();
+  const hm = d.getHours()*100 + d.getMinutes();
+  const wd = d.getDay();
+  if(wd===0 || wd===6) return lastClosedTradingYmdDash(d);
+  if(hm < 930) return lastClosedTradingYmdDash(d);
+  return snapToday();
+}
+/* 读：{ base: 最新一份, baselines: [...] }（base 兼容旧调用） */
+function snapLoad(){
+  if(!Array.isArray(state.baselines)) state.baselines = [];
+  const list = snapSortDesc(state.baselines);
+  return { base: list[0] || null, baselines: list };
+}
+/* 写：obj.base 按 date 存入 state.baselines（同一天覆盖），并 save() */
+function snapSave(obj){
+  if(!obj || !obj.base) return;
+  if(!Array.isArray(state.baselines)) state.baselines = [];
+  const b = obj.base;
+  const d = String(b.date||"").trim() || snapToday();
+  b.date = d;
+  state.baselines = state.baselines.filter(x=>x && x.date!==d);
+  state.baselines.push(b);
+  state.baselines = snapSortDesc(state.baselines);
+  state.baselinesGone = state.baselinesGone || {};
+  delete state.baselinesGone[d];
+  state.baselines = state.baselines.filter(x=>!((state.baselinesGone||{})[x.date]));
+  if(typeof save==="function") save();
+}
+/* 旧版 localStorage 基准 → 迁移进 state（不复活已被清除的） */
+function snapMigrateLegacy(){
+  try{
+    if(!Array.isArray(state.baselines)) state.baselines = [];
+    if(state.baseClearedAt || Object.keys(state.baselinesGone||{}).length) return;
+    if(state.baselines.length) return;
+    const j = JSON.parse(localStorage.getItem(SNAP_KEY)||"null");
+    if(j && j.base && j.base.rows){
+      const b = Object.assign({}, j.base);
+      if(!b.date) b.date = snapToday();
+      if(!b.at) b.at = Date.now();
+      state.baselines = [b];
+    }
+  }catch(e){}
+}
+/* 旧 data/snap.json 兜底加载：只有从未清除过、且 state 里没有基准时才可以采用；
+   已被用户清除（baseClearedAt）→ 不再复活。 */
+async function snapLoadRemote(){
+  try{
+    if(state.baseClearedAt) return false;
+    if(Object.keys(state.baselinesGone||{}).length) return false;
+    if((state.baselines||[]).length) return false;
+    const r = await fetchWithTimeout("data/snap.json?_="+Date.now(), 10000);
+    if(!r.ok) return false;
+    const j = await r.json();
+    if(!j || !j.base || !j.base.rows) return false;
+    if(!j.base.date) j.base.date = snapToday();
+    if(!j.base.at) j.base.at = Date.now();
+    state.baselines = [j.base];
+    save();
+    return true;
+  }catch(e){ return false; }
+}
+/* 把当前这一屏的结果存成基准（日期可传 dateOverride） */
+function snapCaptureCurrent(note, dateOverride){
   const rows = {};
   let total = 0;
   state.list1.forEach(it=>{
@@ -5655,7 +5843,7 @@ function snapCaptureCurrent(note){
   const n = Object.keys(rows).length;
   if(!n) return null;
   const base = {
-    date: snapToday(),
+    date: String(dateOverride||"").trim() || snapToday(),
     at: Date.now(),
     unit: num(state.unit1) ?? 10,
     note: note || "",
@@ -5665,36 +5853,65 @@ function snapCaptureCurrent(note){
   snapSave({ base });
   return base;
 }
-/* 取基准快照（只认「不是今天」的，否则对比没意义） */
+/* 取基准（旧的「对比前一天」用途）：最新一份 date !== 今天的 */
 function snapBase(){
-  const s = snapLoad();
-  const b = s.base;
-  if(!b || !b.rows) return null;
-  if(b.date === snapToday()) return null;    // 今天的快照不能拿来自比
-  return b;
+  const list = (state.baselines||[]).filter(b=>b && b.rows);
+  const hit = snapSortDesc(list).find(b=>b.date !== snapToday());
+  return hit || null;
 }
-/* 手动存档按钮 */
-function snapStoreNow(){
-  const b = snapCaptureCurrent("手动存档");
+/* 手动存档（设置页按钮）：先弹日期对话框（默认智能日期），确认才存 */
+function snapStoreDialog(resaveToday){
+  const input = resaveToday ? prompt("存入哪一天？", snapToday()) : prompt("存入哪一天？（默认：盘前取最近已收盘交易日，否则今天）", snapSmartDate());
+  if(input===null) return;
+  const date = String(input||"").trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ alert("日期格式应为 YYYY-MM-DD"); return; }
+  const b = snapCaptureCurrent(resaveToday ? "重存" : "手动存档", date);
   if(!b){ alert("现在没有任何可保存的金额（都是待填）"); return; }
-  render();
-  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}\n`
-      + `明天打开时，每个指数旁边会显示这个数，并算出两日合计。`);
+  render(); renderBaseList();
+  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}`);
 }
-function snapClear(){
-  if(!confirm("清除已存的基准快照？")) return;
+/* 旧的直接存（无对话框）：
+   snapStoreNow() → 用智能日期存一份 */
+function snapStoreNow(){
+  const b = snapCaptureCurrent("手动存档", snapSmartDate());
+  if(!b){ alert("现在没有任何可保存的金额（都是待填）"); return; }
+  render(); renderBaseList();
+  alert(`已存为基准：${b.date}\n共 ${Object.keys(b.rows).length} 个指数，合计 ¥${b.total}`);
+}
+/* 删除某一天 */
+function snapDeleteDate(date){
+  if(!confirm(`删除基准 ${date}？`)) return;
+  state.baselines = (state.baselines||[]).filter(b=>b && b.date!==date);
+  state.baselinesGone = Object.assign({}, state.baselinesGone||{}, { [date]: Date.now() });
+  state.stackDates = (state.stackDates||[]).filter(d=>d!==date);
+  if(state.stackExclude) delete state.stackExclude[date];
+  save(); render(); renderBaseList();
+  if(typeof scheduleCloudPush==="function") scheduleCloudPush();
+}
+/* 清除全部基准（留 tombstone，不再从旧 snap.json 复活） */
+function snapClearAllNow(){
+  if(!confirm("清除全部已存的基准快照？")) return;
+  const now = Date.now();
+  state.baseClearedAt = now;
+  (state.baselines||[]).forEach(b=>{ if(b && b.date) state.baselinesGone = Object.assign({}, state.baselinesGone||{}, {[b.date]: now}); });
+  state.baselines = [];
+  state.stackDates = [];
   try{ localStorage.removeItem(SNAP_KEY); }catch(e){}
-  render();
+  save(); render(); renderBaseList(); scheduleCloudPush();
 }
-
-/* ---------- 昨日对比的显示 ---------- */
-/* 某一行在基准快照里的记录 */
-function snapRowOf(code){
-  const b = snapBase();
+/* 旧的 snapClear（单条 × 的调用）：有 date 传就删那一天，没有就清全部 */
+function snapClear(date){
+  if(date){ snapDeleteDate(date); return; }
+  snapClearAllNow();
+}
+/* 某一行在某天基准里的记录 */
+function snapRowOf(code, date){
+  let b = null;
+  if(date){ b = (state.baselines||[]).find(x=>x && x.date===date) || null; }
+  else b = snapBase();
   if(!b) return null;
-  return b.rows[String(code||"").toUpperCase()] || null;
+  return (b.rows||{})[String(code||"").toUpperCase()] || null;
 }
-/* 基准快照的日期（没有就空串） */
 function snapBaseDate(){
   const b = snapBase();
   return b ? b.date : "";
@@ -5702,41 +5919,108 @@ function snapBaseDate(){
 function s2md(ymd){
   return ymd ? String(ymd).slice(5) : "";
 }
-/* 合计条：昨日合计 / 昨日+今日 / 每一行的小计 */
-function renderSnapTotals(todayTotal){
-  const box = $("#histBox");
-  if(!box) return;
-  const b = snapBase();
-  if(!b){
-    // 没有基准 → 显示「存为基准」入口（特殊情况手动存，明天就能对比）
-    const hasAny = Object.keys((snapLoad().base?.rows)||{}).length > 0;
-    box.style.display = "";
-    box.innerHTML = hasAny
-      ? `<span class="histLab">基准</span>`
-        + `<span class="histSum" style="color:var(--dim)">${snapLoad().base.date}（今天，明天生效）</span>`
-        + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
-        + ` <button class="mini histBtn" data-snap="clear" title="清除基准">×</button>`
-      : `<span class="histLab">往日对比</span>`
-        + `<span class="histSum" style="color:var(--dim)">没存基准</span>`
-        + ` <button class="mini histBtn" data-snap="store" title="把今天的每个指数金额存下来，明天用来对比">存为基准</button>`;
-    return;
-  }
-  box.style.display = "";
-  const md = b.date.slice(5);
-  /* ★ 负值按 0 计：昨日/今日的合计里如果有负数（公式算出"不该投"），
-     累加时按 0 处理，不把"负投入"抵掉正投入。
-     显示时仍保留原值，让你能看出昨天算出来是负的。 */
-  const bAdd = Math.max(0, b.total);
-  const tAdd = Math.max(0, todayTotal);
-  const sum = Math.round((bAdd + tAdd)*100)/100;
-  const negNote = (b.total < 0 || todayTotal < 0) ? "（负值按 0 计）" : "";
-  box.innerHTML =
-    `<span class="histLab">基准 ${md}</span>`
-    + `<span class="histSum">¥${b.total} + 今日 ¥${Math.round(todayTotal*100)/100} `
-    + `= <b>¥${sum}</b>${negNote}</span>`
-    + ` <button class="mini histBtn" data-snap="store" title="用今天的数覆盖基准">重存</button>`
-    + ` <button class="mini histBtn" data-snap="clear" title="清除">×</button>`;
+/* 月-日 标签：2026-12-22 → 22日 */
+function snapDayLabel(ymd){
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(ymd||""));
+  return m ? (Number(m[2])+"日") : String(ymd||"");
 }
+/* 当前勾选用于叠加的日期（只保留仍存在的基准） */
+function stackDatesSelected(){
+  const have = new Set((state.baselines||[]).map(b=>b.date));
+  return [...new Set(state.stackDates||[])].filter(d=>have.has(d)).sort();
+}
+/* 单行补投合计 html（渲染在定投金额下方）。默认不显示：须 state.showBaselineStack 为真 */
+function snapRowHintHtml(it, r){
+  if(!state.showBaselineStack) return "";
+  if(!r || r.tag==="na" || r.min===null) return "";
+  const days = stackDatesSelected();
+  if(!days.length) return "";
+  const code = String(it.code||"").toUpperCase();
+  const curRaw = Math.round((r.amount||0)*100)/100;
+  const exMap = state.stackExclude || {};
+  const parts = [];
+  let total = Math.max(0, curRaw);
+  let anyNeg = curRaw < 0;
+  let anyEx = false;
+  days.forEach(d=>{
+    const row = snapRowOf(code, d);
+    const raw = row ? Math.round((row.amt||0)*100)/100 : 0;
+    const ex = Array.isArray(exMap[d]) && exMap[d].includes(code);
+    if(ex) anyEx = true;
+    if(!ex){
+      if(raw < 0) anyNeg = true;
+      total += Math.max(0, raw);
+    }
+    parts.push({date:d, code, label: snapDayLabel(d), raw: fmtSigned(raw), ex});
+  });
+  parts.push({date:"", code, label: "今日", raw: fmtSigned(curRaw), ex:false, noX:true});
+  total = Math.round(total*100)/100;
+  const negNote = anyNeg ? "（负值按0计）" : "";
+  /* ★ 2026-12-23（用户）：两行对齐的网格 —— 上行「金额 + 金额 = 结果」，下行「日期 日期 总额」；
+     运算符只出现在上行金额之间；总额金额在上、『总额』标签在下。已叉掉的日期划线不计入。 */
+  const top=[], bot=[];
+  parts.forEach((x, idx)=>{
+    if(idx>0){ top.push(`<span class="bsOp">+</span>`); bot.push(`<span></span>`); }
+    const xbtn = x.noX ? "" : `<button class="bsX" data-bsexclude="${x.date}|${x.code}" title="${x.ex?"恢复计入":"这一天已投？叉掉不计入"}">${x.ex?"↺":"×"}</button>`;
+    top.push(`<span class="bsAmt${x.ex?" excluded":""}">${x.raw}</span>`);
+    bot.push(`<span class="bsDate${x.ex?" excluded":""}">${x.label}${xbtn}</span>`);
+  });
+  top.push(`<span class="bsOp">=</span>`); bot.push(`<span></span>`);
+  top.push(`<span class="bsAmt bsTotalAmt">${fmtSigned(total).replace(/^\+/, "")}</span>`);
+  bot.push(`<span class="bsDate bsTotalLab">总额</span>`);
+  const ncol = top.length;
+  return `<div class="snapHint bsHint" style="display:grid;grid-template-columns:repeat(${ncol},auto);column-gap:2px;row-gap:0;justify-content:start;align-items:end;font-size:9.5px" title="勾选日期合计 + 今日；负值按0计${negNote}${anyEx?"；已叉掉的不计入":""}">${top.join("")}${bot.join("")}</div>`;
+}
+function fmtSigned(v){ const n = Math.round((v||0)*100)/100; return (n>0?"+":n<0?"-":"")+"¥"+Math.abs(n); }
+/* 设置页：基准列表（日期 / 合计 / 勾选叠加 / 删除）+ 开关状态 */
+function renderBaseList(){
+  const el = $("#baseList"); if(!el) return;
+  const chk = $("#chkBaseShow"); if(chk) chk.checked = !!state.showBaselineStack;
+  const list = snapSortDesc(state.baselines||[]);
+  if(!list.length){ el.innerHTML = `<span style="color:var(--dim)">还没有基准。点「存为基准…」把当前各指数定投金额存成某一天的一份。</span>`; return; }
+  const sel = new Set(state.stackDates||[]);
+  el.innerHTML = list.map(b=>{
+    const n = Object.keys(b.rows||{}).length;
+    const checked = sel.has(b.date) ? " checked" : "";
+    return `<div class="baseRow">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:none">
+        <input type="checkbox" data-stackdate="${b.date}"${checked}>
+        <span class="bDate">${b.date}</span>
+      </label>
+      <span class="bNote">合计 ¥${b.total} · ${n} 个指数${b.note?" · "+b.note:""}</span>
+      <button class="mini" data-basedel="${b.date}" style="color:#f87171;flex:none">删除</button>
+    </div>`;
+  }).join("") + `<div style="margin-top:6px;color:var(--dim)">已勾选 ${stackDatesSelected().length} 天用于叠加（在定投页显示需打开上面的开关）。</div>`;
+}
+/* 旧的 renderSnapTotals（定投页那条合计带）：功能已移到设置页，这里保留为空实现 */
+function renderSnapTotals(todayTotal){ /* moved to settings: renderBaseList() */ }
+
+(function(){ if(typeof document==="undefined" || typeof $!=="function") return;
+
+if($("#btnBaseSave")) $("#btnBaseSave").onclick = ()=>snapStoreDialog(false);
+if($("#btnBaseResave")) $("#btnBaseResave").onclick = ()=>snapStoreDialog(true);
+if($("#btnBaseClearAll")) $("#btnBaseClearAll").onclick = ()=>snapClearAllNow();
+if($("#chkBaseShow")) $("#chkBaseShow").onchange = ()=>{
+  state.showBaselineStack = !!$("#chkBaseShow").checked;
+  save(); render(); renderBaseList(); scheduleCloudPush();
+};
+document.addEventListener("change", e=>{
+  const t0=e.target;
+  if(t0 && t0.dataset && t0.dataset.stackdate){
+    const d=t0.dataset.stackdate;
+    const set=new Set(state.stackDates||[]);
+    if(t0.checked) set.add(d); else set.delete(d);
+    state.stackDates=[...set];
+    save(); render(); renderBaseList(); scheduleCloudPush();
+  }
+});
+document.addEventListener("click", e=>{
+  const bd=e.target.closest && e.target.closest("[data-basedel]");
+  if(bd){ snapDeleteDate(bd.dataset.basedel); }
+});
+
+
+})();
 
 /* ---------- 选项卡 ---------- */
 function switchTab(t){
@@ -5753,6 +6037,23 @@ function switchTab(t){
 document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]");
   if(tb){ switchTab(tb.dataset.tab); return; }
+  /* ★ 2026-12-22：列头点击排序（名称/分位/涨跌幅/定投金额） */
+  const sc=e.target.closest("[data-sortcol]");
+  if(sc){ sortByColumn(sc.dataset.sortcol); return; }
+  /* ★ 2026-12-22：叉掉某个指数某天（已投 → 不计入总额）；再点 ↺ 恢复 */
+  const bx=e.target.closest("[data-bsexclude]");
+  if(bx){
+    const [d0,c0]=String(bx.dataset.bsexclude||"").split("|");
+    if(d0 && c0){
+      state.stackExclude = state.stackExclude || {};
+      const arr = new Set(state.stackExclude[d0]||[]);
+      if(arr.has(c0)) arr.delete(c0); else arr.add(c0);
+      if(arr.size) state.stackExclude[d0]=[...arr]; else delete state.stackExclude[d0];
+      save(); render();
+      if(typeof scheduleCloudPush==="function") scheduleCloudPush();
+      return;
+    }
+  }
   /* 往日快照的按钮：
        store → 把今天每个指数的金额存成基准（明天用来对比）
        clear → 清除基准 */
@@ -5873,12 +6174,28 @@ document.addEventListener("click", e=>{
     renderMon(); return;
   }
   const g=e.target.closest("[data-gear]");
+  if(g) window.__lastGearClick=Date.now();
   if(g){
     const id=g.dataset.gear;
     const p=document.querySelector(`[data-panel="${id}"]`);
     if(p){
-      p.classList.toggle("show");
-      if(p.classList.contains("show")) openPanels.add(id); else openPanels.delete(id);
+      const show=!p.classList.contains("show");
+      p.classList.toggle("show", show);
+      if(show){
+        openPanels.add(id);
+        /* ★ 2026-12-21（用户反馈「小设置按钮有时候没响应」）：
+           面板在行下方，滚出可视区时点开也看不见 → 主动滚到可见位置。 */
+        try{ p.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(err){}
+      }else{
+        openPanels.delete(id);
+      }
+      /* ★ 2026-12-21：这是本地 DOM 的开关，不走 render() ——
+         走 render() 会整块重建列表，把输入的焦点和展开状态一起冲掉。 */
+      markGearUI(id, show);
+    }else{
+      /* 面板还没渲染出来（刚加的新行）→ 重画一次再打开 */
+      openPanels.add(id);
+      render();
     }
     return;
   }
@@ -6000,6 +6317,11 @@ document.addEventListener("click", e=>{
   if(sd){
     const i=+sd.dataset.snapdel;
     if((state.orderSnaps||[])[i]){
+      const s=state.orderSnaps[i];
+      /* ★ 2026-12-20：删除要留痕（snapGone）—— 否则别的设备看到「云端少了 3 条」
+         会以为数据丢了，把它判成冲突。 */
+      state.snapGone = state.snapGone || {};
+      state.snapGone[s.name] = Date.now();
       state.orderSnaps.splice(i,1);
       save(); renderSnapList(); scheduleCloudPush();
     }
@@ -6910,6 +7232,9 @@ function renderSoon(){
   if(progTimer) { progPending=true; return; }
   progTimer=setTimeout(()=>{
     progTimer=null;
+    /* ★ 2026-12-21：如果刚点过 ⚙，先别重画 —— 否则按钮被换掉，
+       click 不会派到新节点上，表现出来就是「点了没反应」。 */
+    if(Date.now() - (window.__lastGearClick||0) < 500){ progTimer=setTimeout(()=>render(), 500); return; }
     const a=document.activeElement;
     /* ★★★ 2026-12-10 修复「纳指100 的下拉菜单还没开始选就缩回去了」：
        原来只保护 INPUT / TEXTAREA，**没有保护 SELECT**。
@@ -7547,6 +7872,121 @@ $("#trashClear").onclick=()=>{
 
 /* ---------- 顺序存档（保存 / 备份 / 还原自定义顺序） ---------- */
 const dlgSnap=$("#dlgSnap");
+/* ---------- 手填涨跌的有效期（2026-12-21 用户要求） ----------
+   用户原话：「手填的涨跌幅 15 分钟后自动失效，清除，另外在设置页面加一个
+             设置多久涨跌幅过期的入口」。
+   mpct（定投行）/ mpct2（行业行）/ mpct3（手填那一路）共用 mpctAt 时间戳，
+   超过有效期就清掉，回到实时行情；rev 一并更新，云端合并才知道这里变过。 */
+/* ★ 2026-12-21（用户）：指数设置里显示「预计什么时候拉、这次实际拉到什么」。
+   数据源与 cron 都是硬编码的（跟 .github/workflows 里一致），改时间记得两边一起改。 */
+function fetchInfoOf(code){
+  const c = String(code||"").toUpperCase();
+  const fmtAt = v => {
+    if(!v) return "";
+    const d = new Date(v);
+    if(isNaN(d)) return String(v);
+    const p = n => String(n).padStart(2,"0");
+    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  if(c === "NDX"){
+    const it = (DANJUAN.items||{})["NDX"] || {};
+    return { src:"雪球（data/danjuan.json）", plan:"周一~周五 09:05 / 11:40（北京时间）",
+             date: it.date || "", at: fmtAt(DANJUAN.generated_at || DANJUAN.updated) };
+  }
+  if(c === "HSTECH" || c === "HS2083"){
+    const it = (BFW.items||{})["HSTECH"] || {};
+    const lf = BFW.last_fetch || {};
+    return { src:"baifenwei（PE/PB/PS 取最低）", plan:"周一~周五 09:05 / 11:40（北京时间）",
+             /* 抓取时间优先用 last_fetch.at（每次抓到同一份数据的最近一次）
+              * 那个是「源站数据的日期」，和 updated（文件生成时间）区分开 */
+             date: it.date || "", at: fmtAt(lf.at || BFW.updated) };
+  }
+  return null;
+}
+/* ★ 2026-12-21（用户反馈「⚙ 展开/收起都没反应」）：
+   ⚙ 只是一个本地 DOM 的展开开关。以前点了以后会触发一次整表重绘
+   （render()/renderSoon），如果那一刻列表里还有输入在聚焦、或有选区、或
+   在拖拽，重绘会被吞掉 / 面板被重建打断，表现出来就是「时灵时不灵」。
+   现在动手之前先把这个按钮自己的状态记好、并让任何「推迟的重绘」别去碰它；
+   重绘后 openPanels 仍然是唯一事实来源，保持展开态。 */
+function markGearUI(id, show){
+  const p=document.querySelector(`[data-panel="${id}"]`);
+  if(p) p.classList.toggle("show", !!show);
+  const g=document.querySelector(`[data-gear="${id}"]`);
+  if(g){
+    g.setAttribute("aria-expanded", show ? "true" : "false");
+    g.classList.toggle("on", !!show);
+  }
+}
+/* ---------- 页面是否旧版本（局域网 / GitHub Pages 缓存都可能拿到旧页面）----------
+   ★ 2026-12-21 第二版：第一版拿「document 的 outerHTML 长度」和线上 index.html 长度比，
+     根本不可比（渲染后的 DOM 带数据/展开状态，长度天天变）→ 永远提示旧版本。删掉。
+     现在改成：页面自己带一个构建指纹（BUILD），和线上文件里的 BUILD 字符串比；
+     只有真的不同才提示。旧页面没有 BUILD → 拿不到就不提示（宁可不提示也不误报）。 */
+let __pageStaleHint = "";
+function stalePageHint(){ return __pageStaleHint; }
+function pageBuildTag(){
+  return (typeof BUILD_ID==="string") ? BUILD_ID : "";
+}
+let _buildChecked = false;
+async function checkPageFreshness(){
+  if(_buildChecked) return; _buildChecked = true;
+  try{
+    const r = await fetchWithTimeout("https://raw.githubusercontent.com/dwightchiang/index-fund-investment-calculator/main/index.html?_="+Date.now(), 8000);
+    if(!r.ok) return;
+    const remote = await r.text();
+    const m = remote.match(/BUILD_ID\s*=\s*"([^"]+)"/);
+    const mine = pageBuildTag();
+    if(m && mine && m[1] !== mine){
+      __pageStaleHint = `当前页面版本 ${mine}，线上已是 ${m[1]}`;
+      try{ syncBanner(); }catch(e){}
+    }
+  }catch(e){ /* 离线/被墙就忽略 */ }
+}
+function pctTtlMin(){
+  const v = num(state.pctTtlMin);
+  return (v === null || v <= 0) ? 15 : v;
+}
+function pctSweep(){
+  const ttl = pctTtlMin() * 60000, now = Date.now();
+  let n = 0;
+  const sweep = arr => (arr||[]).forEach(it=>{
+    const has = String(it.mpct??"")!=="" || String(it.mpct2??"")!=="" || String(it.mpct3??"")!=="";
+    if(!has) return;
+    const at = num(it.mpctAt) || 0;
+    if(at && now - at <= ttl) return;          // 还在有效期内
+    delete it.mpct; delete it.mpct2; delete it.mpct3;
+    delete it.mpctAt; delete it.mpctDay;
+    it.rev = now;
+    n++;
+  });
+  sweep(state.list1);
+  sweep(state.list2);
+  return n;
+}
+function syncPctTtlInput(){
+  const el = $("#pctTtlInput");
+  if(el) el.value = String(state.pctTtlMin || 15);
+}
+/* ★ 2026-12-21（用户）：只要拉到了实时涨跌，手填值就自动作废 ——
+   手填是「拉不到行情时的临时替代」，不该压着实时值。
+   拉不到的情况由 pctSweep 按有效期清（默认 15 分钟）。 */
+function pctAdoptLive(){
+  let n = 0;
+  const adopt = arr => (arr||[]).forEach(it=>{
+    const q = quotes[it.code] || {};
+    if(q.err || typeof q.pct !== "number") return;
+    const has = String(it.mpct??"")!=="" || String(it.mpct2??"")!=="" || String(it.mpct3??"")!=="";
+    if(!has) return;
+    delete it.mpct; delete it.mpct2; delete it.mpct3;
+    delete it.mpctAt; delete it.mpctDay;
+    it.rev = Date.now();
+    n++;
+  });
+  adopt(state.list1);
+  adopt(state.list2);
+  return n;
+}
 function snapDefaultName(){
   const d=new Date();
   return `顺序 ${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
@@ -7564,12 +8004,15 @@ function renderSnapList(){
     const d=new Date(s.at||0);
     const when=`${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
     const codes=(s.codes||[]).map(c=>String(c).toUpperCase());
-    const miss=codes.filter(c=>!have.has(c));                    // 存档里有、清单已没有（应用时跳过）
-    const extra=[...have].filter(c=>!codes.includes(c));          // 清单有、存档里没有（保持原位）
+    const miss=codes.filter(c=>!have.has(c));                    // 存档里有、清单已没有 → 存档"多"
+    const extra=[...have].filter(c=>!codes.includes(c));          // 清单有、存档里没有 → 存档"少"
     const synced=cloudNames.has(s.name);
     const badge=`<span style="font-size:11px;color:${synced?"#16a34a":"#d97706"}" title="${synced?"私有仓里有同名存档":"私有仓里还没有这条，等同步"}">${synced?"✓ 已同步":"仅本机·未上传"}</span>`;
+    /* ★ 2026-12-20：主语统一成「这份存档」——
+       「存档比清单少 N 个 / 多 M 个」，不是反过来（用户指出会误解）。 */
     const warn=(miss.length||extra.length)
-      ? `<span style="font-size:11px;color:#d97706">⚠ 与清单不一致（缺 ${miss.length} / 多 ${extra.length}）</span>`
+      ? `<span style="font-size:11px;color:#d97706" title="少：${extra.slice(0,20).join("、")}｜多：${miss.slice(0,20).join("、")}">`
+        + `⚠ 与当前清单不一致：存档比清单少 ${extra.length} 个、多 ${miss.length} 个</span>`
       : `<span style="font-size:11px;color:#16a34a">清单一致</span>`;
     return `<div style="padding:5px 0;border-bottom:1px solid #26334a">
       <div style="display:flex;gap:6px;align-items:center">
@@ -7695,6 +8138,7 @@ $("#snapSave").onclick=()=>{
   state.orderSnaps=state.orderSnaps||[];
   state.orderSnaps=state.orderSnaps.filter(s=>s.name!==name);   // 同名覆盖
   state.orderSnaps.push({name, codes:state.order.slice(), at:Date.now()});
+  if(state.snapGone) delete state.snapGone[name];               // 重新存了 → 删除留痕作废
   state.orderAt=Date.now();
   save(); renderSnapList(); scheduleCloudPush();
 };
@@ -7795,8 +8239,8 @@ const CLOUD_FIELDS = { l1:["min","pe","pb","mpct","minAt","mpctAt","ahPick","peF
    ★ 恢复原则：**本地没设过才用云端的**（本地有值就以本地为准）。
      这样正常使用时不会被别的设备的设置覆盖；
      清缓存后（本地全空）能完整恢复。 */
-const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl"];
-const SETTING_KEYS_BOOL = ["ahOn","yw"];
+const SETTING_KEYS_STR = ["dcaMode","pctMode","jcAlgo","sort","ocrEngine","ocrRegion","proxy","pctUrl","pctTtlMin"];
+const SETTING_KEYS_BOOL = ["ahOn","yw","showBaselineStack"];
 
 function packSettings(){
   const o = {};
@@ -7863,10 +8307,25 @@ function cloudPack(){
     if((rows[sec]||[]).some(r=>r.code===code && r.del)) return;   // 已在上面输出
     (rows[sec]=rows[sec]||[]).push({ code, name:"", del:1, delAt:state.trashGone[k]||0 });
   });
+  /* ★ 2026-12-20：删掉的顺序存档留个痕（snapGone）。
+     以前删了就没了，别的设备/云端分不清「用户删的」还是「数据丢了」，
+     只能一律当冲突；有了留痕才能判断「这是有意的删除，直接合并」。 */
+  const snapGone = {};
+  Object.entries(state.snapGone||{}).forEach(([name, at])=>{
+    const newer = (state.orderSnaps||[]).some(s => s.name===name && (s.at||0) > (at||0));
+    if(!newer) snapGone[name] = at;      // 同名又存了新的一份 → 留痕作废
+  });
   return { v:2, updatedAt: Date.now(), device: deviceName(), items, rows,
            order: Array.isArray(state.order)? state.order : [],
            orderAt: state.orderAt||0,
            orderSnaps: state.orderSnaps||[],
+           snapGone,
+           /* ★ 2026-12-22：定投基准（按日期存的多份）+ 删除留痕，纳入云端同步 */
+           baselines: state.baselines||[],
+           baselinesGone: state.baselinesGone||{},
+           baseClearedAt: state.baseClearedAt||0,
+           stackDates: state.stackDates||[],
+           stackExclude: state.stackExclude||{},
            // 定投记录（「记为已投」存的）：按 id 去重合并，不会被别的设备覆盖掉
            recs: (state.recs||[]).slice(-800),
            jcAlgo: state.jcAlgo||"pe",
@@ -7876,6 +8335,52 @@ function cloudPack(){
                 清缓存后要重新设「严格/兜底」「分位口径」「算法」「OCR 节点」「代理地址」…
               现在把这些也一起打包，重填 token 即可全部恢复。 */
            settings: packSettings() };
+}
+/* ★ 2026-12-22：把云端来的基准合并进本地（按 date 对齐，at 新者胜；删除留痕优先） */
+function mergeBaselinesFrom(remote){
+  if(!remote) return 0;
+  let changed = 0;
+  if(!Array.isArray(state.baselines)) state.baselines = [];
+  const gone = Object.assign({}, state.baselinesGone||{});
+  // 远端留痕合并（取更大的时间）
+  Object.keys(remote.baselinesGone||{}).forEach(d=>{
+    const ts = remote.baselinesGone[d]||0;
+    if(!gone[d] || ts > gone[d]){ gone[d] = ts; changed++; }
+  });
+  state.baselinesGone = gone;
+  const remoteCleared = remote.baseClearedAt||0;
+  if(remoteCleared > (state.baseClearedAt||0)){
+    state.baseClearedAt = remoteCleared; changed++;
+    state.baselines = state.baselines.filter(b=>b && (b.at||0) > remoteCleared);
+    state.stackDates = (state.stackDates||[]).filter(d=>state.baselines.some(b=>b.date===d));
+  }
+  // 按 date 合并（两边都有的取 at 新的）
+  const byDate = new Map((state.baselines||[]).map(b=>[b.date, b]));
+  (remote.baselines||[]).forEach(rb=>{
+    if(!rb || !rb.date || !rb.rows) return;
+    const lb = byDate.get(rb.date);
+    if(!lb || (rb.at||0) >= (lb.at||0)){ byDate.set(rb.date, rb); changed++; }
+  });
+  // 应用删除留痕
+  state.baselines = snapSortDesc([...byDate.values()].filter(b=>{
+    const g = (state.baselinesGone||{})[b.date]||0;
+    return !(g && (b.at||0) <= g);
+  }));
+  // 勾选日期清理
+  const have = new Set(state.baselines.map(b=>b.date));
+  state.stackDates = (state.stackDates||[]).filter(d=>have.has(d));
+  // 远端勾选的叠加日期也吸收（去重并集）
+  (remote.stackDates||[]).forEach(d=>{ if(have.has(d) && !state.stackDates.includes(d)){ state.stackDates.push(d); changed++; } });
+  /* 已叉掉（已投不计入）的日期×指数：并集合并 */
+  state.stackExclude = state.stackExclude || {};
+  Object.keys(remote.stackExclude||{}).forEach(d=>{
+    if(!have.has(d)) return;
+    const cur = new Set(state.stackExclude[d]||[]);
+    (remote.stackExclude[d]||[]).forEach(c=>{ if(!cur.has(c)){ cur.add(c); changed++; } });
+    state.stackExclude[d] = [...cur];
+  });
+  if(changed && typeof save==="function") save();
+  return changed;
 }
 function mergeSnaps(a, b){
   const map=new Map();
@@ -8002,7 +8507,40 @@ function cloudMerge(remote){
 function sortRecs(){
   ddRecEnsure().sort((a,b)=>(b.ymd||"").localeCompare(a.ymd||"") || (b.at||0)-(a.at||0));
 }
+/* ★ 2026-12-20：冲突/同步失败必须在状态栏显眼处标出来（用户要求），
+   点击直接跳到设置里的同步面板。 */
+function syncBanner(){
+  const el=$("#syncBanner"); if(!el) return;
+  const show=(text,bg)=>{ el.style.display="block"; el.style.background=bg||"#7c2d12"; el.textContent=text; };
+  const hide=()=>{ el.style.display="none"; el.textContent=""; };
+  el.onclick=null;
+  const cf=state.cloudConflict;
+  /* ★ 2026-12-21：局域网地址（如 192.168.x.x:8080）打开时，页面可能是浏览器缓存里的
+     旧版本 —— 旧同步逻辑会反复弹同一个冲突。这里把当前页面的版本号和线上 latest 比一下，
+     旧了就明确提示强制刷新。 */
+  const stale = (typeof stalePageHint === "function") ? stalePageHint() : "";
+  const tail = stale ? `（${stale}，按 Ctrl+F5 强制刷新）` : "";
+  if(cf && cf.severe && cf.severe.length){
+    show(`⚠️ 同步冲突：本机与私有仓对不上，自动同步已暂停 —— ${cf.severe[0].text}（点这里处理）${tail}`);
+  }else if(!cloudToken()){
+    if(stale) show(`ℹ️ 本地页面不是最新版本：${stale}，按 Ctrl+F5 强制刷新`, "#1e3a5f");
+    else hide();
+    return;
+  }else if(cloudErr){
+    show(`⚠️ 云端同步失败：${cloudErr}（点这里去设置）${tail}`);
+  }else{
+    if(stale) show(`ℹ️ 本地页面不是最新版本：${stale}，按 Ctrl+F5 强制刷新`, "#1e3a5f");
+    else hide();
+    return;
+  }
+  el.onclick=()=>{
+    const tab=document.querySelector('[data-tab="s4"]');
+    if(tab) tab.click();
+    setTimeout(()=>{ const p=$("#cloudPanel"); if(p) p.scrollIntoView({block:"center"}); }, 80);
+  };
+}
 function cloudSetStatus(msg){
+  syncBanner();
   const el=$("#cloudStatus"); if(!el) return;
   if(msg){ el.textContent=msg; return; }
   if(!cloudToken()){ el.textContent="未配置 token：云端同步关闭，手填值只存本机（同步码仍可用）"; return; }
@@ -8024,59 +8562,101 @@ function cloudStats(p){
   if(!p) return null;
   const n = a => Array.isArray(a) ? a.length : 0;
   const l1 = (p.items && p.items.l1) || {};
-  const filled = Object.values(l1).filter(v => v && v.min!=="" && v.min!=null).length;
-  const rows = p.rows ? n(p.rows.l1)+n(p.rows.l2)+n(p.rows.l3) : 0;
+  /* ★ 2026-12-21：**删除标记（del:1）不算「清单里的指数」**。
+     云端 rows 里带着 tombstone 是为了让别的设备知道要删；
+     以前把它们也算进行数/代码集合 → 本地 115、云端 117，
+     点几次「用私有仓覆盖本机」都消不掉（那两条本来就该删）。 */
+  const liveL1 = ((p.rows && p.rows.l1) || []).filter(r => r && !r.del);
+  const live = a => (Array.isArray(a) ? a : []).filter(r => r && !r.del).length;
+  let filled;
+  if(p.rows && p.rows.l1){
+    filled = liveL1.filter(r => {
+      const v = l1[String(r.code||"")];
+      return v && v.min!=="" && v.min!=null;
+    }).length;
+  }else{
+    filled = Object.values(l1).filter(v => v && v.min!=="" && v.min!=null).length;
+  }
+  const rows = p.rows ? live(p.rows.l1)+live(p.rows.l2)+live(p.rows.l3) : 0;
   return {
     rows, filled,
     order: n(p.order), orderAt: p.orderAt||0,
     orderCodes: Array.isArray(p.order) ? p.order.slice() : [],
     /* ★ 顺序存档的字段是 codes（不是 order），写错过一次，测试里有断言 */
     snaps: (p.orderSnaps||[]).map(s => ({ name: s.name, n: n(s.codes), at: s.at||0 })),
-    codes: ((p.rows && p.rows.l1) || []).map(r => String(r.code||"").toUpperCase()),
+    codes: liveL1.map(r => String(r.code||"").toUpperCase()),
     settings: Object.keys(p.settings||{}),
+    baselines: (p.baselines||[]).length,
     at: p.updatedAt||0, device: p.device||"—",
   };
 }
-/* ---------- 冲突检测（2026-12-20 用户定的规则，参考 OneDrive）----------
-   用户原话：「存档 4 种排序变成 2 种排序，应该不能立即同步，标记为冲突，
-             人工审核，选择一个版本」。
-   分两档：
-     severe（阻止自动同步，必须人来选）：
-       · 顺序存档的名字集合不同（少一个/多一个都算）
-       · 清单里指数的代码集合不同（有增有减都要人工确认 ——
-         存档必须保证「指数完全一致」，否则应用存档会悄悄漏掉几个）
-     soft（按「谁新用谁」自动合并，只在面板上提示）：
-       · 自定义顺序内容不同（比 orderAt）
-       · 有分位值的行数不同（逐条按 rev 合并） */
-function cloudDiff(mine, cloud){
+/* ---------- 冲突判定（2026-12-20 第二版，按用户的要求重写） ----------
+   用户原话：「用户本身的删减、顺序调整，不应该作为冲突，应该以最新日期为准；
+   同步应该是数据出现变动才开始同步」；「内容新增就应该合并，当无法判断是不是
+   用户的有意操作的时候，才判定为冲突」。
+
+   判据变成「**解释得通就不冲突，解释不通才拦**」：
+     · 一侧多出来的：时间比另一侧更新 → 就是新增 → 合并
+     · 一侧少了的：有删除留痕（回收站 / 永久删除 / 存档删除）→ 有意删除 → 合并
+     · 少了的东西既没留痕、又不是「另一侧更新的新增」→ 说不清 → 冲突
+       （典型：清缓存后本地空了、恢复默认、误把旧版本推上来）
+     · 顺序、手填分位：永远按时间合并，不算冲突 */
+function cloudDiff(mineP, cloudP){
+  const mine = cloudStats(mineP), cloud = cloudStats(cloudP);
   const out = { severe: [], soft: [], local: mine, cloud };
   if(!mine || !cloud) return out;
-  const names = s => new Set((s.snaps || []).map(x => x.name));
-  const ln = names(mine), cn = names(cloud);
-  const onlyL = [...ln].filter(n => !cn.has(n));
-  const onlyC = [...cn].filter(n => !ln.has(n));
-  if(onlyL.length || onlyC.length){
-    out.severe.push({ kind: "snaps",
-      text: `顺序存档不一样：本机 ${mine.snaps.length} 个 / 私有仓 ${cloud.snaps.length} 个`
-        + (onlyL.length ? `；仅本机有：${onlyL.join("、")}` : "")
-        + (onlyC.length ? `；仅私有仓有：${onlyC.join("、")}` : "") });
-  }
-  const lc = new Set(mine.codes||[]), cc = new Set(cloud.codes||[]);
-  const addL = (mine.codes||[]).filter(c => !cc.has(c));
-  const addC = (cloud.codes||[]).filter(c => !lc.has(c));
-  if(addL.length || addC.length){
-    const fmt = a => a.length > 6 ? a.slice(0,6).join("、")+"…" : a.join("、");
+  const dirtyAt = mineP.dirtyAt || 0;                 // 本地最后一次真的变了
+  const cloudAt = cloudP.updatedAt || 0;              // 云端最后一次上传
+
+  const rowGone = p => new Set([
+    ...((p.trash||[]).map(t => String(t.code||"").toUpperCase())),
+    ...Object.keys(p.trashGone||{}).map(k => String(k.split("|").pop()||k).toUpperCase()),
+  ]);
+  const goneMine = rowGone(mineP), goneCloud = rowGone(cloudP);
+  const addAt = new Map();
+  ((mineP.rows && mineP.rows.l1)||[]).forEach(r => addAt.set(String(r.code||"").toUpperCase(), r.at||0));
+
+  const lc = new Set(mine.codes), cc = new Set(cloud.codes);
+  const onlyMine = mine.codes.filter(c => !cc.has(c));     // 本机有、私有仓没有
+  const onlyCloud = cloud.codes.filter(c => !lc.has(c));   // 私有仓有、本机没有
+  const unexplainedMine = onlyMine.filter(c => !goneCloud.has(c) && (addAt.get(c)||0) <= cloudAt);
+  const unexplainedCloud = onlyCloud.filter(c => !goneMine.has(c) && cloudAt <= dirtyAt);
+  if(unexplainedMine.length){
     out.severe.push({ kind: "rows",
-      text: `指数清单有增减：本机多 ${addL.length} 个${addL.length ? "（"+fmt(addL)+"）" : ""}`
-        + `，私有仓多 ${addC.length} 个${addC.length ? "（"+fmt(addC)+"）" : ""}` });
+      text: `本机有 ${unexplainedMine.length} 个私有仓没有的指数，也看不出是新增还是删除：`
+        + `${unexplainedMine.slice(0,6).join("、")}${unexplainedMine.length>6?"…":""}` });
   }
+  if(unexplainedCloud.length){
+    out.severe.push({ kind: "rows",
+      text: `本机缺 ${unexplainedCloud.length} 个私有仓有的指数（本地没有删除记录，疑似缓存被清/恢复默认）：`
+        + `${unexplainedCloud.slice(0,6).join("、")}${unexplainedCloud.length>6?"…":""}` });
+  }
+
+  const snapMap = list => new Map((list||[]).map(s => [s.name, s.at||0]));
+  const sm = snapMap(mineP.orderSnaps), sc = snapMap(cloudP.orderSnaps);
+  const goneSnapM = new Set(Object.keys(mineP.snapGone||{}));
+  const goneSnapC = new Set(Object.keys(cloudP.snapGone||{}));
+  const snapOnlyMine = [...sm.keys()].filter(n => !sc.has(n));
+  const snapOnlyCloud = [...sc.keys()].filter(n => !sm.has(n));
+  const unexplainedSnapMine = snapOnlyMine.filter(n => !goneSnapC.has(n) && (sm.get(n)||0) <= cloudAt);
+  const unexplainedSnapCloud = snapOnlyCloud.filter(n => !goneSnapM.has(n) && cloudAt <= dirtyAt);
+  if(unexplainedSnapMine.length){
+    out.severe.push({ kind: "snaps",
+      text: `本机有 ${unexplainedSnapMine.length} 条私有仓没有的顺序存档：${unexplainedSnapMine.join("、")}` });
+  }
+  if(unexplainedSnapCloud.length){
+    out.severe.push({ kind: "snaps",
+      text: `私有仓有 ${unexplainedSnapCloud.length} 条本机没有的顺序存档（本地没有删除记录，疑似缓存被清/恢复默认）：`
+        + `${unexplainedSnapCloud.join("、")}` });
+  }
+
   if(JSON.stringify(mine.orderCodes||[]) !== JSON.stringify(cloud.orderCodes||[])){
     out.soft.push({ kind: "order",
-      text: `自定义顺序不同：本机 ${mine.order} 项 / 私有仓 ${cloud.order} 项（同步时用改动更晚的那份）` });
+      text: `自定义顺序不同（本机 ${mine.order} 项 / 私有仓 ${cloud.order} 项），同步时用改动更晚的那份` });
   }
   if(mine.filled !== cloud.filled){
     out.soft.push({ kind: "vals",
-      text: `有分位值的行数：本机 ${mine.filled} / 私有仓 ${cloud.filled}（逐条按修改时间合并）` });
+      text: `有分位值的行数：本机 ${mine.filled} / 私有仓 ${cloud.filled}，逐条按修改时间合并` });
   }
   return out;
 }
@@ -8087,18 +8667,32 @@ function cloudSetConflict(cur, diff){
 }
 function cloudConflictClear(){ state.cloudConflict = null; save(); renderCloudPanel(); }
 async function cloudConflictUseLocal(){
-  if(!confirm("用本机数据覆盖私有仓？\n\n私有仓的旧版本仍留在 GitHub 提交历史里，本机也留了备份，可以退回。\n私有仓里多出来的指数会被删除（进回收站，可恢复）。")) return;
+  if(!confirm("用本机数据覆盖私有仓？\n\n私有仓的旧版本仍留在 GitHub 提交历史里，本机也留了备份，可以退回。\n私有仓里多出来、本机没有的指数会被删除（进回收站，可恢复）。")) return;
   /* ★ 硬选本机：云端有、本机没有的行要写删除标记，
-     否则推送时的并集合并会把它们又加回来。 */
-  const cf = state.cloudConflict;
+     否则推送时的并集合并会把它们又加回来。
+     没有冲突时也能用（用户要求）：现读一次云端拿最新清单。 */
   const mine = new Set(state.list1.map(x => String(x.code||"").toUpperCase()));
-  ((cf && cf.cloud && cf.cloud.codes) || []).forEach(c => {
-    if(!mine.has(c)) addTrash("l1", { code:c, name:"" }, Date.now());
-  });
+  let cloudCodes = ((state.cloudConflict && state.cloudConflict.cloud) || {}).codes || [];
+  if(!cloudCodes.length){
+    try{
+      const cur = await cloudRead();
+      cloudCodes = ((cur && cur.content && cur.content.rows && cur.content.rows.l1) || [])
+        .map(r => String(r.code||"").toUpperCase());
+    }catch(e){}
+  }
+  cloudCodes.forEach(c => { if(!mine.has(c)) addTrash("l1", { code:c, name:"" }, Date.now()); });
   cloudConflictClear(); cloudForceNow = true; await cloudPush(); renderCloudPanel();
 }
-async function cloudConflictUseCloud(){
-  if(!confirm("用私有仓的数据覆盖本机？\n\n本机当前的清单/分位会先留一份备份（设置页可回滚）。\n本机多出来的指数会被移除。")) return;
+/* 本机是不是「刚清过缓存 / 空设备」的样子（2026-12-20 用户定的默认动作：
+   这种情况就该用私有仓覆盖本机，而不是反过来） */
+function cloudLocalLooksFresh(){
+  const rows = (state.list1||[]).length;
+  const filled = (state.list1||[]).filter(it => it.min!=="" && it.min!=null).length;
+  const snaps = (state.orderSnaps||[]).length;
+  return rows <= 5 || (filled === 0 && snaps <= 1);
+}
+async function cloudConflictUseCloud(skipConfirm){
+  if(!skipConfirm && !confirm("用私有仓的数据覆盖本机？\n\n本机当前的清单/分位会先留一份备份（设置页可回滚）。\n本机多出来的指数会被移除。")) return;
   /* ★ 这里必须是「硬选云端」：合并逻辑是并集，光靠 cloudPull 删不掉本机多出来的行
      （mergeRoster 只增不删）。所以先按云端清单裁掉本机多出的指数、清空存档，
      再让正常拉取把云端的行/分位/顺序/存档补回来。 */
@@ -8138,6 +8732,7 @@ function cloudRemember(sha, content){
 }
 function renderCloudPanel(){
   const el = $("#cloudPanel"); if(!el) return;
+  try{ syncBanner(); }catch(e){}
   if(!cloudToken()){ el.innerHTML = ""; return; }
   const mine = cloudStats(cloudPack());
   const cloud = (state.cloudLast && state.cloudLast.stats) || null;
@@ -8178,11 +8773,7 @@ function renderCloudPanel(){
     <div style="color:var(--dim);margin-top:2px">${fm(cf.at)} · 需要你选一个版本</div>
     <ul style="margin:4px 0 0 16px;padding:0">${(cf.severe||[]).map(s => `<li>${s.text}</li>`).join("")}</ul>
     ${(cf.soft||[]).length ? `<div style="color:#94a3b8;margin-top:2px">（不算冲突，会自动合并：${cf.soft.map(s=>s.text).join("；")}）</div>` : ""}
-    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-      <button class="mini" onclick="cloudConflictUseLocal()">用本机覆盖私有仓</button>
-      <button class="mini" onclick="cloudConflictUseCloud()">用私有仓覆盖本机</button>
-      <button class="mini" onclick="cloudConflictMerge()">合并两边</button>
-    </div>
+    <div style="margin-top:4px;color:var(--dim)">在下面的「手动操作」里选一个版本</div>
   </div>` : "";
 
   el.innerHTML = cfBox
@@ -8200,6 +8791,14 @@ function renderCloudPanel(){
     + `<div style="margin-top:6px;color:var(--dim)">本机缓存的历史备份（最近 ${CLOUD_BK_MAX} 次，可回滚）：</div>`
     + (bkRows ? `<ul style="margin:2px 0 0 16px;padding:0">${bkRows}</ul>`
               : `<div style="color:#94a3b8;margin-left:2px">还没有——点一次「立即同步」就会记下</div>`)
+    /* ★ 2026-12-20（用户要求）：这三个动作不管有没有冲突都放在这里，
+       想做「强制覆盖」时随时能用，不用等冲突出现。 */
+    + `<div style="margin-top:8px;color:var(--dim)">手动操作（会改数据，都会二次确认）</div>`
+    + `<div style="margin-top:2px;display:flex;gap:6px;flex-wrap:wrap">`
+    + `<button class="mini" onclick="cloudConflictUseLocal()">用本机覆盖私有仓</button>`
+    + `<button class="mini" onclick="cloudConflictUseCloud()"${cf && cloudLocalLooksFresh() ? ' style="border-color:#16a34a;color:#16a34a"' : ""}>用私有仓覆盖本机${cf && cloudLocalLooksFresh() ? "（推荐）" : ""}</button>`
+    + `<button class="mini" onclick="cloudConflictMerge()">合并两边</button>`
+    + `</div>`
     + `<div style="margin-top:4px"><button class="mini" id="btnCloudRefresh">重新读取私有仓</button></div>`;
   const rb = $("#btnCloudRefresh");
   if(rb) rb.onclick = async ()=>{ await cloudPull(); renderCloudPanel(); cloudSetStatus(); };
@@ -8262,6 +8861,22 @@ function restoreLostMins(snap){
   return n;
 }
 
+/* ---------- 内容指纹：数据没变就别推 ----------
+   ★ 2026-12-20：以前只要 save() 过，20 秒后就推一次，哪怕内容一个字节没变。
+     现在先算指纹，和上次推上去的比，一样就直接跳过。 */
+function cloudHash(p){
+  const o = Object.assign({}, p, { updatedAt:0, device:"" });
+  const s = JSON.stringify(o);
+  let h = 5381;
+  for(let i=0;i<s.length;i++) h = ((h*33) ^ s.charCodeAt(i)) | 0;
+  return h.toString(36)+":"+s.length;
+}
+/* 本地这份 payload + 「本地最后一次真的变了」的时间，给冲突判定用 */
+function cloudLocalPayload(){
+  const p = cloudPack();
+  p.dirtyAt = state.dirtyAt || 0;
+  return p;
+}
 function scheduleCloudPush(){
   if(!cloudToken() || applyingRemote) return;
   /* ★ 2026-12-20：有未处理的冲突就不许自动上传 —— 这也是这次事故的直接教训：
@@ -8271,6 +8886,10 @@ function scheduleCloudPush(){
     renderCloudPanel();
     return;
   }
+  /* 内容没变 → 不推（用户要求：数据出现变动才开始同步） */
+  let changed = true;
+  try{ changed = cloudHash(cloudPack()) !== ((state.cloudLast||{}).pushHash); }catch(e){}
+  if(!changed) return;
   clearTimeout(cloudTimer);
   cloudTimer=setTimeout(cloudPush, 20000);
 }
@@ -8342,7 +8961,7 @@ async function cloudPush(){
        这就是这次事故要防的东西：4 个存档变 2 个，绝不允许「自动同步」悄悄发生。 */
     const forcePush = cloudForceNow; cloudForceNow = false;
     if(cur && cur.content && !forcePush){
-      const diff = cloudDiff(cloudStats(cloudPack()), cloudStats(cur.content));
+      const diff = cloudDiff(cloudLocalPayload(), cur.content);
       if(diff.severe.length){
         cloudSetConflict(cur, diff);
         cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停上传（去设置里选一个版本）");
@@ -8387,6 +9006,7 @@ async function cloudPush(){
         if(validOrder.length){ state.order = validOrder; state.orderAt = cur.content.orderAt||0; }
       }
       applySettings(cur.content.settings, true);   // 本地没设过的键才用云端的
+      mergeBaselinesFrom(cur.content);            // ★ 2026-12-22：基准也合并（留痕优先）
       save();
       render();
     }
@@ -8397,7 +9017,7 @@ async function cloudPush(){
         content: b64u8(JSON.stringify(payload, null, 1)),
         sha: cur ? cur.sha : undefined,
       }) });
-    cloudErr=""; state.cloudLast={ up:Date.now(), remoteAt:payload.updatedAt, device:payload.device };
+    cloudErr=""; state.cloudLast={ up:Date.now(), remoteAt:payload.updatedAt, device:payload.device, pushHash:cloudHash(payload) };
     save(); cloudSetStatus(); renderCloudPanel();
     /* ★ 2026-12-19：数据仓如果是私有仓，**再往公开仓库写一份「精简清单」**。
        为什么：Actions 的 fetch_spot / fetch_drawdowns / make_emergency
@@ -8413,19 +9033,19 @@ async function cloudPush(){
   }finally{ cloudBusy=false; }
 }
 async function cloudPull(){
-  if(!cloudToken() || applyingRemote) return;
+  if(!cloudToken() || applyingRemote) return false;
   try{
     const cur = await cloudRead();
-    if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return; }
+    if(!cur){ cloudErr=""; cloudSetStatus("云端还没有存档"); return false; }
     /* ★★ 2026-12-20：拉取同样先比差异 —— 有严重差异就停下来，
        不能一边「并集合并」一边把 4 个存档变成 6 个，那是垃圾数据，不是恢复。 */
     const forcePull = cloudForceNow; cloudForceNow = false;
     if(!forcePull){
-      const diff = cloudDiff(cloudStats(cloudPack()), cloudStats(cur.content));
+      const diff = cloudDiff(cloudLocalPayload(), cur.content);
       if(diff.severe.length){
         cloudSetConflict(cur, diff);
         cloudSetStatus("⚠️ 本机与私有仓有差异，已暂停拉取（去设置里选一个版本）");
-        return;
+        return false;
       }
       state.cloudConflict = null;
     }
@@ -8455,6 +9075,15 @@ async function cloudPull(){
       state.orderSnaps=mergeSnaps(state.orderSnaps, cur.content.orderSnaps);
       if(state.orderSnaps.length!==before) n++;
     }
+    // ④-b 删除留痕：云端说删掉的存档，本机也跟着删（同名又存了新的则保留新的）
+    if(cur.content.snapGone){
+      state.snapGone = Object.assign({}, state.snapGone||{}, cur.content.snapGone);
+      const before=(state.orderSnaps||[]).length;
+      state.orderSnaps=(state.orderSnaps||[]).filter(s => !(state.snapGone[s.name] > (s.at||0)));
+      if(state.orderSnaps.length!==before) n++;
+    }
+    /* ★ 2026-12-22：基准（按日期）合并 + 删除留痕（baselinesGone / baseClearedAt） */
+    mergeBaselinesFrom(cur.content);
     // ⑤ 回收站：两边合并（按 code+sec 去重）
     if(Array.isArray(cur.content.trash)){
       const map=new Map((state.trash||[]).map(t=>[t.sec+"|"+t.code, t]));
@@ -8488,21 +9117,30 @@ async function cloudPull(){
     if(rescued){
       render();
       cloudSetStatus(`⚠️ 本地有 ${rescued} 个分位被云端覆盖，已恢复（云端存档可能过期，建议检查）`);
-      return;
+      return true;
     }
     if(n){ render(); cloudSetStatus(`已从云端应用 ${n} 项更新（手填值/顺序/存档，来自 ${cur.content.device||"其他设备"}）`); }
     else cloudSetStatus();
+    return true;
   }catch(e){
     applyingRemote=false;
     cloudSetStatus("⚠️ 云端拉取失败："+(e.message||e));
+    return false;
   }
 }
-$("#btnCloudSave").onclick=()=>{
+$("#btnCloudSave").onclick=async ()=>{
   const t=($("#cloudTokenInput").value||"").trim();
   if(!t){ alert("先粘贴 token（github.com/settings/tokens 生成，勾 repo）"); return; }
   localStorage.setItem(CLOUD_TOKEN_KEY, t);
   cloudSetStatus();
-  cloudPull();                                // 先把云端的手填值拉下来合并
+  await cloudPull();                          // 先把云端的手填值拉下来合并
+  /* ★ 2026-12-20（用户定的）：token 刚填回来，多半是清过缓存/换设备 ——
+     本机是空的话，默认动作是「用私有仓覆盖本机」，别再让人多绕三步。 */
+  if(state.cloudConflict && cloudLocalLooksFresh()){
+    if(confirm(`本机数据看起来是空的（刚清过缓存或换过设备）。\n\n用私有仓 ${cloudRepo()} 的数据覆盖本机？`)){
+      await cloudConflictUseCloud(true);
+    }
+  }
 };
 $("#btnCloudClear").onclick=()=>{
   localStorage.removeItem(CLOUD_TOKEN_KEY);
@@ -8512,7 +9150,16 @@ $("#btnCloudClear").onclick=()=>{
 $("#btnCloudNow").onclick=async ()=>{
   if(!cloudToken()){ alert("先填 token 并保存"); return; }
   $("#btnCloudNow").disabled=true; cloudSetStatus("同步中…");
-  try{ await cloudPull(); await cloudPush(); }
+  try{
+    const okPull = await cloudPull();
+    if(!okPull){
+      /* ★ 2026-12-20：拉取没成功就绝不上传 —— 否则就是拿本机（可能是空的/旧的）
+         去覆盖私有仓，正是这次丢 4 个存档的那条路。 */
+      cloudSetStatus("⚠️ 拉取没成功（原因见上），已跳过上传，避免本机旧数据覆盖私有仓");
+      return;
+    }
+    await cloudPush();
+  }
   finally{ $("#btnCloudNow").disabled=false; cloudSetStatus(); }
 };
 
@@ -8587,9 +9234,14 @@ function checkHashSync(){
 $("#toggle1").onclick=()=>{ onlyHit=!onlyHit; renderSec1(); };
 /* 排序 / 待填筛选 / 填表模式 */
 function updateFilters1(){
-  const sel=$("#sortSel"), b2=$("#fTodo"), b3=$("#fFill"), b4=$("#fExpandAll");
-  if(!sel) return;
-  sel.value = state.sort || "order";
+  /* ★ 2026-12-22（用户）：排序下拉太占地方，改成「取消排序」按钮 ——
+     点列头排序时出现，不排序时隐藏；点它回自定义顺序。 */
+  const cs=$("#btnCancelSort"), b2=$("#fTodo"), b3=$("#fFill"), b4=$("#fExpandAll");
+  const sorting = (state.sort||"order")!=="order";
+  if(cs){
+    cs.style.display = sorting ? "" : "none";
+    cs.classList.toggle("primary", sorting);
+  }
   b2.classList.toggle("on", onlyTodo);
   b3.textContent = fillMode ? "退出填表模式" : "📝 填表模式";
   b3.classList.toggle("on", fillMode);
@@ -8599,7 +9251,7 @@ function updateFilters1(){
     b4.textContent = allOpen ? "⤴ 收起全部" : "⤵ 展开全部";
   }
 }
-$("#sortSel").addEventListener("change", ()=>{ applySort($("#sortSel").value); });
+if($("#btnCancelSort")) $("#btnCancelSort").onclick = ()=>{ state.sort="order"; sortDir=1; save(); render(); };
 
 /* 盘后涨跌的下拉菜单（选择用哪个源），以及手填框 */
 document.addEventListener("change", e=>{
@@ -8798,19 +9450,7 @@ syncDcaModeBtns();
    all           ：PE/PB/PS 三者取最低（PS 来自 baifenwei 周更）
    用户要求：「不要 baifenwei 的 PS 百分位数据了，只要蛋卷的两个数据，
              取较小的那个，或者留一个切换开关」 */
-function syncPctModeBtns(){
-  const mode = (state.pctMode === "all") ? "all" : "danjuan";
-  const a = $("#pctModeDanjuan"), b = $("#pctModeAll");
-  if(a) a.classList.toggle("primary", mode === "danjuan");
-  if(b) b.classList.toggle("primary", mode === "all");
-}
-if($("#pctModeDanjuan")) $("#pctModeDanjuan").onclick = ()=>{
-  state.pctMode = "danjuan"; save(); syncPctModeBtns(); render();
-};
-if($("#pctModeAll")) $("#pctModeAll").onclick = ()=>{
-  state.pctMode = "all"; save(); syncPctModeBtns(); render();
-};
-syncPctModeBtns();
+function syncPctModeBtns(){ /* 2026-12-22：恒生科技固定 baifenwei 三项最低，口径切换按钮已移除（设置说明已移到恒生科技设置面板） */ }
 
 /* 手动触发清理（兜底：一次性迁移可能已经跑过、或判据没命中） */
 $("#btnCleanup").onclick=()=>{
@@ -8843,6 +9483,15 @@ $("#btnProxySave").onclick=()=>{
   save();
   alert(state.proxy ? "已保存，正在用代理重拉行情…" : "已清空代理");
   refreshQuotes("main", true);
+};
+/* 手填涨跌的有效期（分钟）—— 默认 15，到点自动清除 */
+$("#btnPctTtlSave").onclick=()=>{
+  const v = num(($("#pctTtlInput").value||"").trim());
+  if(v===null || v<=0){ alert("填一个大于 0 的分钟数，比如 15"); return; }
+  state.pctTtlMin = String(v);
+  save(); scheduleCloudPush();
+  syncPctTtlInput();
+  alert(`已保存：手填的涨跌 ${v} 分钟后自动清除（回到实时行情）`);
 };
 $("#btnDiag").onclick=async ()=>{
   const c=prompt("要诊断的代码（如 931139 / H30269 / KWEB）","931139");
@@ -9003,6 +9652,9 @@ function tick(){
   cd.style.color=color;
 }
 setInterval(tick,1000); tick();
+/* ★ 2026-12-21：手填涨跌到点自动清除（每分钟查一次） */
+setInterval(()=>{ const a=pctAdoptLive(); const b=pctSweep(); if(a||b){ save(); softRefresh(); scheduleCloudPush(); } }, 60*1000);
+try{ if(pctSweep()) save(); }catch(e){}
 
 /* 吸顶操作区要贴在 header 下方，而 header 高度会随换行变化（手机端更明显）。
    用 ResizeObserver 实测并写进 CSS 变量 --hdr-h。 */
@@ -9741,7 +10393,8 @@ async function backfillNames(){
 }
 
 /* ---------- 启动 ---------- */
-if(!state.sort) state.sort="order";
+/* ★ 2026-12-22（用户）：默认自定义排序，刷新页面就回到自定义排序；排序只在本次打开页面内有效 */
+state.sort="order"; sortDir=1;
 ensureOrder();
 applyOrderMigration();
 cleanupSeed9Rows();
@@ -9757,13 +10410,19 @@ if($("#verLine")){
 }
 if($("#cloudTokenInput")) $("#cloudTokenInput").value = cloudToken();
 if(typeof syncDataRepoInput==="function") syncDataRepoInput();   // 「数据仓库」输入框回填
+syncPctTtlInput();                            // 「手填涨跌有效期」输入框回填
 updateFilters1();
+try{ snapMigrateLegacy(); }catch(e){}
+try{ renderBaseList(); }catch(e){}
 syncYWBtn();                                  // 「年数加权」开关的状态同步到按钮
 syncAHBtn();                                  // 「盘后加减」开关
 updateDdBtn();                                // 「📉 回撤对比」按钮
 cloudSetStatus();
 renderCloudPanel();                           // 「本机 / 私有仓」对比（配了 token 才有内容）
 restoreQuoteTime();
+
+// ★ 2026-12-21：比较一下线上最新 index.html，提示是否旧缓存
+setTimeout(()=>{ try{ checkPageFreshness(); }catch(e){} }, 1500);
 render();
 // 先清掉被污染的 state.last（必须在两个分位源加载之后才知道谁真有数据）
 // ★ 恒生科技那行（baifenwei 三个百分位取最低）也在这一步拿：
