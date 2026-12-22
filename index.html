@@ -261,14 +261,7 @@
     <div class="ptime2" id="t1time">行情 —</div>
     <div class="ptime2" id="jcTime" style="color:var(--dim)"></div>
     <div class="filters" id="filters1">
-      <span style="font-size:12px;color:var(--dim);align-self:center">排序</span>
-      <select id="sortSel" style="width:auto;padding:4px 8px;font-size:12px;border-radius:999px">
-        <option value="order">自定义顺序</option>
-        <option value="pctile">分位 ↑（低在前）</option>
-        <option value="name">名称（拼音）</option>
-        <option value="pct">涨跌幅（跌多在前）</option>
-        <option value="amt">金额（大在前）</option>
-      </select>
+      <button id="btnCancelSort" title="点列头排序后，点这里回到自定义顺序；不排序时自动隐藏">取消排序</button>
       <button id="fTodo">只看待填</button>
       <button id="fFill">📝 填表模式</button>
       <button id="fExpandAll" style="display:none">⤵ 展开全部</button>
@@ -618,7 +611,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2216";
+const BUILD_ID = "b22-2217";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -4997,7 +4990,6 @@ function forceCustomOrder(){
   ensureOrder();
   if((state.sort||"order")!=="order"){
     state.sort="order";
-    const sel=$("#sortSel"); if(sel) sel.value="order";
   }
 }
 /* 手动调序：填表模式里按住 ≡ 自由拖动（触屏/鼠标都支持，交换式） */
@@ -5173,7 +5165,7 @@ async function retryGo(){
 
 function renderSec1(){
   const box=$("#list1");
-  // 显示顺序由 viewOrder() 决定；自定义顺序（state.order）不受排序下拉影响
+  // 显示顺序由 viewOrder() 决定；自定义顺序（state.order）不受列头/排序按钮影响
   const rows=viewOrder().map(it=>({it:it, r:calcRow(it)}));
   let shown=rows;
   if(onlyHit) shown=shown.filter(x=>x.r.tag==="hit");
@@ -5487,7 +5479,7 @@ function renderSec1(){
   /* ★ 2026-12-22：可点击的列头（名称 / 分位 / 涨跌幅 / 定投金额）—— 和行用同一套 grid 模板对齐 */
   const curSort = state.sort || "order";
   const arrow = col => curSort===col ? (sortDir<0 ? " ↓" : " ↑") : "";
-  const colBtn = (col,label,extra) => `<span data-sortcol="${col}" title="点一下从小到大，再点一下大到小（再点往复切换）；回自定义顺序请用排序下拉选「自定义顺序」" style="cursor:pointer;user-select:none;color:${curSort===col?"var(--fg)":"var(--dim)"};${extra||""}">${label}${arrow(col)}</span>`;
+  const colBtn = (col,label,extra) => `<span data-sortcol="${col}" title="点一下从小到大，再点一下大到小（再点往复切换）；回自定义顺序点上面的「取消排序」" style="cursor:pointer;user-select:none;color:${curSort===col?"var(--fg)":"var(--dim)"};${extra||""}">${label}${arrow(col)}</span>`;
   const header = `<div class="sortHeader grid" style="padding:4px 10px 2px;font-size:11.5px;align-items:center;gap:6px">
       ${colBtn("name","名称")}
       ${colBtn("pctile","分位","text-align:center")}
@@ -8999,9 +8991,14 @@ function checkHashSync(){
 $("#toggle1").onclick=()=>{ onlyHit=!onlyHit; renderSec1(); };
 /* 排序 / 待填筛选 / 填表模式 */
 function updateFilters1(){
-  const sel=$("#sortSel"), b2=$("#fTodo"), b3=$("#fFill"), b4=$("#fExpandAll");
-  if(!sel) return;
-  sel.value = state.sort || "order";
+  /* ★ 2026-12-22（用户）：排序下拉太占地方，改成「取消排序」按钮 ——
+     点列头排序时出现，不排序时隐藏；点它回自定义顺序。 */
+  const cs=$("#btnCancelSort"), b2=$("#fTodo"), b3=$("#fFill"), b4=$("#fExpandAll");
+  const sorting = (state.sort||"order")!=="order";
+  if(cs){
+    cs.style.display = sorting ? "" : "none";
+    cs.classList.toggle("primary", sorting);
+  }
   b2.classList.toggle("on", onlyTodo);
   b3.textContent = fillMode ? "退出填表模式" : "📝 填表模式";
   b3.classList.toggle("on", fillMode);
@@ -9011,7 +9008,7 @@ function updateFilters1(){
     b4.textContent = allOpen ? "⤴ 收起全部" : "⤵ 展开全部";
   }
 }
-$("#sortSel").addEventListener("change", ()=>{ applySort($("#sortSel").value); });
+if($("#btnCancelSort")) $("#btnCancelSort").onclick = ()=>{ state.sort="order"; sortDir=1; save(); render(); };
 
 /* 盘后涨跌的下拉菜单（选择用哪个源），以及手填框 */
 document.addEventListener("change", e=>{

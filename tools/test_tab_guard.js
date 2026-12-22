@@ -35,7 +35,7 @@ ok("★ 抓取结果 date_from 不再是 danjuan，pct_mode=all",
 console.log("\n--- ④ 排序/下拉一致性（2026-12-22 盘中排序变自定义）---");
 ok("★ 采纳别的标签页状态时保留自己的排序偏好（keepSort）",
    (html.match(/const keepSort = state\.sort/g) || []).length >= 2);
-ok("★ 每次 render 都同步排序下拉 updateFilters1()",
+ok("★ 每次 render 都调用 updateFilters1()（同步排序按钮/筛选状态）",
    /renderSec1\(\); renderSec2\(\); if\(SHOW_MON\) renderMon\(\); renderTotals\(\);[\s\S]{0,500}updateFilters1\(\)/.test(html));
 ok("★ 行情刷新/定时器不调用 forceCustomOrder（只有手动调序/拖动才切回自定义顺序）",
    (html.match(/forceCustomOrder\(\)/g) || []).length === 3);
@@ -47,5 +47,10 @@ ok("★ ★ 同一列升/降循环（第三次回到小到大，第四次大到�
 ok("★ ★ 默认自定义排序，刷新页面回自定义（启动强制 state.sort=\"order\"）",
    /state\.sort="order"; sortDir=1;/.test(html.replace(/\r/g,"")));
 ok("★ 排序只改显示顺序 viewOrder，不改 state.order", /function viewOrder\(\)\{[\s\S]{0,200}ensureOrder\(\);/.test(html));
+console.log("\n--- ⑥ 取消排序按钮代替下拉（2026-12-22）---");
+ok("★ 页面上有「取消排序」按钮", html.includes('id="btnCancelSort"') && html.includes("取消排序"));
+ok("★ ★ 原来的排序下拉已移除", !html.includes('id="sortSel"'));
+ok("★ ★ 点「取消排序」→ state.sort=order 且 sortDir=1", /btnCancelSort"\)\.onclick = \(\)=>\{ state\.sort="order"; sortDir=1; save\(\); render\(\); \};/.test(html));
+ok("★ 排序中按钮显示、不排序时隐藏", /const sorting = \(state\.sort\|\|"order"\)!=="order";[\s\S]{0,200}cs\.style\.display = sorting \? "" : "none"/.test(html));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);
