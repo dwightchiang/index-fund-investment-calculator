@@ -39,5 +39,13 @@ ok("★ 每次 render 都同步排序下拉 updateFilters1()",
    /renderSec1\(\); renderSec2\(\); if\(SHOW_MON\) renderMon\(\); renderTotals\(\);[\s\S]{0,500}updateFilters1\(\)/.test(html));
 ok("★ 行情刷新/定时器不调用 forceCustomOrder（只有手动调序/拖动才切回自定义顺序）",
    (html.match(/forceCustomOrder\(\)/g) || []).length === 3);
+console.log("\n--- ⑤ 列头点击排序（2026-12-22 用户建议）---");
+ok("★ 列表有可点击列头：名称 / 分位 / 涨跌幅 / 定投金额",
+   ["name","pctile","pct","amt"].every(c => html.includes(`colBtn("${c}"`)));
+ok("★ ★ 点第一次小到大、第二次大到小、第三次回自定义（sortByColumn）",
+   /function sortByColumn\(col\)\{[\s\S]{0,260}sortDir = -1;[\s\S]{0,180}state\.sort = "order";/.test(html));
+ok("★ ★ 默认自定义排序，刷新页面回自定义（启动强制 state.sort=\"order\"）",
+   /state\.sort="order"; sortDir=1;/.test(html.replace(/\r/g,"")));
+ok("★ 排序只改显示顺序 viewOrder，不改 state.order", /function viewOrder\(\)\{[\s\S]{0,200}ensureOrder\(\);/.test(html));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

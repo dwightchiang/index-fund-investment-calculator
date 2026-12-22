@@ -16,6 +16,7 @@ function slice(from, to) {
 
 const harness = `
 let state = { list1:[], order:[], sort:"order", yw:false, last:{} };
+let sortDir = 1;
 let quotes = {};
 const AUTO = { items:{} };
 const JIUCAI = { items:{} };
@@ -24,7 +25,7 @@ const TRIGGER = 5, NEAR = 10;
 function num(v){ if(v===null||v===undefined||v==="") return null;
                  const n=+v; return Number.isFinite(n)?n:null; }
 function txCode(c){ return c; }
-function save(){} function render(){} function scheduleCloudPush(){}
+function save(){} function render(){} function updateFilters1(){} function scheduleCloudPush(){}
 function proxyUsable(){ return false; }
 ${slice("function effPct", "function chgOf")}
 ${slice("function chgOf", "/* ---------- 计算")}

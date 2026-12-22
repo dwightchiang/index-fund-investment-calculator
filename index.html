@@ -618,7 +618,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b22-2214";
+const BUILD_ID = "b22-2215";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -713,6 +713,8 @@ let state = load();
 try{ __lastSavedJSON = localStorage.getItem(KEY); }catch(e){}
 let quotes = {};
 let autoOn = true, onlyHit = false, onlyTodo = false, fillMode = false, prevAuto = true, prevSort = "order", monFilter = "all", tab = "s1";
+/* ★ 2026-12-22：点列头排序的方向（1 = 小到大，-1 = 大到小）；只存在内存里，刷新页面回默认 */
+let sortDir = 1;
 /* 填表模式下「只看待填」的行快照：填完的行不会立刻消失，避免列表跳动 */
 let todoSnapshot = null;
 const openPanels = new Set();   // ⚙ 展开的面板，重绘后保持打开
@@ -4914,6 +4916,21 @@ function applyOrderMigration(){
    切回「自定义顺序」也回不来。 */
 function applySort(key){
   state.sort=key;
+  sortDir=1;                      // 换排序方式时默认「从小到大」
+  save(); render(); updateFilters1();
+}
+/* ★ 2026-12-22（用户截图建议）：点「名称 / 分位 / 涨跌幅 / 定投金额」列头排序 ——
+   点一次从小到大，再点一次大到小，第三次回到自定义顺序。
+   只改显示顺序（state.order 永远不动），行情刷新也不会改变这个选择。
+   刷新页面回默认自定义排序（startup 里强制 state.sort="order"）。 */
+function sortByColumn(col){
+  const cur = state.sort || "order";
+  if(cur === col){
+    if(sortDir === 1){ sortDir = -1; }
+    else { state.sort = "order"; sortDir = 1; }
+  }else{
+    state.sort = col; sortDir = 1;
+  }
   save(); render();
 }
 /* 一行的「涨跌%」：普通行取当日涨跌，纳指100(jc20) 行取盘后涨跌。
@@ -4933,8 +4950,9 @@ function viewOrder(){
   ensureOrder();
   const arr=state.order.map(c=>state.list1.find(x=>x.code===c)).filter(Boolean);
   const key=state.sort||"order";
+  const dir=sortDir<0?-1:1;
   if(key==="order") return arr;
-  if(key==="name") return arr.slice().sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"zh"));
+  if(key==="name") return arr.slice().sort((a,b)=>dir*String(a.name||"").localeCompare(String(b.name||""),"zh"));
   // 其它排序都要算一次金额/分位；任何一行算炸都不能连累整体顺序
   const rows=arr.map(it=>{
     let r=null;
@@ -4942,17 +4960,20 @@ function viewOrder(){
     return {it, r};
   });
   const pair=new Map(rows.map(p=>[p.it.code,p]));
-  const big=1e9;
   const keyOf={
-    pctile:p=>{ const v=p.r?p.r.min:null; return (v===null||v===undefined)?big:v; },
-    pct:   p=>{ const v=rowPctOf(p.it,p.r); return v===null?big:v; },  // 跌得多在前
-    amt:   p=>{ const v=p.r?p.r.amount:0; return -(isFinite(v)?v:0); }, // 金额大在前
+    pctile:p=>{ const v=p.r?p.r.min:null; return (v===null||v===undefined)?null:v; },
+    pct:   p=>{ const v=rowPctOf(p.it,p.r); return v===null?null:v; },
+    amt:   p=>{ const v=p.r?p.r.amount:null; return (v===null||v===undefined||!isFinite(v))?null:v; },
   };
   const f=keyOf[key]||keyOf.pctile;
   return arr.slice().sort((a,b)=>{
     const x=f(pair.get(a.code)), y=f(pair.get(b.code));
-    if(x===y) return 0;                       // 相等时保持自定义顺序（sort 在 V8 是稳定的）
-    return (x<y?-1:1);                        // 不用 x-y：big 相减不会错，但字符串比较更安全
+    // 没值（待填/无行情）的永远沉底，不随方向翻转
+    if(x===null && y===null) return 0;
+    if(x===null) return 1;
+    if(y===null) return -1;
+    if(x===y) return 0;
+    return dir*(x<y?-1:1);
   });
 }
 /* 手动调序：⚙ 面板里的置顶/上移/下移/移到底部（顺序也可在填表模式拖动） */
@@ -5462,12 +5483,23 @@ function renderSec1(){
       <span style="font-size:11px;color:var(--dim)">${note}</span>
     </div>`;
 
-  let html1 = aRows.map(rowHtml).join("");
+  /* ★ 2026-12-22：可点击的列头（名称 / 分位 / 涨跌幅 / 定投金额）—— 和行用同一套 grid 模板对齐 */
+  const curSort = state.sort || "order";
+  const arrow = col => curSort===col ? (sortDir<0 ? " ↓" : " ↑") : "";
+  const colBtn = (col,label,extra) => `<span data-sortcol="${col}" title="点一下从小到大，再点一下大到小，第三次回自定义顺序" style="cursor:pointer;user-select:none;color:${curSort===col?"var(--fg)":"var(--dim)"};${extra||""}">${label}${arrow(col)}</span>`;
+  const header = `<div class="sortHeader grid" style="padding:4px 10px 2px;font-size:11.5px;align-items:center;gap:6px">
+      ${colBtn("name","名称")}
+      ${colBtn("pctile","分位","text-align:center")}
+      ${colBtn("pct","涨跌幅","text-align:center")}
+      ${colBtn("amt","定投金额","text-align:right")}
+      <span></span>
+    </div>`;
+  let html1 = header + aRows.map(rowHtml).join("");
   if(osRows.length){
     const note = osSum.n
       ? `${osRows.length} 支 · 触发 ${osSum.n} 个 ¥${osSum.hitSum}`
       : `${osRows.length} 支 · 今日无触发`;
-    html1 += sectionHead("境外指数", note) + osRows.map(rowHtml).join("");
+    html1 += sectionHead("境外指数", note) + header + osRows.map(rowHtml).join("");
   }
   box.innerHTML = html1;
 }
@@ -5839,6 +5871,9 @@ function switchTab(t){
 document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]");
   if(tb){ switchTab(tb.dataset.tab); return; }
+  /* ★ 2026-12-22：列头点击排序（名称/分位/涨跌幅/定投金额） */
+  const sc=e.target.closest("[data-sortcol]");
+  if(sc){ sortByColumn(sc.dataset.sortcol); return; }
   /* 往日快照的按钮：
        store → 把今天每个指数的金额存成基准（明天用来对比）
        clear → 清除基准 */
@@ -10129,7 +10164,8 @@ async function backfillNames(){
 }
 
 /* ---------- 启动 ---------- */
-if(!state.sort) state.sort="order";
+/* ★ 2026-12-22（用户）：默认自定义排序，刷新页面就回到自定义排序；排序只在本次打开页面内有效 */
+state.sort="order"; sortDir=1;
 ensureOrder();
 applyOrderMigration();
 cleanupSeed9Rows();

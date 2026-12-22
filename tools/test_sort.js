@@ -10,6 +10,7 @@ function slice(from, to) {
 
 const harness = `
 let state = { list1: [], order: [], sort: "order" };
+let sortDir = 1;
 let quotes = {};
 const AUTO = { items: {} };
 const DANJUAN = { items:{} };
@@ -18,6 +19,7 @@ function num(v){ if(v===null||v===undefined||v==="") return null; const n=+v; re
 function txCode(c){ return c; }
 function save(){}
 function render(){}
+function updateFilters1(){}
 function scheduleCloudPush(){}
 const TRIGGER = 5, NEAR = 10;
 ${slice("function effPct", "function remember")}
@@ -25,10 +27,11 @@ ${slice("function chgOf", "/* ---------- 计算")}
 ${slice("function calcRow", "function coefOf")}
 ${slice("function ensureOrder", "function orderMove")}
 module.exports = {
-  applySort, viewOrder, ensureOrder,
+  applySort, viewOrder, ensureOrder, sortByColumn,
   getState: () => state,
+  getDir: () => sortDir,
   set: (list, q) => { state.list1 = list; state.order = list.map(x=>x.code);
-                      quotes = q||{}; state.sort="order"; },
+                      quotes = q||{}; state.sort="order"; sortDir=1; },
 };
 `;
 
@@ -77,6 +80,27 @@ const byAmt = m.viewOrder().map(x=>x.code);
 m.applySort("order");
 check("金额排序后切回自定义 → 原样恢复", m.viewOrder().map(x=>x.code), ["C3","C1","C2"]);
 check("金额排序确实变了（说明排序生效）", byAmt.join() !== "C3,C1,C2", true);
+
+// ★ 2026-12-22：列头点击排序 —— 点一次从小到大，再点一次大到小，第三次回自定义
+m.set(list, q);
+m.getState().order = ["C3", "C1", "C2"];
+m.sortByColumn("pctile");
+check("列头第一次点分位：小到大", m.viewOrder().map(x=>x.code), ["C2","C1","C3"]);
+check("列头第一次点分位：方向=1", m.getDir(), 1);
+m.sortByColumn("pctile");
+check("列头第二次点分位：大到小", m.viewOrder().map(x=>x.code), ["C3","C1","C2"]);
+check("列头第二次点分位：方向=-1", m.getDir(), -1);
+m.sortByColumn("pctile");
+check("列头第三次点分位：回自定义顺序", m.viewOrder().map(x=>x.code), ["C3","C1","C2"]);
+check("第三次后 state.sort=order", m.getState().sort, "order");
+m.sortByColumn("name");
+check("列头第一次点名称：从小到大（丙 甲 乙? 拼音 A→Z：甲jia 乙yi 丙bing → 丙 甲 乙）", m.viewOrder().map(x=>x.name), ["丙","甲","乙"]);
+m.sortByColumn("name");
+check("列头第二次点名称：从大到小", m.viewOrder().map(x=>x.name), ["乙","甲","丙"]);
+m.sortByColumn("amt");
+check("列头第一次点金额：从小到大（负数在前）", m.viewOrder().map(x=>x.code), ["C1","C3","C2"]);
+m.sortByColumn("amt");
+check("列头第二次点金额：从大到小", m.viewOrder().map(x=>x.code), ["C2","C3","C1"]);
 
 console.log(bad ? `\n${bad} 项不符合预期` : "\n全部通过");
 process.exit(bad ? 1 : 0);
