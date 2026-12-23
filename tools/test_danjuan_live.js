@@ -3,6 +3,7 @@
 const fs = require("fs");
 const html = fs.readFileSync("index.html", "utf8");
 const wkj = fs.readFileSync("tools/worker.js", "utf8");
+const serve = fs.readFileSync("tools/serve.py", "utf8");
 
 let bad = 0, pass = 0;
 const ok = (n, c, e) => { c ? pass++ : bad++;
@@ -40,6 +41,20 @@ ok("★ loadDanjuan 里判断 needLive", html.includes("const needLive = (()=>{"
 ok("★ 过期时自动 pullDanjuanNow(true)", /needLive && !state\._djdLiveTried[\s\S]{0,200}pullDanjuanNow\(true\)/.test(html));
 ok("★ 每次会话只试一次", html.includes("state._djdLiveTried = Date.now()"));
 ok("★ 静默模式不弹窗", /if\(!silent\) alert/.test(html));
+
+// ============ ③b 第二次拉取真的会去雪球拿新值（2026-12-23） ============
+console.log("\n--- ③b 第二次拉取（11:40）真的去雪球拿新值 ---");
+ok("★ 两个时刻对齐 Actions：09:05 / 11:40",
+   html.includes("const JC_DAILY_TIMES = [905, 1140];"));
+ok("★ 本地 serve.py 的 /api/danjuan 优先", html.includes('"/api/danjuan?code="'));
+ok("★ serve.py 提供 /api/danjuan 端点",
+   serve.includes('"/api/danjuan"') && serve.includes("def _api_danjuan"));
+ok("★ serve.py 复用 fetch_danjuan_ndx.build_item",
+   /fetch_danjuan_ndx\.py[\s\S]{0,200}build_item/.test(serve));
+ok("★ 文件过期时 pullJiucaiDaily 调 pullDanjuanNow 拉实时值",
+   /async function pullJiucaiDaily[\s\S]{0,1500}pullDanjuanNow\(true\)/.test(html));
+ok("★ 实时通道不通时派发 Actions（workflow_dispatch）",
+   html.includes("actions/workflows/update-danjuan.yml/dispatches"));
 
 // ============ ④ 复制按钮按排序 ============
 console.log("\n--- ④ 复制按当前排序 ---");

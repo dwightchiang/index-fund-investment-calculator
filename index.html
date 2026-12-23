@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b23-1246";
+const BUILD_ID = "b23-1440";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -3787,6 +3787,7 @@ async function loadJiucai(force){
    雪球日更，所以 NDX 的 PE / PE百分位 优先用它，公式不变。 */
 const DJD_CACHE = "dca-danjuan-cache";
 let DJDFileAt = 0;
+let DJ_DAILY_PULLING = false;   // pullJiucaiDaily 正在拉实时值时，loadDanjuan 不再重复排一次
 async function loadDanjuan(force){
   // ① 本地缓存顶着（秒开）
   if(!force){
@@ -3827,7 +3828,7 @@ async function loadDanjuan(force){
     if(typeof isJcFresh === "function") return !isJcFresh({code:"NDX"});
     return false;
   })();
-  if(needLive && !state._djdLiveTried){
+  if(needLive && !state._djdLiveTried && !DJ_DAILY_PULLING){
     state._djdLiveTried = Date.now();                     // 每次会话只试一次
     setTimeout(()=>{ pullDanjuanNow(true); }, 1200);
   }
@@ -9317,9 +9318,20 @@ $("#btnReload").onclick=async ()=>{ const ok=await loadPercentiles(true); render
      纳指100 就一直显示输入框。
    所以给一个「手动/自动」都能用的即时通道。 */
 async function fetchDanjuanLive(code){
+  const c = encodeURIComponent(code||"NDX");
+  /* ★ 2026-12-23：本机 serve.py 新增 /api/danjuan（Python 直连雪球，同源无 CORS）→ 最稳，优先走它 */
+  if(isLocalHost() && API_OK){
+    try{
+      const r = await fetchWithTimeout("/api/danjuan?code=" + c, 20000);
+      if(r.ok){
+        const j = await r.json();
+        if(j && j.ok) return j;
+      }
+    }catch(e){ /* 本地代理没起来 → 走 Worker */ }
+  }
   const base = proxyBase();
   if(!base) throw new Error("还没配置代理地址（设置页填 Worker 地址）");
-  const r = await fetchWithTimeout(base + "/danjuan?code=" + encodeURIComponent(code||"NDX"), 20000);
+  const r = await fetchWithTimeout(base + "/danjuan?code=" + c, 20000);
   if(!r.ok) throw new Error("HTTP " + r.status);
   const j = await r.json();
   if(!j || !j.ok) throw new Error((j && j.error) || "雪球没返回数据");
@@ -10491,19 +10503,30 @@ setInterval(async ()=>{
      反而把当天唯一一次机会浪费掉。用户要的是「每天一次」，就严格一天一次。
      手动刷新（⚙ 里的「重新拉分位」/ 顶部刷新）仍可随时强制拉。 */
 const JC_DAILY_KEY = "dca-jc-daily-pull";
-/* ★ 2026-12-11 用户建议：「交易日 9 点和 11 点拉取」
-   改成**两个时间点**各拉一次：
-     09:00 —— 开盘前把当天要用的数据备好
-     11:00 —— 雪球通常上午更新，再拉一次拿到更新的值
-   每次拉完把「已拉的时刻」记下来，同一个时间点当天只拉一次。 */
-/* ★ 2026-12-15 用户要求：「每天上午 9:30、11:00 两次获取 PE 值作为参考，先观察几天」
-   两个时间点各拉一次（**北京时间**）：
-      09:30 —— 开盘后，把当天要用的数据备好
-      11:00 —— 上午再拉一次
-   同一个时间点当天只拉一次。
-   ★ 浏览器端用本机时间（即北京时间）；服务器端 GitHub Actions 用 cron(UTC)，
-     见 update-danjuan.yml：30 1 = 北京 09:30，0 3 = 北京 11:00。 */
-const JC_DAILY_TIMES = [930, 1100];
+/* ★ 2026-12-21 起统一为两个时间点（北京时间），与 Actions 的 update-danjuan.yml 对齐：
+      09:05 —— 第一次；这时雪球通常还没更新，拿到的可能是前一交易日的旧值
+      11:40 —— 第二次；雪球一般 09:30 后更新，这次必须拿到新的前一交易日数据
+   同一个时间点当天只处理一次。 */
+const JC_DAILY_TIMES = [905, 1140];
+/* ★ 2026-12-23：GitHub Actions 的定时经常被推迟几小时甚至当天不跑
+   （12-23 两个时刻都没触发，文件一直停在 12-22 的 12-21 数据）。
+   页面等不到新文件、实时通道又不通时，用云端 token 立刻派发一次 workflow_dispatch。 */
+async function triggerDanjuanWorkflow(){
+  const tk = (typeof cloudToken === "function") ? cloudToken() : "";
+  if(!tk) return false;
+  try{
+    const repo = (typeof publicRepo === "function") ? publicRepo() : "";
+    if(!repo) return false;
+    const r = await fetchWithTimeout(
+      `https://api.github.com/repos/${repo}/actions/workflows/update-danjuan.yml/dispatches`,
+      15000,
+      { method:"POST",
+        headers:{ "Authorization":"Bearer "+tk, "Accept":"application/vnd.github+json",
+                  "Content-Type":"application/json" },
+        body: JSON.stringify({ ref:"main" }) });
+    return r.ok;
+  }catch(e){ return false; }
+}
 async function pullJiucaiDaily(force){
   const bj = bjNow();
   const dow = bj.getDay();                       // 0=周日 6=周六
@@ -10517,15 +10540,26 @@ async function pullJiucaiDaily(force){
   try{ last = localStorage.getItem(JC_DAILY_KEY)||""; }catch(e){}
   if(!force && last === `${ymd}-${slot}`) return false;   // 这个时刻已拉过 → 不再拉
 
+  DJ_DAILY_PULLING = true;
   try{
-    await loadDanjuan(true);                   // 强制重读 data/danjuan.json
-    localStorage.setItem(JC_DAILY_KEY, `${ymd}-${slot}`);   // 记「今天这个时刻已拉」
+    await loadDanjuan(true);                   // ① 先重读仓库里的 data/danjuan.json（Actions 写的）
+    let fresh = isJcFresh({code:"NDX"});
+    let liveOk = false;
+    if(!fresh){
+      /* ② 文件还是旧日期（9:05 第一次雪球常常还没更新、Actions 也会延迟几小时）
+            → 直接去雪球拉实时值，不再只是把旧文件再读一遍 */
+      liveOk = await pullDanjuanNow(true);
+      fresh = liveOk && isJcFresh({code:"NDX"});
+    }
+    if(!fresh && !liveOk) await triggerDanjuanWorkflow();   // ③ 实时通道也不通 → 立刻派发 Actions 去写文件
+    localStorage.setItem(JC_DAILY_KEY, `${ymd}-${slot}`);   // 记「这个时刻已处理」
     state.jcPulledAt = Date.now();
     save(); render();
     const got = JC_ROWS.map(r=>`${r.name}=${jiucaiDate({code:r.code,jc:r.jc})||"?"}`).join(", ");
-    console.log(`[雪球] ${ymd} ${slot} 拉取完成：${got}`);
+    console.log(`[雪球] ${ymd} ${slot} 拉取完成：${got}${fresh?"":"（还不是前一交易日）"}`);
     return true;
   }catch(e){ return false; }
+  finally{ DJ_DAILY_PULLING = false; }
 }
 /* 每分钟检查一次：到了 9 点 / 11 点且那个时刻还没拉过 → 拉一次 */
 setInterval(()=>{ pullJiucaiDaily(false); }, 60*1000);

@@ -331,8 +331,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return
         if self.path.startswith("/api/ping"):
-            self._json({"ok": True, "v": "2026-11-23a", "quote": "/api/quote?code=399997",
-                        "batch": "/api/quotes?codes=399997,931139", "qiv": "/api/qiv"})
+            self._json({"ok": True, "v": "2026-12-23a", "quote": "/api/quote?code=399997",
+                        "batch": "/api/quotes?codes=399997,931139", "qiv": "/api/qiv",
+                        "danjuan": "/api/danjuan?code=NDX"})
             return
         if self.path.startswith("/api/qiv"):
             self._api_qiv()
@@ -342,6 +343,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path.startswith("/api/quote"):
             self._api_quote()
+            return
+        if self.path.startswith("/api/danjuan"):
+            self._api_danjuan()
             return
         super().do_GET()
 
@@ -415,6 +419,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         got["code"] = code
         self._json(got, 200)
+
+    def _api_danjuan(self):
+        """雪球（蛋卷）纳指100 估值：/api/danjuan?code=NDX
+
+        雪球接口没有 CORS 头，浏览器不能直连 → 本机 Python 代取。
+        解析复用 tools/fetch_danjuan_ndx.py 的 build_item（和 Actions 同一套）。
+        """
+        q = parse_qs(urlparse(self.path).query)
+        code = ((q.get("code") or ["NDX"])[0] or "NDX").strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{2,10}", code):
+            self._json({"ok": False, "error": "bad-code", "code": code}, 400)
+            return
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "fetch_danjuan_ndx", HERE / "fetch_danjuan_ndx.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            it = mod.build_item(code)
+            self._json({
+                "ok": True, "code": code, "name": it.get("name") or code,
+                "pe": it.get("pe"), "pb": it.get("pb"),
+                "pe_pct": it.get("pe_pct"), "pb_pct": it.get("pb_pct"),
+                "date": it.get("date") or "",
+            })
+        except Exception as e:
+            self._json({"ok": False, "error": str(e), "code": code}, 502)
 
     def _json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
