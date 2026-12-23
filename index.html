@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b23-2222";
+const BUILD_ID = "b23-1246";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2340,21 +2340,21 @@ function markPctTime(){ setTimeLabels(); }
 /* 顶部显示「韭圈儿分位拿到了哪一天」——让"是否已获取到前一交易日的分位"一眼可见 */
 function markJcTime(){
   const el=$("#jcTime"); if(!el) return;
-  /* ★ 2026-12-11：纳指100 的分位可能来自**雪球**（日更，优先）或韭圈儿。
-     这里显示「实际用的是哪个源 + 哪一天」，方便核对。 */
+  /* 纳指100 的分位来自雪球（DANJUAN）。这里显示「数据日期」。
+     ★ 2026-12-23：原来用 isDanjuanFresh 判断「已是前一交易日」，
+     但那个函数只校验 PE 是否存在、恒为 true —— 旧日期也会标 ✓。
+     改用 isJcFresh 真正比较日期。 */
   const rows=JC_ROWS.map(r=>{
     const dj=(DANJUAN.items||{})[r.code];
-    const useDj = dj && dj.date && (typeof isDanjuanFresh==="function") && isDanjuanFresh({code:r.code,jc:r.jc});
-    if(useDj){
+    if(dj && dj.date){
       const pct = (dj.pe_pct!==undefined) ? ` ${dj.pe_pct}%` : "";
       return `${r.name} 雪球 ${dj.date}${pct}`;
     }
-    const d=jiucaiDate({ code:r.code, jc:r.jc });
-    return d ? `${r.name} 韭圈儿 ${d}` : `${r.name} —`;
+    return `${r.name} —`;
   });
   const okAll=JC_ROWS.every(r=>{
     const dj=(DANJUAN.items||{})[r.code];
-    if(dj && dj.date && (typeof isDanjuanFresh==="function") && isDanjuanFresh({code:r.code,jc:r.jc})) return true;
+    if(dj && dj.date && typeof isJcFresh==="function") return isJcFresh({code:r.code,jc:r.jc});
     const d=jiucaiDate({code:r.code,jc:r.jc});
     return d && isJcFresh({code:r.code,jc:r.jc});
   });
@@ -3822,7 +3822,9 @@ async function loadDanjuan(force){
   const needLive = (()=>{
     const it = (DANJUAN.items||{}).NDX;
     if(!it || !it.date) return true;                       // 完全没有 → 拉
-    if(typeof isDanjuanFresh === "function") return !isDanjuanFresh({code:"NDX"});
+    /* ★ 2026-12-23：原来用 isDanjuanFresh（PE 有值就算新鲜，恒为 true），
+       文件停在旧日期时永远不会去拉实时值。改成按「是否已到前一交易日」判断。 */
+    if(typeof isJcFresh === "function") return !isJcFresh({code:"NDX"});
     return false;
   })();
   if(needLive && !state._djdLiveTried){
@@ -4521,11 +4523,13 @@ function amtView(r){
   if(v<0) return { txt:"-¥"+Math.abs(v), cls:"neg" };
   return { txt:"¥"+v, cls: r.tag==="near" ? "near" : "" };
 }
-/* 韭圈儿行的徽标：显示来源和日期，不判「过期」（它自己每天更新） */
+/* 韭圈儿行的徽标：显示来源和日期（纳指100 现已改用雪球；日期还没到前一交易日时标黄「!」，但值仍然显示） */
 function jcBadge(it){
   const d=jiucaiDate(it);
-  if(!d) return `<span class="fb fb-none" title="韭圈儿暂无数据">?</span>`;
-  return `<span class="fb fb-ok" title="韭圈儿 ${d} · 十年分位">✓</span>`;
+  if(!d) return `<span class="fb fb-none" title="雪球暂无分位数据">?</span>`;
+  if(typeof isJcFresh==="function" && !isJcFresh(it))
+    return `<span class="fb fb-stale" title="雪球 ${d} · 近十年分位（还没更新到前一交易日，仍显示该值）">!</span>`;
+  return `<span class="fb fb-ok" title="雪球 ${d} · 近十年分位">✓</span>`;
 }
 /* 行情日期 → "YYYY-MM-DD"（不是今天则加「（上一交易日）」）
    ★ 输入可能是 "20261204"、"2026-12-04"、"2026/12/04 16:08:34" 等，
@@ -5282,9 +5286,12 @@ function renderSec1(){
     const jcD=jiucaiDate(it);
     const bfwD=bfwDate(it);
     // 分位那一格：
-    //   · jc 行（纳斯达克100）：数据要「已更新到前一交易日」才用文字显示，否则退回输入框
-    //   · bfw 行（恒生科技）：拿到 min_pct 就直接文字显示（不做交易日校验，
-    //     因为 Action 每个交易日 09:00 就更新，数据本身就是当天要用的那份）
+    //   · jc 行（纳斯达克100）：★ 2026-12-23 用户反馈「纳指100的百分位还是没有获取到」。
+    //     原来要求「已更新到前一交易日」才显示文字，否则退回输入框只留「分位(旧xx)」。
+    //     但雪球通常要北京时间 09:30 后才更新前一交易日的数据，Actions 也可能延迟，
+    //     这期间用户看到的就是「没获取到」。现在和 PE 一样「拿到就用」：
+    //     有 pe_pct 就直接显示数值，日期没跟上时只用琥珀色标记提示（不再藏起来）。
+    //   · bfw 行（恒生科技）：拿到分位就直接文字显示（容忍周更）
     //   · 其它行：只有手填值，永远显示输入框
     const autoPct = jc ? fmtAutoPct(it)
                    : bfw ? bfwMinTxt(it)
@@ -5292,10 +5299,10 @@ function renderSec1(){
     const jcFresh = jc && isJcFresh(it);
     const bfwOk   = bfw && bfwFresh(bfwRaw(it));
     const hasAuto = autoPct !== "" && (it.min===undefined || it.min==="")
-                    && (jc ? jcFresh : bfw ? bfwOk : false);
+                    && (jc ? true : bfw ? bfwOk : false);
     const autoDate = jc && jcD ? jcD.slice(5) : (bfw && bfwD ? bfwD.slice(5) : "");
     const pctCell = hasAuto
-      ? `<div class="chg flat pcttxt" title="${autoDate} 数据（点一下可手填覆盖）" data-editmin="${it.id}">${autoPct}%</div>`
+      ? `<div class="chg flat pcttxt" title="${autoDate} 数据${jc&&!jcFresh?"（还没更新到前一交易日，先显示这份）":""}（点一下可手填覆盖）" data-editmin="${it.id}">${autoPct}%</div>`
       : `<input inputmode="decimal" data-k="min" data-id="${it.id}" value="${it.min??""}"
                placeholder="${autoPct?"分位(旧"+autoDate+")":"分位"}">`;
     /* ★ 2026-12-14：分位来源的说明要能区分「手填」和「CSV 导入」 */
@@ -5307,7 +5314,7 @@ function renderSec1(){
       <div class="grid">
         <div class="nmcell">
           <div class="nmrow"><span class="nm2">${it.name}</span>${jc?(hasAuto?jcBadge(it):`<span class="fb ${autoPct?"fb-stale":"fb-none"}" title="${autoPct?"数据还是 "+autoDate+" 的，没更新到前一交易日":"没获取到前一交易日的分位"}">?</span>`):pctBadge(it)}</div>
-          <span class="code2">${it.code}${autoDate?(jc?` · <span style="color:var(--green)">前一交易日 ${autoDate}</span>`:` · ${autoDate}`):""}${(!q&&!jc)?` · <span style="color:#f87171" data-diag="${it.code}">重试</span>`:""}</span>
+          <span class="code2">${it.code}${autoDate?(jc?` · <span style="color:${jcFresh?'var(--green)':'var(--amber)'}">${jcFresh?'前一交易日 ':'数据 '}${autoDate}</span>`:` · ${autoDate}`):""}${(!q&&!jc)?` · <span style="color:#f87171" data-diag="${it.code}">重试</span>`:""}</span>
         </div>
         ${pctCell}
         ${chgCell}

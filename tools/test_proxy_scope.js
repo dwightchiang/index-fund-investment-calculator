@@ -122,8 +122,15 @@ if (ndx) {
 console.log("\n--- ④ 前端过期判定 ---");
 ok("★ 有 isJcFresh", html.includes("function isJcFresh"));
 ok("★ 有 jcExpectedDate（算期望交易日）", html.includes("function jcExpectedDate"));
-ok("★ 过期时退回输入框（hasAuto 要求 jcFresh）",
-   /const hasAuto = autoPct !== "" && \(it\.min===undefined \|\| it\.min===""\)\s*\n?\s*&& \(jc \? jcFresh/.test(html));
+/* ★ 2026-12-23：用户反馈「纳指100的百分位还是没有获取到」。
+   雪球数据通常早上 9:30 后才更新、Actions 也会延迟，不能再拿 jcFresh 把已有的分位藏进输入框。
+   现在和 PE 一样「拿到就用」：有 pe_pct 就显示，日期只做提示（jcBadge / 颜色）。 */
+ok("★ 已有分位就显示（hasAuto 不再要求 jcFresh）",
+   /const hasAuto = autoPct !== "" && \(it\.min===undefined \|\| it\.min===""\)\s*\n?\s*&& \(jc \? true : bfw/.test(html));
+ok("★ 过期只标黄、不隐藏（jcBadge 标 fb-stale）",
+   /function jcBadge\(it\)\{[\s\S]{0,400}fb-stale/.test(html));
+ok("★ needLive 真正比较前置交易日（不再用恒真的 isDanjuanFresh）",
+   /if\(typeof isJcFresh === "function"\) return !isJcFresh\(\{code:"NDX"\}\);/.test(html));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
 process.exit(bad ? 1 : 0);
