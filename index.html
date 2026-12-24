@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b24-1415";
+const BUILD_ID = "b24-1755";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2479,6 +2479,33 @@ const FRESH_MAX_MS = {
   HK: 20 * 60 * 1000,
   US: 20 * 60 * 1000,
 };
+/* ★★★ 2026-12-24（用户）：交易所节假日 / 半日市登记表。
+   实测 12-24（平安夜）港股半日市 —— 只有上午场 09:30-12:00，下午休市；
+   页面原来按平常日把下午当交易时段，一直要求「20 分钟内的新鲜行情」，
+   数据源冻结在 11:59:59 → 恒生科技整个下午都是输入框。
+   格式：{ "YYYY-MM-DD": { HK:[时段]|[], US:[...], A:[...] } }
+     · 值为时段数组（分钟）—— 登记了就【替代】MARKET_HOURS 里该市场当天的时段；
+       [] = 该市场当天全天休市；没登记的市场按平常日照常交易。
+     · 美股按北京日历登记：ET 提前 13:00 收 = 北京次日凌晨 02:00 收，
+       所以跨两条登记（当晚正常；次日凌晨只到 [0,120]；再次日凌晨属 ET 假日 → []）。
+   已核实（GovHK 假期表 + tradinghours.com + NYSE 官网）：
+     12-24 港半日市/美股提前收 · 12-25 港美全休（A 股照常）· 12-28 照常
+     · 12-31 港半日市（A股/美股照常）· 2027-01-01 港/A 全休（美股上午场属 ET12-31 全日）。 */
+const MKT_HOLIDAYS = {
+  "2026-12-24": { HK: [[570, 720]] },               // 平安夜：港股只开上午
+  "2026-12-25": { HK: [], US: [[0, 120]] },         // 圣诞：港全休；美股凌晨场 ET12-24 提前 02:00(北京) 收
+  "2026-12-26": { US: [] },                         // 北京周六凌晨那场属 ET 圣诞 → 休
+  "2026-12-31": { HK: [[570, 720]] },               // 新年前夕：港股只开上午（A股/美股照常）
+  "2027-01-01": { HK: [], A: [], US: [[0, 360]] },  // 元旦：港/A 全休；美股上午场属 ET12-31 全日照常
+  "2027-01-02": { US: [] },                         // 北京周六凌晨那场属 ET 元旦 → 休
+};
+/* 某市场某天的有效交易时段（分钟）；没登记 → null（按平常日 MARKET_HOURS）。 */
+function mktSessionsOf(mkt, d){
+  const p = x => String(x).padStart(2, "0");
+  const hol = MKT_HOLIDAYS[`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`];
+  if(hol && Object.prototype.hasOwnProperty.call(hol, mkt)) return hol[mkt];
+  return null;
+}
 
 /* ==========================================================================
    定投窗口的两种判定模式（2026-12-10 用户设计）
@@ -2615,7 +2642,11 @@ function marketOpenedTodayAt(code, now){
   const hm = t.getHours()*60 + t.getMinutes();
   const wd = t.getDay();
   if(mk === "A" || mk === "HK"){
-    return wd>=1 && wd<=5 && hm >= 570;         // 09:30 之后
+    if(wd===0 || wd===6) return false;
+    /* ★ 2026-12-24：节假日/半日市 —— 登记日按表判断（[] = 全天休市 → 今天没开过盘） */
+    const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf(mk, t) : null;
+    if(hol) return hol.length > 0 && hm >= hol[0][0];
+    return hm >= 570;                           // 09:30 之后
   }
   if(mk === "US"){
     if(hm >= 1290) return wd>=1 && wd<=5;       // 21:30 之后
@@ -2708,8 +2739,12 @@ function tradingAgeMs(stamp, now, mkt){
   const day = new Date(stamp); day.setHours(0, 0, 0, 0);
   const last = new Date(now);  last.setHours(0, 0, 0, 0);
   while(day <= last){
+    /* ★ 2026-12-24：节假日/半日市 —— 登记日用表里的时段（[] = 休市日不计龄） */
+    const hol = mktSessionsOf(mkt, day);
+    const dayHours = hol !== null ? hol : hours;
+    if(!dayHours.length){ day.setDate(day.getDate() + 1); continue; }
     const wd = day.getDay();
-    for(const [a, b] of hours){
+    for(const [a, b] of dayHours){
       let open = false;
       if(mkt === "A" || mkt === "HK") open = wd >= 1 && wd <= 5;
       else if(mkt === "US") open = (a >= 1290) ? (wd >= 1 && wd <= 5) : (wd >= 2 && wd <= 6);
@@ -2990,15 +3025,52 @@ function todayYmd(){
      而页面里通用的 ymd() 返回的是 "20261206"（无横杠）。
      直接拿 ymd() 去比会永远不相等 → bfwFresh 恒为 false →
      恒生科技的分位永远显示成空输入框（这个坑真踩过）。 */
-function lastClosedTradingYmdDash(now){
+function lastClosedTradingYmdDash(now, mkt){
+  /* ★ 2026-12-24：mkt="HK" → 港交所口径（半日市 12:10 起今天算已收盘、登记 [] 的休市日跳过）；
+     其余/缺省 → 沿用旧口径（工作日 16:10 后算今天，不查假期表），老调用点行为不变。 */
+  if(mkt === "HK"){
+    const d = new Date(now || Date.now());
+    const p = x => String(x).padStart(2,"0");
+    const iso = x => `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}`;
+    const wd = d.getDay();
+    const hmM = d.getHours()*60 + d.getMinutes();
+    if(wd >= 1 && wd <= 5){
+      const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf("HK", d) : null;
+      const s = (hol !== null ? hol
+                : ((typeof MARKET_HOURS === "object" && MARKET_HOURS && MARKET_HOURS.HK) || [[570,720],[780,960]]));
+      if(s.length && hmM >= s[s.length-1][1] + 10) return iso(d);
+    }
+    const x = new Date(d); x.setDate(x.getDate()-1);
+    for(;;){
+      const w = x.getDay();
+      if(w >= 1 && w <= 5){
+        const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf("HK", x) : null;
+        if(hol === null || hol.length > 0) break;
+      }
+      x.setDate(x.getDate()-1);
+    }
+    return iso(x);
+  }
   const d = new Date(now || Date.now());
   const hm = d.getHours()*100 + d.getMinutes();
   const isWeekday = d.getDay()>=1 && d.getDay()<=5;
   const iso = x => `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
-  // 港股 16:00 收盘；过了 16:10 且是工作日 → 今天就算已收盘
-  if(isWeekday && hm >= 1610) return iso(d);
+  /* ★ 2026-12-24：A 股口径也跳过 MKT_HOLIDAYS 登记的全天休市日（如 2027-01-01 元旦）——
+     否则休市日当天「最近已收盘交易日」会错误地返回休市日当天 → 满屏输入框。
+     typeof 防御：窄切片测试沙箱可能没有 mktSessionsOf，缺了就按平常日走（行为不变）。 */
+  const isHolToday = (()=>{
+    const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf("A", d) : null;
+    return hol !== null && hol.length === 0;
+  })();
+  // 港股 16:00 收盘；过了 16:10 且是工作日且不是登记休市日 → 今天就算已收盘
+  if(isWeekday && !isHolToday && hm >= 1610) return iso(d);
   d.setDate(d.getDate()-1);
-  while(d.getDay()===0 || d.getDay()===6) d.setDate(d.getDate()-1);
+  for(;;){
+    if(d.getDay()===0 || d.getDay()===6){ d.setDate(d.getDate()-1); continue; }
+    const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf("A", d) : null;
+    if(hol === null || hol.length > 0) break;
+    d.setDate(d.getDate()-1);
+  }
   return iso(d);
 }
 /* 这份 baifenwei 数据够不够新 */
@@ -3027,7 +3099,7 @@ function bfwFresh(item, now){
      10 天既能正常用，又能拦住明显失效的数据。 */
   const d = norm(item.date);
   if(!d) return false;
-  const today = norm(lastClosedTradingYmdDash(now));
+  const today = norm(lastClosedTradingYmdDash(now, "HK"));   // ★ HSTECH 按港交所口径（半日市/假期）
   const toMs = s => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     return m ? Date.UTC(+m[1], +m[2]-1, +m[3]) : NaN;
@@ -3264,7 +3336,7 @@ function hasQuote(it){
     const want = marketOpenedTodayAt(it.code)
       ? (()=>{ const t=new Date(),p=x=>String(x).padStart(2,"0");
                return `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`; })()
-      : lastClosedTradingYmdDash().replace(/-/g,"");
+      : lastClosedTradingYmdDash(null, (typeof marketOf === "function") ? marketOf(it.code) : "A").replace(/-/g,"");
     if(d8.length === 8){
       if(d8 !== want) return false;
     }else if(marketOpenedTodayAt(it.code)){
@@ -3298,7 +3370,7 @@ function chgOf(it){
     const today8 = `${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
     if(d === today8) return true;
     const closed8 = (typeof lastClosedTradingYmdDash === "function")
-      ? lastClosedTradingYmdDash().replace(/-/g,"") : "";
+      ? lastClosedTradingYmdDash(null, (typeof marketOf === "function") ? marketOf(it.code) : "A").replace(/-/g,"") : "";
     return !!closed8 && d === closed8;
   })();
   /* ★★★ 2026-12-21（用户要求）：**能拉到实时涨跌时，实时优先，手填让位**。
@@ -5319,6 +5391,19 @@ function renderSec1(){
           : qAge<86400 ? Math.round(qAge/3600)+"时"
           : Math.round(qAge/86400)+"天"}前</span>`
       : "";
+    /* ★ 2026-12-24（用户）：休市/半日市提醒 —— 保留最近收盘数据的同时，
+       明确标注「交易所已停止交易」。只在登记日（MKT_HOLIDAYS）显示，平常日不打扰。 */
+    const holNote = (()=>{
+      if(jc || !q) return "";
+      const hol = mktSessionsOf(marketOf(it.code), new Date());
+      if(hol === null) return "";
+      if(hol.length === 0)
+        return `<span style="font-size:10px;color:var(--amber)"> ·休市</span>`;
+      const d2 = new Date();
+      if(d2.getHours()*60 + d2.getMinutes() >= hol[hol.length-1][1])
+        return `<span style="font-size:10px;color:var(--amber)"> ·半日市已收市</span>`;
+      return "";
+    })();
     // 韭圈儿行（纳指100）那一格：
     //   · PE 阶梯算法 → 主显「校正后的 PE」，下面小字带上档位系数（×50 / ×75 …）
     //     为什么两样都要：只看 PE 不知道落哪档，只看系数又不知道 PE 走到哪了。
@@ -5343,7 +5428,7 @@ function renderSec1(){
         : (ahv!==null
           ? `<div class="cell" style="text-align:center;font-size:12px;color:var(--dim)">盘后<br><b style="color:${ahv>0?'var(--red)':ahv<0?'var(--green)':'var(--gray)'}">${ahv>=0?"+":""}${ahv.toFixed(2)}%</b></div>`
           : `<div class="cell" style="text-align:center;font-size:12px;color:var(--dim)">系数<br><b style="color:${r.coef?"var(--fg)":"var(--gray)"}">${r.coef||"0"}</b></div>`))
-      : (q ? `<div class="chg ${cls}">${pctTxt}${lagTxt}</div>`
+      : (q ? `<div class="chg ${cls}">${pctTxt}${lagTxt}${holNote}</div>`
            : `<input inputmode="decimal" data-k="mpct" data-id="${it.id}" value="${it.mpct??""}" placeholder="涨跌%">`);
     const fmtAt=v=>{ if(!v) return ""; const d=new Date(typeof v==="number"?v:String(v).slice(0,10)+"T12:00:00"); return `${d.getMonth()+1}-${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; };
     const autoD=autoYmdOf(it);
@@ -7145,9 +7230,14 @@ function marketTrading(mkt, now){
   const wd = d.getDay();                        // 0=周日 … 6=周六
   if(mkt === "A" || mkt === "HK"){
     if(wd===0 || wd===6) return false;
-    return inRange(hm, MARKET_HOURS[mkt]);
+    /* ★ 2026-12-24：节假日/半日市 —— 登记日用表里的时段（[] = 全天休市） */
+    const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf(mkt, d) : null;
+    return inRange(hm, hol !== null ? hol : MARKET_HOURS[mkt]);
   }
   if(mkt === "US"){
+    /* ★ 2026-12-24：美股提前收盘/休市按北京日历登记（见 MKT_HOLIDAYS 注释） */
+    const holUS = (typeof mktSessionsOf === "function") ? mktSessionsOf(mkt, d) : null;
+    if(holUS !== null) return holUS.length > 0 && inRange(hm, holUS);
     // 21:30-24:00 → 当天必须是周一~周五
     if(hm >= 1290){
       return wd>=1 && wd<=5;
@@ -7382,8 +7472,8 @@ async function refreshQuotes(scope, force){
     const d=new Date(), p=n=>String(n).padStart(2,"0");
     return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
   })();
-  // 最近一个「已收盘交易日」的 8 位日期（周五收盘后到周日都算周五）
-  const closedYmd8 = lastClosedTradingYmdDash().replace(/-/g,"");
+  /* ★ 2026-12-24：「最近已收盘交易日」改在 cacheOk ④ 里按每个代码的市场现算 ——
+     12-25 A 股照常而港股休市，同一个值不够用（半日市/节假日按市场区分） */
   /* ★ 每个代码属于哪个市场 —— 决定它此刻是否还在变。
        港股/美股在 A 股收盘后仍在交易，不能按 A 股时间一刀切。
        ★ 2026-12-10：改为委托 marketOf()，不再自己维护一份正则。
@@ -7395,17 +7485,8 @@ async function refreshQuotes(scope, force){
      缓存判断要用这个而不是 mktLive —— 否则 11:30 午休时
      live=false，就会认为「昨天的数据还有效」，一直不刷新今天早盘的数。 */
   const mktOpened = (c)=>{
-    const d = new Date();
-    const hm = d.getHours()*60 + d.getMinutes();
-    const wd = d.getDay();
-    const mk = mktOf(c);
-    if(mk === "A" || mk === "HK") return wd>=1 && wd<=5 && hm >= 570;
-    if(mk === "US"){
-      if(hm >= 1290) return wd>=1 && wd<=5;
-      if(hm < 360)   return wd>=2 && wd<=6;
-      return false;
-    }
-    return false;
+    /* ★ 2026-12-24：委托 marketOpenedTodayAt（含节假日/半日市表），不再本地重写一份会漏更新的逻辑 */
+    return marketOpenedTodayAt(c);
   };
   // 是否有任何市场在交易（决定整轮要不要刷新）
   const inSession0 = anyMarketTrading();
@@ -7439,7 +7520,8 @@ async function refreshQuotes(scope, force){
       if(d8) return d8 >= today8;
       return age < 2*3600*1000;
     }
-    // ④ 今天还没开盘（凌晨/周末）→ 用最近已收盘交易日的数据即可
+    // ④ 今天还没开盘（凌晨/周末/休市日）→ 用【该市场】最近已收盘交易日的数据即可
+    const closedYmd8 = lastClosedTradingYmdDash(null, mktOf(c)).replace(/-/g,"");
     if(d8) return d8 >= closedYmd8;
     return age < 2*3600*1000;
   };
@@ -8025,6 +8107,14 @@ function pctAdoptLive(){
   const adopt = arr => (arr||[]).forEach(it=>{
     const q = quotes[it.code] || {};
     if(q.err || typeof q.pct !== "number") return;
+    /* ★ 2026-12-24（用户「关键现在填入涨跌幅也没有计算」）：只有这条实时值
+       【真的会被 chgOf 采用】时才清手填 —— 判据与 chgOf 完全一致：
+       盘中（needFreshQuoteFor 为真且行情非手动录入）还要求 dcaFresh 通过。
+       否则数据源冻结（12-24 港股半日市下午停在 11:59:59 的快照）时，
+       60 秒一轮会把刚手填的涨跌删掉 → 金额永远算不出来。 */
+    if(typeof needFreshQuoteFor === "function" && typeof dcaFresh === "function"
+       && needFreshQuoteFor(it.code) && !q.manual
+       && !dcaFresh(q, null, it.code).ok) return;
     const has = String(it.mpct??"")!=="" || String(it.mpct2??"")!=="" || String(it.mpct3??"")!=="";
     if(!has) return;
     delete it.mpct; delete it.mpct2; delete it.mpct3;
