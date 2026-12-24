@@ -97,11 +97,12 @@ ok("★ 60 秒循环里先 pctAdoptLive 再 pctSweep",
 ok("★ calc2（回撤板块）也是实时优先",
    /const useLive=livePct!==null;[\s\S]{0,400}pct:\(useLive\?livePct:mPct\)/.test(html));
 
-console.log("\n--- ④ 抓取时间统一到 09:05 / 11:40，第二次只校对 ---");
+console.log("\n--- ④ 抓取时间：纳指100 11:40 / 12:50（雪球 09:32 才更新），恒生科技 09:05 / 11:40 ---");
 const dj = fs.readFileSync(".github/workflows/update-danjuan.yml", "utf8");
 const bfw = fs.readFileSync(".github/workflows/update-baifenwei.yml", "utf8");
 eq("★ 雪球纳指：只剩两档", (dj.match(/- cron:/g) || []).length, 2);
-ok("★ 雪球纳指：09:05 和 11:40", dj.includes('"5 1 * * 1-5"') && dj.includes('"40 3 * * 1-5"'));
+ok("★ 雪球纳指：11:40 和 12:50", dj.includes('"40 3 * * 1-5"') && dj.includes('"50 4 * * 1-5"'));
+ok("★ 雪球纳指：09:05 已去掉", !dj.includes('"5 1 * * 1-5"'));
 eq("★ 恒生科技：只剩两档", (bfw.match(/- cron:/g) || []).length, 2);
 ok("★ 恒生科技：09:05 和 11:40", bfw.includes('"5 1 * * 1-5"') && bfw.includes('"40 3 * * 1-5"'));
 const fd = fs.readFileSync("tools/fetch_danjuan_ndx.py", "utf8");

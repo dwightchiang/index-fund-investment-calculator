@@ -84,12 +84,13 @@ const wf = fs.readFileSync(".github/workflows/update-danjuan.yml", "utf8");
 ok("★ 有 update-danjuan.yml", !!wf);
 ok("★ 调用抓取脚本", wf.includes("python tools/fetch_danjuan_ndx.py"));
 ok("★ 提交 data/danjuan.json", wf.includes("git add data/danjuan.json"));
-/* ★ 2026-12-21（用户）：统一成 09:05 和 11:40 各一次；第二次只做校对，
+/* ★ 2026-12-24（用户）：雪球 09:05 还没更新（09:32 才发布），改为 11:40 和 12:50 各一次；第二次只做校对，
    数据没变脚本就不写文件（不留空提交），所以不需要额外备份时刻。 */
-ok("★ ★ 只有两个定时（09:05 / 11:40）",
+ok("★ ★ 只有两个定时（11:40 / 12:50）",
    (wf.match(/- cron:/g) || []).length === 2);
-ok("★ 主时刻 09:05（UTC 01:05）", wf.includes('"5 1 * * 1-5"'));
-ok("★ 校对时刻 11:40（UTC 03:40）", wf.includes('"40 3 * * 1-5"'));
+ok("★ 主时刻 11:40（UTC 03:40）", wf.includes('"40 3 * * 1-5"'));
+ok("★ 校对时刻 12:50（UTC 04:50）", wf.includes('"50 4 * * 1-5"'));
+ok("★ 不再是 09:05（那时雪球还没数据）", !wf.includes('"5 1 * * 1-5"'));
 ok("★ 说明写明了改用雪球的理由", wf.includes("滞后"));
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);

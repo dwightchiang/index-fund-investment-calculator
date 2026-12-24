@@ -43,9 +43,9 @@ ok("★ 每次会话只试一次", html.includes("state._djdLiveTried = Date.now
 ok("★ 静默模式不弹窗", /if\(!silent\) alert/.test(html));
 
 // ============ ③b 第二次拉取真的会去雪球拿新值（2026-12-23） ============
-console.log("\n--- ③b 第二次拉取（11:40）真的去雪球拿新值 ---");
-ok("★ 两个时刻对齐 Actions：09:05 / 11:40",
-   html.includes("const JC_DAILY_TIMES = [905, 1140];"));
+console.log("\n--- ③b 第二次拉取（12:50）真的去雪球拿新值 ---");
+ok("★ 两个时刻对齐 Actions：11:40 / 12:50（雪球 09:32 才更新）",
+   html.includes("const JC_DAILY_TIMES = [1140, 1250];"));
 ok("★ 本地 serve.py 的 /api/danjuan 优先", html.includes('"/api/danjuan?code="'));
 ok("★ serve.py 提供 /api/danjuan 端点",
    serve.includes('"/api/danjuan"') && serve.includes("def _api_danjuan"));

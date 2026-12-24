@@ -27,8 +27,10 @@ console.log("--- ① 指数设置里能看到「预计 / 实际」---");
 ok("★ 有 fetchInfoOf", html.includes("function fetchInfoOf("));
 ok("★ ★ 面板里渲染了数据源 / 预计拉取 / 实际",
    /数据源：\$\{fi\.src\}[\s\S]{0,200}预计拉取：\$\{fi\.plan\}[\s\S]{0,300}数据日期/.test(html));
-ok("★ 拉取计划与 workflow 一致（09:05 / 11:40）",
-   (html.match(/09:05 \/ 11:40（北京时间）/g) || []).length >= 2);
+ok("★ 纳指100 的拉取计划改为 11:40 / 12:50（与 workflow 一致）",
+   html.includes('plan:"周一~周五 11:40 / 12:50（北京时间）"'));
+ok("★ 恒生科技 的拉取计划仍为 09:05 / 11:40（与 workflow 一致）",
+   html.includes('plan:"周一~周五 09:05 / 11:40（北京时间）"'));
 
 const fiSrc = extractFn(html, "fetchInfoOf");
 let fi = null;
