@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b24-1250";
+const BUILD_ID = "b24-1415";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -2671,17 +2671,58 @@ function dcaFresh(q, now, code){
     return dcaFallbackFresh(q, t);
   }
   const limit = (FRESH_MAX_MS[mk] || DCA_WINDOW.maxAgeMs);
-  const age = t - stamp;
+  /* ★ 2026-12-24（用户实测）：年龄按「开盘时长」算，不再用墙钟。
+     实测：恒生科技 ts=1798084799 = 11:59:59（港股上午收盘定格的快照），
+     13:04 看 → 墙钟 65 分钟 > 港股 20 分钟阈值 → 被判过期、显示输入框；
+     但其中 60 分钟是午休，市场根本没动，真实交易年龄只有 ~4 分钟。
+     午休/隔夜的休市时间不该计入「行情有多旧」。
+     （dcaFallbackFresh 不改：它只在 A股 14:40-15:00 窗口内生效，时段连续，
+       不跨午休；未来时间戳的防御也仍用墙钟差。） */
+  const wallAge = t - stamp;
+  const age = tradingAgeMs(stamp, t, mk);
   if(age > limit){
     const m = Math.max(1, Math.round(age/60000));
     const lim = Math.round(limit/60000);
     return { ok:false, why:`行情已 ${m} 分钟（超过 ${lim} 分钟）` };
   }
-  if(age < -60000){
+  if(wallAge < -60000){
     // 时间戳在未来超过 1 分钟 → 数据有问题，不采信
     return { ok:false, why:"时间戳异常（在未来）" };
   }
   return { ok:true, why:"" };
+}
+
+/* 行情时间戳到 now 之间市场**实际开盘**了多少毫秒 —— dcaFresh 的「年龄」。
+   把 [stamp, now] 与市场各交易时段的交集逐段累加；时段来自 MARKET_HOURS
+   （分钟数，和 marketTrading 完全同一套）。
+   美股跨午夜：晚场 21:30-24:00 看当天是否周一~五；凌晨 00:00-06:00 属于
+   「前一晚」那场 → 看当天是否周二~六（和 marketTrading 完全一致）。
+   没时间戳 / now ≤ stamp → 0；未知市场或跨度超 31 天 → 退回墙钟差
+   （那种数据本来就会被阈值判掉，不必精细）。 */
+function tradingAgeMs(stamp, now, mkt){
+  if(!(stamp > 0) || !(now > stamp)) return 0;
+  if(now - stamp > 31 * 86400000) return now - stamp;
+  const hours = MARKET_HOURS[mkt];
+  if(!hours) return now - stamp;
+  let total = 0;
+  const day = new Date(stamp); day.setHours(0, 0, 0, 0);
+  const last = new Date(now);  last.setHours(0, 0, 0, 0);
+  while(day <= last){
+    const wd = day.getDay();
+    for(const [a, b] of hours){
+      let open = false;
+      if(mkt === "A" || mkt === "HK") open = wd >= 1 && wd <= 5;
+      else if(mkt === "US") open = (a >= 1290) ? (wd >= 1 && wd <= 5) : (wd >= 2 && wd <= 6);
+      if(!open) continue;
+      const s = new Date(day); s.setHours(Math.floor(a / 60), a % 60, 0, 0);
+      const e = new Date(day); e.setHours(Math.floor(b / 60), b % 60, 0, 0);  // b=1440 → 次日 00:00
+      const lo = Math.max(s.getTime(), stamp);
+      const hi = Math.min(e.getTime(), now);
+      if(hi > lo) total += hi - lo;
+    }
+    day.setDate(day.getDate() + 1);
+  }
+  return total;
 }
 
 /* ---------- 中证系指数的「当日涨跌」预写数据（data/spot.json） ----------
@@ -5266,7 +5307,10 @@ function renderSec1(){
          之前的逻辑不管时段，只要 >120 秒就标黄，收盘后满屏都是黄色 
          警告（用户实测 20:16 看到「+1.06% ·4时前」）。
        现在：交易时段才提示；收盘后只在超过「一个交易日」时才提醒。 */
-    const qAge = jc ? null : quoteAgeSec(it.code);
+    /* ★ 2026-12-24：「N分前」按开盘时长算（quoteLagSec）——
+       午休/隔夜的休市时间不计入。恒生科技 11:59:59 的上午收盘快照，
+       13:04（下午开盘 4 分钟）应显示「·4分前」，而不是误导的「·65分前」。 */
+    const qAge = jc ? null : quoteLagSec(it.code);
     const inSession = tradingNow();
     const lagLimit = inSession ? 120 : 20*3600;      // 收盘后放宽到 20 小时
     const lagTxt = (qAge!==null && qAge > lagLimit)
@@ -7244,6 +7288,17 @@ function quoteAgeSec(c){
   const sec = Math.round((Date.now()-ms)/1000);
   if(sec < -60) return null;           // 未来时间戳视为异常
   return Math.max(0, sec);
+}
+/* ★ 2026-12-24：行内「N分前」滞后提示按**开盘时长**算（tradingAgeMs）。
+   否则恒生科技 11:59:59 的上午收盘快照，13:04（午休后 4 分钟）会显示
+   「·65分前」，让人以为数据坏了 —— 其实市场午休，这就是能拿到的最新价。 */
+function quoteLagSec(c){
+  const q=quotes[c];
+  if(!q || q.err) return null;
+  const ms = q.ts || 0;
+  if(!ms) return null;                 // 没有精确时间 → 不显示"N分前"
+  const mk = (typeof marketOf === "function") ? marketOf(c) : "A";
+  return Math.max(0, Math.round(tradingAgeMs(ms, Date.now(), mk)/1000));
 }
 /* 边拉边显示：每回来一条就重画一次（200ms 合并），不用等整批拉完 */
 let progTimer=null, progPending=false;
