@@ -53,8 +53,10 @@ ok("★ serve.py 复用 fetch_danjuan_ndx.build_item",
    /fetch_danjuan_ndx\.py[\s\S]{0,200}build_item/.test(serve));
 ok("★ 文件过期时 pullJiucaiDaily 调 pullDanjuanNow 拉实时值",
    /async function pullJiucaiDaily[\s\S]{0,1500}pullDanjuanNow\(true\)/.test(html));
-ok("★ 实时通道不通时派发 Actions（workflow_dispatch）",
+ok("★ 共享文件还是旧的（fileStale）就派发 Actions（workflow_dispatch）",
    html.includes("actions/workflows/update-danjuan.yml/dispatches"));
+ok("★ 实时通道成功也派发（手机/Pages 只看仓库文件）",
+   /const fileStale = !fresh;[\s\S]{0,900}if\(fileStale\) await triggerDanjuanWorkflow\(\);/.test(html));
 
 // ============ ④ 复制按钮按排序 ============
 console.log("\n--- ④ 复制按当前排序 ---");

@@ -636,7 +636,7 @@ const KEY = "dca-web-v4";
 const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b24-1225";
+const BUILD_ID = "b24-1230";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -10547,14 +10547,18 @@ async function pullJiucaiDaily(force){
   try{
     await loadDanjuan(true);                   // ① 先重读仓库里的 data/danjuan.json（Actions 写的）
     let fresh = isJcFresh({code:"NDX"});
+    const fileStale = !fresh;                  // 共享文件还停在旧日期
     let liveOk = false;
     if(!fresh){
-      /* ② 文件还是旧日期（9:05 第一次雪球常常还没更新、Actions 也会延迟几小时）
+      /* ② 文件还是旧日期（Actions 的 cron 会延迟几小时甚至跳过）
             → 直接去雪球拉实时值，不再只是把旧文件再读一遍 */
       liveOk = await pullDanjuanNow(true);
       fresh = liveOk && isJcFresh({code:"NDX"});
     }
-    if(!fresh && !liveOk) await triggerDanjuanWorkflow();   // ③ 实时通道也不通 → 立刻派发 Actions 去写文件
+    /* ③ 只要共享文件还是旧的，就派发一次 Actions 去写文件（11:40 / 12:50 按点生效）：
+          本机实时通道成功也要派发——手机/GitHub Pages 只看仓库文件；
+          实时通道不通时，这次派发就是唯一的取数路径，不能等 GitHub 自己的定时。 */
+    if(fileStale) await triggerDanjuanWorkflow();
     localStorage.setItem(JC_DAILY_KEY, `${ymd}-${slot}`);   // 记「这个时刻已处理」
     state.jcPulledAt = Date.now();
     save(); render();
@@ -10566,7 +10570,7 @@ async function pullJiucaiDaily(force){
 }
 /* 每分钟检查一次：到了 11:40 / 12:50 且那个时刻还没拉过 → 拉一次 */
 setInterval(()=>{ pullJiucaiDaily(false); }, 60*1000);
-/* 打开页面后 8 秒也检查一次（用户 11:30 后才打开时立刻生效） */
+/* 打开页面后 8 秒也检查一次（用户 11:40 后才打开时立刻生效） */
 setTimeout(()=>{ pullJiucaiDaily(false); }, 8000);
 // 切回页面/重新可见时立刻拉一次（手机上从后台切回来最常见）
 if(typeof document.addEventListener==="function"){
