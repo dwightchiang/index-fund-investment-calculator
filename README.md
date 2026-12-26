@@ -22,7 +22,11 @@ data/percentiles.json   ← 分位数据（Action 每天 15:35 覆盖）
 tools/                  ← fetch_percentiles.py / serve.py / worker.js / 测试
 dca/                    ← Python CLI
 web/README.md           ← 网页版使用说明（纯文档）
+run_1450.bat / run_1530.bat / run_1140.bat   ← 本机计划任务的启动脚本
+register_tasks.ps1      ← 注册上面三个 Windows 计划任务
 ```
+
+> 网页版的「估值历史 CSV 每个交易日 11:40 自动导入」链路见 [web/README.md](web/README.md)。
 
 **日常三条命令**（改完东西就提交，提交后我这边会自动推送）：
 

@@ -515,6 +515,10 @@
     <button class="mini" id="btnPctCsv" style="flex:1" title="导入估值历史 CSV（index_name + lowest_percentile）">📄 导入百分比CSV</button>
     <input type="file" id="pctCsvFile" accept=".csv,text/csv,text/plain" style="display:none">
   </div>
+  <!-- ★ 2026-12-26：每个交易日 11:40 自动导入本机估值历史（见下方 autoImportValuationPct） -->
+  <div id="vinHint" class="note" style="margin:6px 0 0;font-size:11.5px;line-height:1.5">
+    每个交易日 11:40 自动导入本机估值历史：D:\coding\index-percentage\data\valuation_history_&lt;当天日期&gt;.csv，写入效果与手动导入完全一致。
+  </div>
   <!-- ★ 2026-12-11：OCR 引擎选择（方便对比测试云端 vs 本地） -->
   <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center;flex-wrap:wrap">
     <span style="font-size:12px;color:var(--dim)">识别引擎</span>
@@ -633,7 +637,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-19a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-26a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
 const BUILD_ID = "b24-1755";
@@ -7157,6 +7161,95 @@ if($("#pctCsvFile")) $("#pctCsvFile").addEventListener("change", async (e)=>{
   }
 });
 
+/* ==========================================================================
+   每个交易日 11:40 自动导入「最低百分位」CSV（2026-12-26）
+   --------------------------------------------------------------------------
+   用户自己写的程序在 D:\coding\index-percentage\data 下每天生成
+     valuation_history_<日期>.csv
+   文件名里的日期就是**交易日当天**的日期。
+
+   本地计划任务「IndexDCA-ImportPct-1140」每个交易日 11:40 跑
+     python tools/import_valuation_csv.py
+   它读那份 CSV、做表头校验，然后原样转存成 data/valuation-import.json。
+
+   这里负责「把这份 JSON 自动应用到清单」：
+     · 每 60 秒轮询一次 data/valuation-import.json
+     · 只认「文件日期 == 今天，且今天确实是交易日」的这份
+     · 同一天的只应用一次（localStorage 记日期），避免反复刷 rev
+     · 页面开着时，11:40 后一分钟内自动写入；关掉页面、之后打开也会补上
+
+   与手动选文件导入**共用** parsePctCsv / applyPctCsv，写入效果完全一致
+   （it.min / it.minAt / it.minMetric / it.minFrom / it.rev，并推云端）。
+   ========================================================================== */
+const VIN_FILE = "data/valuation-import.json";
+const VIN_KEY  = "dca-vin-imported";      // 已自动导入的日期（YYYY-MM-DD）
+let VIN_BUSY = false;                     // 防止轮询时重复发起
+
+/* 今天（北京时间）是不是 A 股交易日：工作日 + 不在 MKT_HOLIDAYS 里登记为全天休市。
+   与页面的休市表同一套口径，避免和「行情判定」打架。 */
+function vinIsTradingDay(d){
+  const wd = d.getDay();                       // 0=周日 6=周六
+  if(wd === 0 || wd === 6) return false;
+  const hol = (typeof mktSessionsOf === "function") ? mktSessionsOf("A", d) : null;
+  return hol === null || hol.length > 0;      // null = 没登记 → 照常；[] = 全天休市
+}
+function vinImportedDate(){
+  try{ return localStorage.getItem(VIN_KEY)||""; }catch(e){ return ""; }
+}
+function vinMarkImported(date){
+  try{ localStorage.setItem(VIN_KEY, date); }catch(e){}
+}
+/* 读本机计划任务转存的估值历史 JSON；读不到返回 null */
+async function loadValuationImport(){
+  try{
+    const r=await fetchWithTimeout(VIN_FILE+"?_="+Date.now(), 10000);
+    if(!r.ok) return null;
+    const j=await r.json();
+    if(!j || !j.date || !j.csv) return null;
+    return j;
+  }catch(e){ return null; }
+}
+/* 自动导入：文件日期是今天、今天是交易日、且今天还没导入过 → 应用一次 */
+async function autoImportValuationPct(){
+  if(VIN_BUSY) return false;
+  const bj = bjNow();
+  const {ymd} = bjYmdHm();
+  // ① 只处理「文件日期就是今天」的这份（计划任务保证生成时机与文件名）
+  const j = await loadValuationImport();
+  if(!j || j.date !== ymd) return false;
+  // ② 今天必须是交易日（周末/登记休市日跳过；计划任务也做了同样的判断）
+  if(!vinIsTradingDay(bj)) return false;
+  // ③ 同一天的只导一次
+  if(vinImportedDate() === ymd) return false;
+  const rows = parsePctCsv(j.csv || "");
+  if(!rows.length){
+    setVinHint(`⏳ ${ymd} 的估值历史还没解析出数据，稍后再试。`);
+    return false;
+  }
+  VIN_BUSY = true;
+  try{
+    const res = applyPctCsv(rows);
+    vinMarkImported(ymd);
+    console.log(`[自动导入] ${ymd} 写入 ${res.hit} 个指数分位`
+      + (res.miss.length ? `，未在清单 ${res.miss.length} 个` : ""));
+    setVinHint(`✅ ${ymd} 已自动导入 ${res.hit} 个指数分位`
+      + (res.miss.length ? `；未在清单：${res.miss.join("、")}` : ""));
+    return true;
+  }catch(e){
+    setVinHint(`❌ ${ymd} 自动导入失败：${(e&&e.message)||e}`);
+    return false;
+  }finally{
+    VIN_BUSY = false;
+  }
+}
+/* 提示条（对话框打开时可见，不开也不影响导入） */
+function setVinHint(txt){
+  try{
+    const el=$("#vinHint");
+    if(el) el.textContent=txt;
+  }catch(e){}
+}
+
 /* ---------- 行情刷新 ---------- */
 const QTS = "dca-quote-ts";
 let lastMainAt = 0, lastMonAt = 0;
@@ -10736,6 +10829,13 @@ async function pullJiucaiDaily(force){
 setInterval(()=>{ pullJiucaiDaily(false); }, 60*1000);
 /* 打开页面后 8 秒也检查一次（用户 11:40 后才打开时立刻生效） */
 setTimeout(()=>{ pullJiucaiDaily(false); }, 8000);
+
+/* ---------- 每个交易日 11:40 自动导入本机估值历史（见 autoImportValuationPct） ----------
+   计划任务 IndexDCA-ImportPct-1140 在 11:40 生成 data/valuation-import.json；
+   这里每分钟检查一次，页面开着就自动写入，关掉后重开也会补上（打开后 8 秒先查一次）。 */
+setInterval(()=>{ autoImportValuationPct(); }, 60*1000);
+setTimeout(()=>{ autoImportValuationPct(); }, 8000);
+
 // 切回页面/重新可见时立刻拉一次（手机上从后台切回来最常见）
 if(typeof document.addEventListener==="function"){
   document.addEventListener("visibilitychange", ()=>{

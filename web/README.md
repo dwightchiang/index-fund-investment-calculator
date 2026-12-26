@@ -217,6 +217,34 @@
 | **刷新行情**（右上角，蓝色） | 立刻重拉**定投 + 回撤所有指数**的行情（涨跌幅）。平时盘中每 60 秒自动重拉，这个按钮是「等不及了/觉得数据旧了」时手动触发一次；不会动分位数据 |
 | **复制结果**（定投页标题右侧） | 把当前算好的清单复制成纯文字，可直接粘到微信/备忘录，格式如：<br>`【估值】中证白酒 分位3.21 涨跌-1.39% → ¥32`<br>`合计：定投 ¥626（5–10 段 ¥90），回撤 ¥0` |
 
+### 估值历史 CSV 的自动导入（2026-12-26 新增）
+
+你自写的估值程序每天在 `D:\coding\index-percentage\data` 下产出一份
+`valuation_history_<日期>.csv`，文件名里的日期就是**交易日当天**的日期。
+格式（`index_name + lowest_percentile`）和之前「📄 导入百分比CSV」手动选的文件完全一致：
+
+```csv
+timestamp,index_name,PE_value,PE_percentile,PB_value,PB_percentile,PS_value,PS_percentile,lowest_metric,lowest_percentile
+2026-12-26T10:43:32+08:00,中证环保,24.59,30.44,1.96,2.27,1.93,9.35,PB,2.27
+```
+
+**现在不用每天手动选文件了**，流程是：
+
+1. **本机计划任务 `IndexDCA-ImportPct-1140`**：每个交易日 **11:40** 跑
+   `run_1140.bat` → `python tools/import_valuation_csv.py`；
+2. 脚本判断「今天是不是 A 股交易日」（周末 / 节假日跳过），读当天那份 CSV，
+   做表头校验后**原样转存**成 `data/valuation-import.json`（含日期 + 原始文本）；
+3. 页面每 **60 秒**轮询这份 JSON，**只认「文件日期 == 今天 且今天是交易日」的这份**，
+   用现成的 `parsePctCsv / applyPctCsv` 写进清单的「最低分位」——
+   和手动导入写入的字段（`it.min / it.minAt / it.minMetric / it.minFrom / it.rev`）**完全一致**，
+   也会一并推云端；
+4. 同一天的**只导入一次**（记在 localStorage），避免反复刷新；页面关掉之后重开，
+   只要文件已生成，打开 8 秒内就会补上。
+
+> 想手动补某一天：`python tools/import_valuation_csv.py --date 2026-12-25`；
+> 跳过交易日判断（比如非交易日调试）：加 `--force`。
+> 计划任务注册/删除见仓库根目录的 `register_tasks.ps1`。
+
 ### 自定义顺序：存档与还原
 
 顺序是跨设备同步的一项（`data/user-state.json` 里的 `order` + `orderAt`，谁整理得晚用谁的），

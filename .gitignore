@@ -35,3 +35,5 @@ _peek*.js
 _*.py
 
 _*.js
+data/valuation-import.json
+_vin_tmp/
