@@ -50,6 +50,16 @@ ROOT = HERE.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# ★★★ 2026-12-28 修复：仓库路径末尾带 U+200C，重定向到日志时 Python 用
+#     系统 ANSI 码页（GBK）写 stdout，print 输出路径会 UnicodeEncodeError 崩掉。
+#     计划任务用 `>> log 2>&1` 正好是重定向场景，必须在启动时把 stdout/stderr
+#     改成 utf-8 + replace（与 fetch_baifenwei.py 等同一套修法）。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
+
 DEFAULT_DIR = r"D:\coding\index-percentage\data"
 DEFAULT_OUT = ROOT / "data" / "valuation-import.json"
 FILE_TEMPLATE = "valuation_history_{date}.csv"

@@ -1,4 +1,4 @@
-# 注册三个 Windows 计划任务
+﻿# 注册三个 Windows 计划任务
 #   11:40  自动导入估值历史 CSV 的「最低分位」（D:\coding\index-percentage\data）
 #   14:50  计算当日定投金额（盘中，用 T-1 分位 + 当日实时涨跌幅）
 #   15:30  刷新估值序列、重算分位快照（盘后）
@@ -41,4 +41,4 @@ Register-DcaTask -Name "IndexDCA-Update-1530" -Script $batUpdate -At "15:30" `
 
 Write-Host ""
 Write-Host "查看：Get-ScheduledTask -TaskName 'IndexDCA-*'"
-Write-Host "删除：Unregister-ScheduledTask -TaskName 'IndexDCA-Calc-1450','IndexDCA-Update-1530','IndexDCA-ImportPct-1140' -Confirm:`$false"
+Write-Host ('删除：Unregister-ScheduledTask -TaskName ''IndexDCA-Calc-1450'',''IndexDCA-Update-1530'',''IndexDCA-ImportPct-1140'' -Confirm:$false')

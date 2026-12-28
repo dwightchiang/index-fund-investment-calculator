@@ -5,7 +5,7 @@
 //   转存成 data/valuation-import.json；页面每分钟轮询并自动应用到清单。
 //
 // 覆盖：
-//   ① Python 脚本：表头校验 / 行数统计 / 转存 / 交易日门禁 / 缺文件
+//   ① Python 脚本：表头校验 / 行数统计 / 转存 / 交易日门禁 / 缺文件 / GBK 重定向
 //   ② 页面：数据文件、轮询、交易日判断、只导一次、复用 applyPctCsv
 //   ③ 计划任务与启动脚本接线
 //
@@ -44,6 +44,8 @@ ok("★ 复用 dca 的交易日判断", script.includes("from dca.sources.eastmo
 ok("★ 有 --date / --force 参数", script.includes("--date") && script.includes("--force"));
 ok("★ 原样转存 CSV（供页面 parsePctCsv）", /"csv": text/.test(script));
 ok("★ 原子写入（先 tmp 再替换）", /os\.replace\(tmp, path\)/.test(script));
+ok("★ ★ 启动时 reconfigure stdout（GBK 重定向回归）",
+   /reconfigure\(encoding="utf-8", errors="replace"\)/.test(script));
 
 // ============ ② 页面接线 ============
 console.log("\n--- ② 页面接线 ---");
@@ -82,12 +84,24 @@ ok("★ 启动脚本存在", fs.existsSync("run_1140.bat"));
 ok("★ 启动脚本跑 import_valuation_csv.py", bat.includes("import_valuation_csv.py"));
 ok("★ 启动脚本写日志", bat.includes("valuation-import.log"));
 ok("★ 注册脚本删除项同步更新", ps1.includes("'IndexDCA-ImportPct-1140'"));
+ok("★ ★ register_tasks.ps1 能被 PowerShell 解析（BOM/编码）",
+   /^﻿/.test(ps1) && ps1.includes("IndexDCA-ImportPct-1140"));
 
 // ============ ④ Python 实际执行（环境允许时） ============
 console.log("\n--- ④ Python 实际执行 ---");
 const py = process.env.PYTHON || "python";
 const driver = String.raw`
-import importlib.util, json, pathlib, sys, datetime as dt
+import importlib.util, io, json, pathlib, sys, datetime as dt
+
+# ★ 2026-12-28：仓库路径末尾带 U+200C，计划任务 >> log 是 GBK 重定向。
+# 先伪造一个 GBK 的 stdout，再 import 模块——模块启动时的 reconfigure 必须把它救回来，
+# 否则 print 输出含 U+200C 的路径会 UnicodeEncodeError（本次真实踩到的坑）。
+class FakeGbk(io.TextIOWrapper):
+    def isatty(self):
+        return True
+_fake = io.BytesIO()
+_fake_stream = FakeGbk(_fake, encoding="gbk")
+sys.stdout = _fake_stream
 
 spec = importlib.util.spec_from_file_location("vin", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
@@ -140,11 +154,23 @@ res["ok_file"] = (tmp / "ok.json").exists()
 sys.argv = ["vin", "--date", "2027-01-01", "--dir", str(tmp), "--out", str(tmp / "no.json"), "--force"]
 res["no_file_code"] = m.main()
 
+# ★ GBK 回归：输出路径带 U+200C，在 GBK stdout 下必须退出 0、写出文件、日志不崩
+zw = chr(0x200c)
+out_zw = str(tmp / ("out" + zw + ".json"))
+sys.argv = ["vin", "--date", "2026-12-25", "--dir", str(tmp), "--out", out_zw]
+res["gbk_code"] = m.main()
+res["gbk_wrote"] = pathlib.Path(out_zw).exists()
+try:
+    _fake_stream.flush()
+except Exception:
+    pass
+res["gbk_text"] = _fake.getvalue().decode("utf-8", "replace")
+res["gbk_has_zw"] = zw in res["gbk_text"]
+res["gbk_has_ok"] = "[OK]" in res["gbk_text"]
+
 pathlib.Path(".tmp/vintest/result.json").write_text(json.dumps(res), encoding="utf-8")
 `;
 
-// 沙箱禁止 Node 用管道 spawn（spawnSync EPERM），所以让 Python 把结果写文件，
-// 这里用 stdio:"ignore" 起子进程，再读文件解析——两种环境都能跑。
 const r = spawnSync(py, ["-c", driver, "tools/import_valuation_csv.py"],
                     { stdio: "ignore", encoding: "utf8" });
 let out = null;
@@ -178,6 +204,10 @@ if (out) {
   eq("★ 交易日返回 0", out.ok_code, 0);
   eq("★ 交易日写文件", out.ok_file, true);
   eq("★ 缺文件（--force）返回 1", out.no_file_code, 1);
+  eq("★ ★ GBK 重定向 + U+200C 路径：退出 0", out.gbk_code, 0);
+  eq("★ ★ GBK 重定向：仍写出文件", out.gbk_wrote, true);
+  eq("★ ★ GBK 重定向：日志含 U+200C", out.gbk_has_zw, true);
+  ok("★ ★ GBK 重定向：日志有 [OK]", out.gbk_has_ok, JSON.stringify(out.gbk_text));
 }
 
 console.log(`\n${bad ? `${bad} 项不符合预期（通过 ${pass}）` : `全部通过（${pass} 项）`}`);
