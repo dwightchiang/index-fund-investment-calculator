@@ -72,6 +72,26 @@ console.log("\n--- ② 15:00 是刻意的分界（用户确认）---");
      has(b, "fb-stale"), b);
 }
 
+console.log("\n--- ②A ★ 2026-12-28：CSV 导入按「导入日期」判新鲜（11:40 自动导入不因跨 15:00 翻黄）---");
+{
+  // CSV 周一 11:40 导入（交易日自动导入的实际场景）
+  const csvItem = { min:"2.27", minAt: MON(11, 40).getTime(), minFrom:"csv", minMetric:"PB" };
+  ok("★ CSV 周一11:40导入，周一15:30看 → ✓（修复前是 !）",
+     has(M.pctBadge(csvItem, MON(15, 30)), "fb-ok"),
+     M.pctBadge(csvItem, MON(15, 30)));
+  ok("★ CSV 周一11:40导入，周二11:00看 → ✓（仍是最新一份）",
+     has(M.pctBadge(csvItem, new Date(2026, 11, 15, 11, 0)), "fb-ok"),
+     M.pctBadge(csvItem, new Date(2026, 11, 15, 11, 0)));
+  ok("★ CSV 周一11:40导入，周二15:30看 → !（周二该有新数据了）",
+     has(M.pctBadge(csvItem, new Date(2026, 11, 15, 15, 30)), "fb-stale"),
+     M.pctBadge(csvItem, new Date(2026, 11, 15, 15, 30)));
+  // 手填不受此修复影响
+  const manual = { min:"2.06", minAt: MON(14, 0).getTime() };
+  ok("★ 手填 周一14:00填，15:30看 → !（既有规则不变）",
+     has(M.pctBadge(manual, MON(15, 30)), "fb-stale"),
+     M.pctBadge(manual, MON(15, 30)));
+}
+
 console.log("\n--- ③ 徽标三态 ---");
 {
   ok("★ 刚填 → ✓", has(M.pctBadge({ min:"2.5", minAt: Date.now() }), "fb-ok"));

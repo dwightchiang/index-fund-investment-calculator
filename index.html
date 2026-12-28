@@ -637,7 +637,7 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-26a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-28a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
 const BUILD_ID = "b24-1755";
@@ -4750,6 +4750,17 @@ function pctFresh(it, now){
        判据就是「填入时刻 vs 边界时刻」，15:00 是刻意的分界。 */
     const ts=[it.minAt, it.mpctAt].filter(Boolean).map(numMs);
     if(!ts.length) return false;
+    /* ★ 2026-12-28：CSV 导入（含交易日 11:40 的自动导入）按「导入日期」判新鲜。
+       11:40 导入的 minAt=当天11:40，若按时刻判，15:00 后边界跳到今天15:00，
+       11:40 < 15:00 → 整批判过期、徽标集体翻黄叹号（用户实测）。
+       但 CSV 的数据日期就是导入当天（盘前快照），当天收盘后它仍是最新一份，
+       所以改成：导入日期 >= 最近已收盘交易日（fillBoundaryMs 所在的自然日）→ 新鲜。
+       手填（非 CSV）仍按导入时刻判，既有规则不变。 */
+    if(it.minFrom==="csv"){
+      const d=new Date(Math.max(...ts));
+      const b=new Date(fillBoundaryMs(now));
+      return ymd(d) >= ymd(b);
+    }
     return ts.some(ms=>ms>=fillBoundaryMs(now)); // 任一字段在当前数据期内更新过就算新鲜
   }
   const ad=autoYmdOf(it);
