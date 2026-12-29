@@ -52,5 +52,10 @@ ok("★ 页面上有「取消排序」按钮", html.includes('id="btnCancelSort"
 ok("★ ★ 原来的排序下拉已移除", !html.includes('id="sortSel"'));
 ok("★ ★ 点「取消排序」→ state.sort=order 且 sortDir=1", /btnCancelSort"\)\.onclick = \(\)=>\{ state\.sort="order"; sortDir=1; save\(\); render\(\); \};/.test(html));
 ok("★ 排序中按钮显示、不排序时隐藏", /const sorting = \(state\.sort\|\|"order"\)!=="order";[\s\S]{0,200}cs\.style\.display = sorting \? "" : "none"/.test(html));
+console.log("\n--- ⑦ 列头排序卡死修复（2026-12-29）---");
+ok("★ 指针按下列表外位置时先把焦点中的列表 select 失焦（否则 render 的 select 保护会无限推迟排序重绘）",
+   /addEventListener\("pointerdown", e=>\{[\s\S]{0,400}tagName==="SELECT"[\s\S]{0,300}ae\.blur\(\)/.test(html));
+ok("★ 点列头时清掉残留选区（选区保护同样会无限推迟重绘）",
+   /closest\(\"\[data-sortcol\]\"\)[\s\S]{0,200}removeAllRanges\(\)/.test(html));
 console.log(`\n${bad ? "✗" : "✓"} 共 ${pass + bad} 项，通过 ${pass}${bad ? `，不符合预期 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);
