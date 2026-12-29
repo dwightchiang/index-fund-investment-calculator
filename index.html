@@ -637,10 +637,10 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-29a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-29b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b24-1756";
+const BUILD_ID = "b24-1757";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -9494,7 +9494,15 @@ function updateFilters1(){
   const cs=$("#btnCancelSort"), b2=$("#fTodo"), b3=$("#fFill"), b4=$("#fExpandAll");
   const sorting = (state.sort||"order")!=="order";
   if(cs){
-    cs.style.display = sorting ? "" : "none";
+    /* ★★★ 2026-12-29 修复「点列头后点不动 / 必须取消排序才能切表头」：
+       以前用 display:none 隐藏「取消排序」按钮 —— 按钮出现/消失会让
+       吸顶条（.stickTop）高度变化。排序后按钮出现 → 吸顶条变高 → 把列头
+       整块盖住，点击落在吸顶条上（而不是列头）；点「取消排序」后按钮消失、
+       吸顶条变矮，列头才重新露出来 —— 完全对上「必须取消排序才能换表头」。
+       现在按钮始终占位：不排序时用 visibility:hidden 保持空间与可见状态一致，
+       吸顶条高度恒定，列头永远不会被它遮挡。 */
+    cs.style.visibility = sorting ? "" : "hidden";
+    cs.style.pointerEvents = sorting ? "" : "none";
     cs.classList.toggle("primary", sorting);
   }
   b2.classList.toggle("on", onlyTodo);
