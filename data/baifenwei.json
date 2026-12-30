@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29T19:34:56+08:00",
+ "updated": "2026-12-30T19:13:22+08:00",
  "source": "baifenwei.com（PE/PB/PS 近 10 年百分位）",
  "basis": "min_pct = min(pe_pct, pb_pct, ps_pct)，定投公式用它当「最低分位」",
  "items": {
@@ -7,31 +7,31 @@
    "name": "恒生科技",
    "code": "HSTECH",
    "src": "https://baifenwei.com/index/hstech/",
-   "date": "2026-12-29",
-   "pe_pct": 2.1,
-   "pb_pct": 2.1,
-   "ps_pct": 1.2,
-   "point": 3512.56,
+   "date": "2026-12-30",
+   "pe_pct": 2.2,
+   "pb_pct": 2.3,
+   "ps_pct": 1.3,
+   "point": 3525.4,
    "hist_n": 330,
    "prev_date": "2026-12-24",
-   "pe": 16.73,
-   "pb": 1.96,
-   "ps": 1.29,
+   "pe": 16.82,
+   "pb": 1.97,
+   "ps": 1.3,
    "date_from": "history",
    "pct_mode": "all",
-   "min_pct": 1.2,
+   "min_pct": 1.3,
    "min_which": "PS",
    "pcts": {
-    "PE": 2.1,
-    "PB": 2.1,
-    "PS": 1.2
+    "PE": 2.2,
+    "PB": 2.3,
+    "PS": 1.3
    }
   }
  },
  "missing": [],
  "last_fetch": {
-  "at": "2026-12-29T19:34:56+08:00",
-  "date": "2026-12-29",
+  "at": "2026-12-30T19:13:22+08:00",
+  "date": "2026-12-30",
   "code": "HSTECH",
   "changed": true
  }
