@@ -637,10 +637,10 @@
 <script>
 "use strict";
 const KEY = "dca-web-v4";
-const VER = "2026-12-29b";     // 版本号：出问题时先对一下这个，确认用的是最新文件
+const VER = "2026-12-28a";     // 版本号：出问题时先对一下这个，确认用的是最新文件
 /* ★ 2026-12-21：构建指纹。每次提交改到本文件就换一个新值；页面拿它和线上
    index.html 里的 BUILD_ID 比，只有真不同才提示「不是最新版本」。 */
-const BUILD_ID = "b24-1757";
+const BUILD_ID = "b24-1755";
 const SEED_VER = 10;  // 10 = 增加「恒生科技（baifenwei 百分位）」行；9 = 纳斯达克100
 /* 教训：升 SEED_VER 绝不能把 SEED1 的老行再「补」回来 —— 那是用户的删除意图。
    v9 一度用 add(s.list1, SEED1) 把用户删掉的 6 行重新塞回清单（31 → 37）。
@@ -6190,33 +6190,6 @@ function switchTab(t){
   if(t==="s3" && SHOW_MON && Date.now()-lastMonAt > 5*60*1000) refreshQuotes("mon");
 }
 
-/* ★★★ 2026-12-29 修复「点列头排序没反应 / 不能反向 / 切不了列，必须先取消排序」：
-   render() 有两道「用户正在操作」保护：
-     ① 焦点在列表的 <select> 上时推迟重绘（防止行情刷新把展开中的下拉弹层冲掉）；
-     ② 列表里有未收起的文字选区时推迟重绘（防止重绘丢选区）。
-   问题：原生下拉选完（或点开又收起）后，焦点一直留在 select 上；
-   列头 <span> 不可聚焦、user-select:none，点它既不会挪走焦点、也不会清掉旧选区
-   → 之后所有 render（包括排序）都被这两道保护无限推迟：
-     sortByColumn 其实已经改了状态，只是画面永远不重画。
-   「取消排序」是 <button>（可聚焦、按下会清选区），一点就解锁 ——
-   和用户描述的「必须取消排序才能换其他表头」完全吻合。
-   修法：指针按下时做两件收尾——
-     · 按在列表外（且不在 select 上）→ 把焦点中的列表 select 失焦
-       （能按到别处说明弹层已关闭，此时重绘是安全的）；
-     · 按在列头上 → 清掉残留选区（列头不产生新选区，旧选区留着只会卡重绘）。 */
-document.addEventListener("pointerdown", e=>{
-  const ae=document.activeElement;
-  if(ae && ae.tagName==="SELECT" && ae.closest && ae.closest("#list1,#list2,#list3")
-     && !(e.target && e.target.closest && e.target.closest("select"))){
-    try{ ae.blur(); }catch(err){}
-  }
-  const sc=e.target && e.target.closest && e.target.closest("[data-sortcol]");
-  if(sc){
-    const s=window.getSelection && window.getSelection();
-    if(s && !s.isCollapsed){ try{ s.removeAllRanges(); }catch(err){} }
-  }
-}, {capture:true, passive:true});
-
 /* ---------- 事件 ---------- */
 document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]");
@@ -9494,15 +9467,7 @@ function updateFilters1(){
   const cs=$("#btnCancelSort"), b2=$("#fTodo"), b3=$("#fFill"), b4=$("#fExpandAll");
   const sorting = (state.sort||"order")!=="order";
   if(cs){
-    /* ★★★ 2026-12-29 修复「点列头后点不动 / 必须取消排序才能切表头」：
-       以前用 display:none 隐藏「取消排序」按钮 —— 按钮出现/消失会让
-       吸顶条（.stickTop）高度变化。排序后按钮出现 → 吸顶条变高 → 把列头
-       整块盖住，点击落在吸顶条上（而不是列头）；点「取消排序」后按钮消失、
-       吸顶条变矮，列头才重新露出来 —— 完全对上「必须取消排序才能换表头」。
-       现在按钮始终占位：不排序时用 visibility:hidden 保持空间与可见状态一致，
-       吸顶条高度恒定，列头永远不会被它遮挡。 */
-    cs.style.visibility = sorting ? "" : "hidden";
-    cs.style.pointerEvents = sorting ? "" : "none";
+    cs.style.display = sorting ? "" : "none";
     cs.classList.toggle("primary", sorting);
   }
   b2.classList.toggle("on", onlyTodo);
