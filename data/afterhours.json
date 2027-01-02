@@ -432,7 +432,23 @@
    "fut_same_day": true,
    "qiv_same_day": true,
    "qiv_date_norm": "2026-12-31"
+  },
+  {
+   "at": "2027-01-02 06:56:35",
+   "qiv_pct": 0.0,
+   "qiv_date": "12/31/2026",
+   "qqq_post": -0.0845,
+   "fut_raw": -1.3178,
+   "ndx_date": "2026-12-31",
+   "ndx_pct": -1.06,
+   "qiv_post": 1.06,
+   "fut_post": -0.2578,
+   "next_date": "",
+   "next_pct": null,
+   "fut_same_day": true,
+   "qiv_same_day": true,
+   "qiv_date_norm": "2026-12-31"
   }
  ],
- "updated": "2027-01-01 07:28:42"
+ "updated": "2027-01-02 06:56:35"
 }
